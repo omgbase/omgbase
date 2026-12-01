@@ -207,6 +207,36 @@ struct Keyed {
     key: Value,
 }
 
+/// The `$key` a record carries, when it names the record (SEMANTICS §16, since
+/// 0.34): the own `$key` member of a non-list object, when its value is present
+/// (neither absent nor `null`).
+fn own_key(row: &Value) -> Option<&Value> {
+    match row {
+        Value::Object(o) => o.get(KEY).filter(|k| !k.is_absent()),
+        _ => None,
+    }
+}
+
+/// Whether a context's answer to `identity(row)` is the row itself — the
+/// context did not name it. Exact sameness, not OQX equality: `NaN` is itself
+/// (which the derived `PartialEq` denies), `undefined` is not `null`, and an
+/// object's members are compared in order, as a clone keeps them.
+fn same_value(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => x == y || (x.is_nan() && y.is_nan()),
+        (Value::Array(xs), Value::Array(ys)) => {
+            xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| same_value(x, y))
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .zip(y.iter())
+                    .all(|((kx, vx), (ky, vy))| kx == ky && same_value(vx, vy))
+        }
+        _ => a == b,
+    }
+}
+
 /// The `$key: expr` item of a projection, if any — the identity the rows it
 /// yields carry (SEMANTICS §16, since 0.20).
 fn key_item(select: &[SelectItem]) -> Option<&Expr> {
@@ -743,12 +773,27 @@ impl<'e, C: DataContext> Exec<'e, C> {
         }
     }
 
-    /// The host's identity of a row (SEMANTICS §16): an entry is known by its
-    /// key; any other row by the context's `identity` (structural by default).
+    /// The identity of a row (SEMANTICS §16): an entry is known by its key;
+    /// any other row by `value_identity`.
     fn host_identity(&self, row: &Row) -> Value {
         match &row.key {
             Some(k) => k.clone(),
-            None => self.ctx.identity(&row.value),
+            None => self.value_identity(&row.value),
+        }
+    }
+
+    /// The identity a value is known by when it stands as a row (SEMANTICS
+    /// §16), in order: the context's answer when the context NAMES the row —
+    /// it names a row by answering anything but the row itself (the trait's
+    /// default answers the row); else the record's own `$key` — one a block
+    /// projected (`$key: expr` is a column of the record it yields) or one the
+    /// data spells — when that member is present (since 0.34); else the value
+    /// itself, compared structurally.
+    fn value_identity(&self, value: &Value) -> Value {
+        let named = self.ctx.identity(value);
+        match own_key(value) {
+            Some(key) if same_value(&named, value) => key.clone(),
+            _ => named,
         }
     }
 
@@ -761,7 +806,7 @@ impl<'e, C: DataContext> Exec<'e, C> {
         if scope.is_root() && scope.row.is_absent() {
             return Value::Undefined;
         }
-        self.ctx.identity(&scope.row)
+        self.value_identity(&scope.row)
     }
 
     /// A projection's `$key: expr` item gives the rows it yields that identity:
@@ -855,7 +900,7 @@ impl<'e, C: DataContext> Exec<'e, C> {
                             let id = if e.is_absent() {
                                 Value::Null
                             } else {
-                                self.ctx.identity(&e)
+                                self.value_identity(&e)
                             };
                             (e, id)
                         })
@@ -926,7 +971,7 @@ impl<'e, C: DataContext> Exec<'e, C> {
                 if i > 0 {
                     id.push(' ');
                 }
-                id.push_str(&canonical_key(&self.ctx.identity(&v)));
+                id.push_str(&canonical_key(&self.value_identity(&v)));
                 record.insert(k.name.as_str(), v);
             }
             let at = match index.get(&id) {
@@ -2278,8 +2323,8 @@ impl<'e, C: DataContext> Exec<'e, C> {
                     // Identity (SEMANTICS §5b): the host's identity of each
                     // side, compared structurally — the key `distinct` and
                     // `follow` use.
-                    let same = canonical_key(&self.ctx.identity(&l))
-                        == canonical_key(&self.ctx.identity(&r));
+                    let same = canonical_key(&self.value_identity(&l))
+                        == canonical_key(&self.value_identity(&r));
                     return Ok(Value::Bool(if *op == BinaryOp::Is { same } else { !same }));
                 }
                 if let Some((negated, flags)) = op.regex() {

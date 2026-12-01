@@ -1,0 +1,1302 @@
+{
+  "suite": "key-persistence",
+  "cases": [
+    {
+      "name": "a key lookup finds a record by the $key a block gave it",
+      "tags": [
+        "identity",
+        "$key",
+        "key-lookup"
+      ],
+      "notes": "§16 rule 2 (since 0.34): `jobs { $key: id, pay }` yields records that carry a `$key` column; no host names them, so each is known by that member wherever it is later a row. The first row wins when two share a key (§27).",
+      "roots": {
+        "co": {
+          "jobs": [
+            {
+              "id": "r1",
+              "pay": 1,
+              "grade": "A"
+            },
+            {
+              "id": "r2",
+              "pay": 5,
+              "grade": "B"
+            },
+            {
+              "id": "r1",
+              "pay": 9,
+              "grade": "C"
+            }
+          ]
+        }
+      },
+      "query": "co { js: jobs { $key: id, pay }, v: js[\"r2\"], first: js[\"r1\"], none: js[\"r9\"], pay: js[\"r2\"].pay }",
+      "expect": {
+        "result": {
+          "js": [
+            {
+              "$key": "r1",
+              "pay": 1
+            },
+            {
+              "$key": "r2",
+              "pay": 5
+            },
+            {
+              "$key": "r1",
+              "pay": 9
+            }
+          ],
+          "v": {
+            "$key": "r2",
+            "pay": 5
+          },
+          "first": {
+            "$key": "r1",
+            "pay": 1
+          },
+          "pay": 5
+        }
+      }
+    },
+    {
+      "name": "a projected $key that is a number is not found by a string",
+      "tags": [
+        "identity",
+        "$key",
+        "key-lookup"
+      ],
+      "notes": "The key keeps its type: a record known by the number `5` is not the row a string names (§5, §27).",
+      "roots": {
+        "co": {
+          "jobs": [
+            {
+              "id": "r1",
+              "pay": 1
+            },
+            {
+              "id": "r2",
+              "pay": 5
+            }
+          ]
+        }
+      },
+      "query": "co { js: jobs { $key: pay, id }, v: js[\"5\"], k: js { $key values } }",
+      "expect": {
+        "result": {
+          "js": [
+            {
+              "$key": 1,
+              "id": "r1"
+            },
+            {
+              "$key": 5,
+              "id": "r2"
+            }
+          ],
+          "k": [
+            1,
+            5
+          ]
+        }
+      }
+    },
+    {
+      "name": "reading $key on a record a block keyed returns that key",
+      "tags": [
+        "identity",
+        "$key"
+      ],
+      "notes": "The record is known by its `$key` after the block that assigned it: a later block over the records reads it as the identity, with no `$key:` item of its own.",
+      "roots": {
+        "co": {
+          "jobs": [
+            {
+              "id": "r1",
+              "pay": 1
+            },
+            {
+              "id": "r2",
+              "pay": 5
+            }
+          ]
+        }
+      },
+      "query": "co { js: jobs { $key: id, pay }, ks: js { k: $key, pay }, found: js first { pay where $key == \"r2\" } }",
+      "expect": {
+        "result": {
+          "js": [
+            {
+              "$key": "r1",
+              "pay": 1
+            },
+            {
+              "$key": "r2",
+              "pay": 5
+            }
+          ],
+          "ks": [
+            {
+              "k": "r1",
+              "pay": 1
+            },
+            {
+              "k": "r2",
+              "pay": 5
+            }
+          ],
+          "found": {
+            "pay": 5
+          }
+        }
+      }
+    },
+    {
+      "name": "is holds across two records with the same projected $key",
+      "tags": [
+        "identity",
+        "$key",
+        "is"
+      ],
+      "notes": "§5b: `is` compares identities. Two records with the same `$key` and different contents are the same thing; records with different keys are not, whatever they hold.",
+      "roots": {
+        "co": {
+          "jobs": [
+            {
+              "id": "r1",
+              "pay": 1,
+              "grade": "A"
+            },
+            {
+              "id": "r2",
+              "pay": 1,
+              "grade": "A"
+            }
+          ]
+        }
+      },
+      "query": "co { a: jobs first { $key: id, pay }, b: jobs first { $key: id, grade }, c: jobs first { $key: id, pay offset 1 }, d: jobs first { pay }, e: jobs first { pay offset 1 }, same: a is b, differs: a is c, isnt: a is not b, plain: d is e, keyed_vs_plain: a is d }",
+      "expect": {
+        "result": {
+          "a": {
+            "$key": "r1",
+            "pay": 1
+          },
+          "b": {
+            "$key": "r1",
+            "grade": "A"
+          },
+          "c": {
+            "$key": "r2",
+            "pay": 1
+          },
+          "d": {
+            "pay": 1
+          },
+          "e": {
+            "pay": 1
+          },
+          "same": true,
+          "differs": false,
+          "isnt": false,
+          "plain": true,
+          "keyed_vs_plain": false
+        }
+      }
+    },
+    {
+      "name": "distinct over unprojected rows collapses records with the same $key and keeps the first",
+      "tags": [
+        "identity",
+        "$key",
+        "distinct"
+      ],
+      "notes": "§16: with an empty projection `distinct` dedups by identity, so the two records known by `r1` are one and the first is kept, though their contents differ. A written projection still compares the projected values.",
+      "roots": {
+        "co": {
+          "jobs": [
+            {
+              "id": "r1",
+              "pay": 1
+            },
+            {
+              "id": "r2",
+              "pay": 5
+            },
+            {
+              "id": "r1",
+              "pay": 9
+            }
+          ]
+        }
+      },
+      "query": "co { js: jobs { $key: id, pay }, d: js distinct { }, n: js count distinct { }, all: js count, byValue: js distinct { pay } }",
+      "expect": {
+        "result": {
+          "js": [
+            {
+              "$key": "r1",
+              "pay": 1
+            },
+            {
+              "$key": "r2",
+              "pay": 5
+            },
+            {
+              "$key": "r1",
+              "pay": 9
+            }
+          ],
+          "d": [
+            {
+              "$key": "r1",
+              "pay": 1
+            },
+            {
+              "$key": "r2",
+              "pay": 5
+            }
+          ],
+          "n": 2,
+          "all": 3,
+          "byValue": [
+            {
+              "pay": 1
+            },
+            {
+              "pay": 5
+            },
+            {
+              "pay": 9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "follow recognises a revisited record by its projected $key without re-projecting",
+      "tags": [
+        "identity",
+        "$key",
+        "follow"
+      ],
+      "notes": "The walk's destination projects no `$key`: its rows are the records `alt` yields, already known by the key `alt` gave them. `a` is reached again at depth 3 as a record with other contents than the seed (`n` beside `to`) and is a cycle by its key; under a structural identity it would have been expanded once more.",
+      "roots": {
+        "g": {
+          "nodes": [
+            {
+              "id": "a",
+              "to": "b",
+              "n": 1
+            },
+            {
+              "id": "b",
+              "to": "a",
+              "n": 2
+            }
+          ]
+        }
+      },
+      "query": "g { seeds: nodes { $key: id, to where id == \"a\" }, alt: nodes { $key: id, to, n }, walk: seeds { k: $key, n, d: $depth, s: $stop follow ^alt { where $key == ^to } order by $ordinal } }",
+      "expect": {
+        "result": {
+          "seeds": [
+            {
+              "$key": "a",
+              "to": "b"
+            }
+          ],
+          "alt": [
+            {
+              "$key": "a",
+              "to": "b",
+              "n": 1
+            },
+            {
+              "$key": "b",
+              "to": "a",
+              "n": 2
+            }
+          ],
+          "walk": [
+            {
+              "k": "a",
+              "d": 1,
+              "s": "interior"
+            },
+            {
+              "k": "b",
+              "n": 2,
+              "d": 2,
+              "s": "interior"
+            },
+            {
+              "k": "a",
+              "n": 1,
+              "d": 3,
+              "s": "cycle"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "follow unions a step's successors by their own $key",
+      "tags": [
+        "identity",
+        "$key",
+        "follow"
+      ],
+      "notes": "§20: successors are unioned by identity within a step. Two records known by `k1` are one successor, the first; `follow distinct` keeps one occurrence per key.",
+      "roots": {
+        "tree": [
+          {
+            "$key": "root",
+            "kids": [
+              {
+                "$key": "k1",
+                "v": 1
+              },
+              {
+                "$key": "k1",
+                "v": 2
+              },
+              {
+                "$key": "k2",
+                "v": 3,
+                "kids": [
+                  {
+                    "$key": "k1",
+                    "v": 4
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "query": "tree { k: $key, v, d: $depth follow kids order by $ordinal }",
+      "expect": {
+        "result": [
+          {
+            "k": "root",
+            "d": 1
+          },
+          {
+            "k": "k1",
+            "v": 1,
+            "d": 2
+          },
+          {
+            "k": "k2",
+            "v": 3,
+            "d": 2
+          },
+          {
+            "k": "k1",
+            "v": 4,
+            "d": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "follow distinct keeps one occurrence per $key",
+      "tags": [
+        "identity",
+        "$key",
+        "follow",
+        "distinct"
+      ],
+      "roots": {
+        "tree": [
+          {
+            "$key": "root",
+            "kids": [
+              {
+                "$key": "k1",
+                "v": 1
+              },
+              {
+                "$key": "k1",
+                "v": 2
+              },
+              {
+                "$key": "k2",
+                "v": 3,
+                "kids": [
+                  {
+                    "$key": "k1",
+                    "v": 4
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "query": "tree { k: $key, v, d: $depth follow distinct kids order by $ordinal }",
+      "expect": {
+        "result": [
+          {
+            "k": "root",
+            "d": 1
+          },
+          {
+            "k": "k1",
+            "v": 1,
+            "d": 2
+          },
+          {
+            "k": "k2",
+            "v": 3,
+            "d": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "follow over data that spells $key stops at a revisited key",
+      "tags": [
+        "identity",
+        "$key",
+        "follow",
+        "data"
+      ],
+      "notes": "Plain JSON cannot hold a cycle, so the revisit is another object: `a` nested under `b` has other contents than the seed, and is the seed again by its `$key` — `$stop` is `cycle` and it is not expanded.",
+      "roots": {
+        "nodes": [
+          {
+            "$key": "a",
+            "next": [
+              {
+                "$key": "b",
+                "next": [
+                  {
+                    "$key": "a",
+                    "hop": 2,
+                    "next": [
+                      {
+                        "$key": "c"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "query": "nodes { k: $key, hop, d: $depth, s: $stop follow next order by $ordinal }",
+      "expect": {
+        "result": [
+          {
+            "k": "a",
+            "d": 1,
+            "s": "interior"
+          },
+          {
+            "k": "b",
+            "d": 2,
+            "s": "interior"
+          },
+          {
+            "k": "a",
+            "hop": 2,
+            "d": 3,
+            "s": "cycle"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a flattened row's $key pairs the parent's and the element's own $key",
+      "tags": [
+        "identity",
+        "$key",
+        "flatten"
+      ],
+      "notes": "§25: the pair is `[parent identity, element identity]`, and an element that carries a `$key` is known by it — here the parent by the `$key` its data spells and each element by the one the flatten block projected.",
+      "roots": {
+        "teams": [
+          {
+            "$key": "t1",
+            "members": [
+              {
+                "id": "m1",
+                "n": 1
+              },
+              {
+                "id": "m1",
+                "n": 2
+              },
+              {
+                "id": "m2",
+                "n": 3
+              }
+            ]
+          },
+          {
+            "$key": "t2",
+            "members": [
+              {
+                "id": "m1",
+                "n": 4
+              }
+            ]
+          }
+        ]
+      },
+      "query": "teams { select k: $key, n: m.n flatten members { $key: id, n } as m }",
+      "expect": {
+        "result": [
+          {
+            "k": [
+              "t1",
+              "m1"
+            ],
+            "n": 1
+          },
+          {
+            "k": [
+              "t1",
+              "m1"
+            ],
+            "n": 2
+          },
+          {
+            "k": [
+              "t1",
+              "m2"
+            ],
+            "n": 3
+          },
+          {
+            "k": [
+              "t2",
+              "m1"
+            ],
+            "n": 4
+          }
+        ]
+      }
+    },
+    {
+      "name": "distinct over flattened rows collapses elements with the same $key under one parent",
+      "tags": [
+        "identity",
+        "$key",
+        "flatten",
+        "distinct"
+      ],
+      "notes": "`(t1, m1)` twice is one row, `(t2, m1)` another: 3 of the 4 flattened rows are distinct.",
+      "roots": {
+        "org": {
+          "teams": [
+            {
+              "$key": "t1",
+              "members": [
+                {
+                  "id": "m1",
+                  "n": 1
+                },
+                {
+                  "id": "m1",
+                  "n": 2
+                },
+                {
+                  "id": "m2",
+                  "n": 3
+                }
+              ]
+            },
+            {
+              "$key": "t2",
+              "members": [
+                {
+                  "id": "m1",
+                  "n": 4
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "query": "org { all: teams count { flatten members { $key: id, n } as m }, distinct: teams count distinct { flatten members { $key: id, n } as m } }",
+      "expect": {
+        "result": {
+          "all": 4,
+          "distinct": 3
+        }
+      }
+    },
+    {
+      "name": "group by compares key values as identities: records with one $key are one group",
+      "tags": [
+        "identity",
+        "$key",
+        "group-by"
+      ],
+      "notes": "§24: key values compare as identities and the key record holds the first row's value.",
+      "roots": {
+        "tasks": [
+          {
+            "t": "x",
+            "owner": {
+              "$key": "o1",
+              "v": 1
+            }
+          },
+          {
+            "t": "y",
+            "owner": {
+              "$key": "o2"
+            }
+          },
+          {
+            "t": "z",
+            "owner": {
+              "$key": "o1",
+              "v": 2
+            }
+          }
+        ]
+      },
+      "query": "tasks { select who, n: count($rows), ts: t group by who: owner }",
+      "expect": {
+        "result": [
+          {
+            "who": {
+              "$key": "o1",
+              "v": 1
+            },
+            "n": 2,
+            "ts": [
+              "x",
+              "z"
+            ]
+          },
+          {
+            "who": {
+              "$key": "o2"
+            },
+            "n": 1,
+            "ts": [
+              "y"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "an absent or null $key falls through to the structural value",
+      "tags": [
+        "identity",
+        "$key",
+        "absent"
+      ],
+      "notes": "Only a present `$key` names a record. A projection whose `$key` is absent yields a record without the member, and a `null` one a record whose `$key` is `null`: both are known by their structural value — the whole record — so the two `null`-keyed records with different names are two, and the two absent-keyed records with equal contents are one.",
+      "roots": {
+        "co": {
+          "people": [
+            {
+              "name": "Ann",
+              "nick": "a"
+            },
+            {
+              "name": "Bo",
+              "nick": null
+            },
+            {
+              "name": "Cy",
+              "nick": null
+            },
+            {
+              "name": "Di"
+            },
+            {
+              "name": "Di"
+            }
+          ]
+        }
+      },
+      "query": "co { ps: people { $key: nick, name }, ks: ps { k: $key values }, n: ps count distinct { }, ann: ps[\"a\"].name }",
+      "expect": {
+        "result": {
+          "ps": [
+            {
+              "$key": "a",
+              "name": "Ann"
+            },
+            {
+              "$key": null,
+              "name": "Bo"
+            },
+            {
+              "$key": null,
+              "name": "Cy"
+            },
+            {
+              "name": "Di"
+            },
+            {
+              "name": "Di"
+            }
+          ],
+          "ks": [
+            "a",
+            {
+              "$key": null,
+              "name": "Bo"
+            },
+            {
+              "$key": null,
+              "name": "Cy"
+            },
+            {
+              "name": "Di"
+            },
+            {
+              "name": "Di"
+            }
+          ],
+          "n": 4,
+          "ann": "Ann"
+        }
+      }
+    },
+    {
+      "name": "inside the body that projects it, an absent $key is an absent identity",
+      "tags": [
+        "identity",
+        "$key",
+        "absent"
+      ],
+      "notes": "§16: a `$key:` item names the rows of its own body whatever its value, so `$key` read there is absent for the row whose nick is `null` and for the row without one. The fall-through to the structural value is for the records the body yields (the case above).",
+      "roots": {
+        "people": [
+          {
+            "name": "Ann",
+            "nick": "a"
+          },
+          {
+            "name": "Bo",
+            "nick": null
+          },
+          {
+            "name": "Di"
+          }
+        ]
+      },
+      "query": "people { $key: nick, name, has: has($key) }",
+      "expect": {
+        "result": [
+          {
+            "$key": "a",
+            "name": "Ann",
+            "has": true
+          },
+          {
+            "$key": null,
+            "name": "Bo",
+            "has": false
+          },
+          {
+            "name": "Di",
+            "has": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "data that spells a null $key is known structurally",
+      "tags": [
+        "identity",
+        "$key",
+        "absent",
+        "data"
+      ],
+      "roots": {
+        "d": {
+          "xs": [
+            {
+              "$key": null,
+              "a": 1
+            },
+            {
+              "$key": null,
+              "a": 2
+            },
+            {
+              "$key": null,
+              "a": 1
+            }
+          ]
+        }
+      },
+      "query": "d { ks: xs { $key values }, n: xs count distinct { } }",
+      "expect": {
+        "result": {
+          "ks": [
+            {
+              "$key": null,
+              "a": 1
+            },
+            {
+              "$key": null,
+              "a": 2
+            },
+            {
+              "$key": null,
+              "a": 1
+            }
+          ],
+          "n": 2
+        }
+      }
+    },
+    {
+      "name": "data that spells a $key member is keyed",
+      "tags": [
+        "identity",
+        "$key",
+        "data"
+      ],
+      "notes": "The rule reads the record, not where it came from: a root whose objects have a literal `$key` member is known by it — to a key lookup, to `is`, to `distinct` and when `$key` is read. A list or a scalar has no members and is known by its value.",
+      "roots": {
+        "d": {
+          "xs": [
+            {
+              "$key": "own",
+              "a": 1
+            },
+            {
+              "$key": "other"
+            },
+            {
+              "$key": "own",
+              "a": 2
+            },
+            {
+              "a": 3
+            }
+          ]
+        }
+      },
+      "query": "d { found: xs[\"own\"], ks: xs { $key values }, n: xs count distinct { }, kept: xs distinct { }, same: xs[0] is xs[2], differs: xs[0] is xs[1] }",
+      "expect": {
+        "result": {
+          "found": {
+            "$key": "own",
+            "a": 1
+          },
+          "ks": [
+            "own",
+            "other",
+            "own",
+            {
+              "a": 3
+            }
+          ],
+          "n": 3,
+          "kept": [
+            {
+              "$key": "own",
+              "a": 1
+            },
+            {
+              "$key": "other"
+            },
+            {
+              "a": 3
+            }
+          ],
+          "same": true,
+          "differs": false
+        }
+      }
+    },
+    {
+      "name": "a required value names the record by its own scalar $key",
+      "tags": [
+        "identity",
+        "$key",
+        "errors"
+      ],
+      "notes": "§5b: the `x!` error names the row by its scalar `$key`; a record that carries one has one.",
+      "roots": {
+        "xs": [
+          {
+            "$key": "own",
+            "a": 1
+          },
+          {
+            "$key": "other"
+          }
+        ]
+      },
+      "query": "xs { a! }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`a!` is absent",
+            "on \"other\""
+          ]
+        }
+      }
+    },
+    {
+      "name": "a later block may project a different $key",
+      "tags": [
+        "identity",
+        "$key",
+        "projection"
+      ],
+      "notes": "Each block names what it yields: `re` re-keys the records of `js` by grade, so they are found by grade and no longer by id, while the records of `js` are untouched. Inside `re`'s body `$key` is the key that body projects (§16), so `now` is the grade.",
+      "roots": {
+        "co": {
+          "jobs": [
+            {
+              "id": "r1",
+              "pay": 1,
+              "grade": "A"
+            },
+            {
+              "id": "r2",
+              "pay": 5,
+              "grade": "B"
+            }
+          ]
+        }
+      },
+      "query": "co { js: jobs { $key: id, pay, grade }, re: js { $key: grade, pay, now: $key }, byGrade: re[\"B\"].pay, byId: re[\"r2\"], stillById: js[\"r2\"].pay }",
+      "expect": {
+        "result": {
+          "js": [
+            {
+              "$key": "r1",
+              "pay": 1,
+              "grade": "A"
+            },
+            {
+              "$key": "r2",
+              "pay": 5,
+              "grade": "B"
+            }
+          ],
+          "re": [
+            {
+              "$key": "A",
+              "pay": 1,
+              "now": "A"
+            },
+            {
+              "$key": "B",
+              "pay": 5,
+              "now": "B"
+            }
+          ],
+          "byGrade": 5,
+          "stillById": 5
+        }
+      }
+    },
+    {
+      "name": "a select that drops the $key member yields structural records again",
+      "tags": [
+        "identity",
+        "$key",
+        "projection"
+      ],
+      "notes": "The key is a member of the record and nothing else: a projection that does not carry `$key` yields records without it, known by their structural value.",
+      "roots": {
+        "co": {
+          "jobs": [
+            {
+              "id": "r1",
+              "pay": 1
+            },
+            {
+              "id": "r2",
+              "pay": 5
+            },
+            {
+              "id": "r3",
+              "pay": 5
+            }
+          ]
+        }
+      },
+      "query": "co { js: jobs { $key: id, pay }, plain: js { pay }, v: plain[\"r2\"], ks: plain { k: $key values }, n: plain count distinct { }, kept: js { $key, pay }, w: kept[\"r2\"] }",
+      "expect": {
+        "result": {
+          "js": [
+            {
+              "$key": "r1",
+              "pay": 1
+            },
+            {
+              "$key": "r2",
+              "pay": 5
+            },
+            {
+              "$key": "r3",
+              "pay": 5
+            }
+          ],
+          "plain": [
+            {
+              "pay": 1
+            },
+            {
+              "pay": 5
+            },
+            {
+              "pay": 5
+            }
+          ],
+          "ks": [
+            {
+              "pay": 1
+            },
+            {
+              "pay": 5
+            },
+            {
+              "pay": 5
+            }
+          ],
+          "n": 2,
+          "kept": [
+            {
+              "$key": "r1",
+              "pay": 1
+            },
+            {
+              "$key": "r2",
+              "pay": 5
+            },
+            {
+              "$key": "r3",
+              "pay": 5
+            }
+          ],
+          "w": {
+            "$key": "r2",
+            "pay": 5
+          }
+        }
+      }
+    },
+    {
+      "name": "a list or object $key is compared structurally",
+      "tags": [
+        "identity",
+        "$key",
+        "structural"
+      ],
+      "notes": "The key is a value, compared as identities always are (§16): a list element-wise, an object by own keys with order ignored. Rows 1 and 2 share the list `[1, 2]` and the object `{x, y}` (written in two orders), so each `distinct` keeps 2 of 3. A key that is itself a record with a `$key` member is not looked through — it is the key, compared whole: rows 1 and 3 share it, row 2 (`v: 2`) does not.",
+      "roots": {
+        "co": {
+          "xs": [
+            {
+              "n": 1,
+              "a": 1,
+              "b": 2,
+              "m": {
+                "x": 1,
+                "y": 2
+              },
+              "r": {
+                "$key": "z",
+                "v": 1
+              }
+            },
+            {
+              "n": 2,
+              "a": 1,
+              "b": 2,
+              "m": {
+                "y": 2,
+                "x": 1
+              },
+              "r": {
+                "$key": "z",
+                "v": 2
+              }
+            },
+            {
+              "n": 3,
+              "a": 1,
+              "b": 3,
+              "m": {
+                "x": 1
+              },
+              "r": {
+                "$key": "z",
+                "v": 1
+              }
+            }
+          ]
+        }
+      },
+      "query": "co { ls: xs { $key: (a, b), n }, listKeys: ls { $key values }, byList: ls count distinct { }, os: xs { $key: m, n }, byObject: os count distinct { }, rs: xs { $key: r, n }, byRecord: rs count distinct { } }",
+      "expect": {
+        "result": {
+          "ls": [
+            {
+              "$key": [
+                1,
+                2
+              ],
+              "n": 1
+            },
+            {
+              "$key": [
+                1,
+                2
+              ],
+              "n": 2
+            },
+            {
+              "$key": [
+                1,
+                3
+              ],
+              "n": 3
+            }
+          ],
+          "listKeys": [
+            [
+              1,
+              2
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              1,
+              3
+            ]
+          ],
+          "byList": 2,
+          "os": [
+            {
+              "$key": {
+                "x": 1,
+                "y": 2
+              },
+              "n": 1
+            },
+            {
+              "$key": {
+                "y": 2,
+                "x": 1
+              },
+              "n": 2
+            },
+            {
+              "$key": {
+                "x": 1
+              },
+              "n": 3
+            }
+          ],
+          "byObject": 2,
+          "rs": [
+            {
+              "$key": {
+                "$key": "z",
+                "v": 1
+              },
+              "n": 1
+            },
+            {
+              "$key": {
+                "$key": "z",
+                "v": 2
+              },
+              "n": 2
+            },
+            {
+              "$key": {
+                "$key": "z",
+                "v": 1
+              },
+              "n": 3
+            }
+          ],
+          "byRecord": 2
+        }
+      }
+    },
+    {
+      "name": "an entry is still known by its key, whatever $key its value carries",
+      "tags": [
+        "identity",
+        "$key",
+        "entries"
+      ],
+      "notes": "§21 is unchanged and comes first: an entry's identity is its key.",
+      "roots": {
+        "o": {
+          "x": {
+            "$key": "own",
+            "v": 1
+          },
+          "y": {
+            "$key": "own",
+            "v": 2
+          }
+        }
+      },
+      "query": "entries(o) { k: $key, v }",
+      "expect": {
+        "result": [
+          {
+            "k": "x",
+            "v": 1
+          },
+          {
+            "k": "y",
+            "v": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "a $key member is still read by a key lookup over one object",
+      "tags": [
+        "identity",
+        "$key",
+        "key-lookup"
+      ],
+      "notes": "§27 rule 3: over one object the lookup reads the member. `$it[\"$key\"]` is the member a keyed record carries, and equals what `$key` reads on it.",
+      "roots": {
+        "xs": [
+          {
+            "$key": "own",
+            "a": 1
+          },
+          {
+            "a": 2
+          }
+        ]
+      },
+      "query": "xs { member: $it[\"$key\"], a }",
+      "expect": {
+        "result": [
+          {
+            "member": "own",
+            "a": 1
+          },
+          {
+            "a": 2
+          }
+        ]
+      }
+    }
+  ]
+}

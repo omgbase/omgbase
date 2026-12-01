@@ -1106,7 +1106,12 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
     return index ?? undefined;
   };
   // A row's identity — `$key` (spec/oqx §16, 0.20): its id column for every
-  // kind; anything else (a property bag, a lifted value) is known structurally.
+  // kind. Anything else (a record a query or a view projected, a property bag,
+  // a lifted value) is answered with the value ITSELF, which is how the engine
+  // reads "this context does not name it" (spec/oqx 0.34, spec/surface §1.1):
+  // it is then known by its own `$key` member when it carries a present one,
+  // else structurally. Never answer anything else for a value that is not a
+  // row of this context.
   const identity = (row: unknown): unknown => {
     const t = (row as Row)?.[TARGET];
     if (t === "docs") return (row as Row).doc_id;

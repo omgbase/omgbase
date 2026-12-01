@@ -70,13 +70,13 @@
       }
     },
     {
-      "name": "$key outside entries() is the row's identity, never a property",
+      "name": "$key outside entries() is the row's identity: its own $key, else its structural value",
       "tags": [
         "intrinsics",
         "entries",
         "scopes"
       ],
-      "notes": "§16, since 0.20: `$key` is the identity on every row — the whole object under the default structural identity — so a row that happens to own a `$key` property does not expose it by that name.",
+      "notes": "§16: `$key` is the identity on every row. Since 0.34 a record that carries a present `$key` member — here one the data spells — is known by it when no host names the row; a record without one is known by its structural value, the whole object. (Through 0.33 the first row read as the whole object too.)",
       "roots": {
         "xs": [
           {
@@ -89,9 +89,7 @@
       "expect": {
         "result": [
           {
-            "k": {
-              "$key": "own"
-            }
+            "k": "own"
           },
           {
             "k": {}
@@ -395,7 +393,7 @@
         "follow",
         "entries"
       ],
-      "notes": "A seed that arrived as an entry is known by its key (§21), a successor by the host's identity — here the structural value, so `L1`'s own `$key` property is not what `$key` reads.",
+      "notes": "A seed that arrived as an entry is known by its key (§21); a successor no host names by its own `$key` when it carries a present one (§16, since 0.34: `L1`), else by its structural value (`L2`). (Through 0.33 `L1` read as its whole object.)",
       "roots": {
         "forest": {
           "left": {
@@ -423,11 +421,7 @@
           },
           {
             "id": "L1",
-            "k": {
-              "id": "L1",
-              "$key": "own",
-              "children": []
-            }
+            "k": "own"
           },
           {
             "id": "L2",

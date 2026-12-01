@@ -4,7 +4,7 @@
     "notes/alpha.md": "---\ntype: note\nmy-key: hello\nreview-by: kim\nowners: [kim, lee]\nopen-items: [draft]\nmeta:\n  created-by: kim\n---\n# Alpha\n\nThe workstreams still running:\n\n```oqx view #active-workstreams\ndocs { where type == \"workstream\" and status == \"active\" }\n```\n\nA view whose name an authored key also has:\n\n```oqx view #open-items\ndocs { select _title values where type == \"workstream\" and status == \"active\" }\n```\n\nA view whose own query reads a key:\n\n```oqx view #keyed\ndocs { where $it[\"my-key\"] == \"world\" }\n```\n\nA view that does not parse, which only a read of it raises:\n\n```oqx view #broken-view\ndocs { where }\n```\n",
     "notes/beta.md": "---\ntype: note\nmy-key: world\nsee: /notes/alpha.md\n---\n# Beta\n\nA second note.\n",
     "ws/one.md": "---\ntype: workstream\nstatus: active\n---\n# One\n",
-    "ws/two.md": "---\ntype: workstream\nstatus: done\n---\n# Two\n"
+    "ws/two.md": "---\ntype: workstream\nstatus: done\n---\n# Two\n\nThe workstreams, each known by its status:\n\n```oqx view #streams\ndocs { select $key: status, _title where type == \"workstream\" }\n```\n\nEvery document, known by its type:\n\n```oqx view #by-type\ndocs { select $key: type, _title order by _path }\n```\n"
   },
   "cases": [
     {
@@ -385,6 +385,225 @@
             "n": 1,
             "who": [
               "/notes/beta.md"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "keyed-view-row-by-its-key",
+      "notes": "A view whose body projects `$key` yields records known by that key (spec/oqx §16, 0.34): the bracket over the view's rows finds the one the string names; a key no row has is absent.",
+      "query": "docs { select a: streams[\"active\"], d: streams[\"done\"]._title, none: streams[\"paused\"] where _path == \"/ws/two.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/ws/two.md",
+            "a": {
+              "$key": "active",
+              "_title": "One"
+            },
+            "d": "Two"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "keyed-view-row-through-the-handle",
+      "notes": "`_views.<name>` is the same list of records, so the lookup finds the same row; a hyphenated view is reached through the string key first.",
+      "query": "docs { select a: _views.streams[\"active\"]._title, w: _views[\"by-type\"][\"workstream\"]._title where _path == \"/ws/two.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/ws/two.md",
+            "a": "One",
+            "w": "One"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "keyed-view-rows-read-their-key",
+      "notes": "`$key` on a record the view keyed is that key, read by a block that projects none of its own.",
+      "query": "docs { select ks: streams { $key values }, ts: $it[\"by-type\"] { k: $key, _title } where _path == \"/ws/two.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/ws/two.md",
+            "ks": [
+              "active",
+              "done"
+            ],
+            "ts": [
+              {
+                "k": "note",
+                "_title": "Alpha"
+              },
+              {
+                "k": "note",
+                "_title": "Beta"
+              },
+              {
+                "k": "workstream",
+                "_title": "One"
+              },
+              {
+                "k": "workstream",
+                "_title": "Two"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "keyed-view-rows-identity",
+      "notes": "Two records with one `$key` are the same thing to `is` and to `distinct` over unprojected rows, which keeps the first; the first also wins a lookup.",
+      "query": "docs { select all: $it[\"by-type\"] count, n: $it[\"by-type\"] count distinct { }, kept: $it[\"by-type\"] distinct { }, same: $it[\"by-type\"][0] is $it[\"by-type\"][1], differs: $it[\"by-type\"][0] is $it[\"by-type\"][2], first: $it[\"by-type\"][\"note\"]._title where _path == \"/ws/two.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/ws/two.md",
+            "all": 4,
+            "n": 2,
+            "kept": [
+              {
+                "$key": "note",
+                "_title": "Alpha"
+              },
+              {
+                "$key": "workstream",
+                "_title": "One"
+              }
+            ],
+            "same": true,
+            "differs": false,
+            "first": "Alpha"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "keyed-view-row-through-a-dereference",
+      "notes": "The view is a member of the resolved document, and its rows are keyed there as anywhere.",
+      "query": "docs { select a: @\"/ws/two.md\".streams[\"active\"]._title, d: @\"/ws/two.md\"._views.streams[\"done\"]._title where _path == \"/notes/beta.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_1",
+            "_path": "/notes/beta.md",
+            "a": "One",
+            "d": "Two"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "keyed-view-rows-reprojected",
+      "notes": "The key is a member of the record: a block that drops it yields records known structurally again (no string names one), one that carries it keeps them keyed, and one that projects another re-keys them.",
+      "query": "docs { select plain: streams { select _title }, p: plain[\"active\"], kept: streams { select $key, _title }, k: kept[\"done\"]._title, re: streams { select $key: _title, now: $key }, r: re[\"One\"].now where _path == \"/ws/two.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/ws/two.md",
+            "plain": [
+              {
+                "_title": "One"
+              },
+              {
+                "_title": "Two"
+              }
+            ],
+            "kept": [
+              {
+                "$key": "active",
+                "_title": "One"
+              },
+              {
+                "$key": "done",
+                "_title": "Two"
+              }
+            ],
+            "k": "Two",
+            "re": [
+              {
+                "$key": "One",
+                "now": "One"
+              },
+              {
+                "$key": "Two",
+                "now": "Two"
+              }
+            ],
+            "r": "One"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "query-projected-key",
+      "notes": "No view is needed: a block in the query keys the records it yields, and the bracket finds them — the block's rows are store rows, the records it yields are not, so the store names none of them.",
+      "query": "docs { select ws: ^docs { select $key: status, _title where type == \"workstream\" }, a: ws[\"active\"]._title, none: ws[\"d_2\"] where _path == \"/notes/beta.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_1",
+            "_path": "/notes/beta.md",
+            "ws": [
+              {
+                "$key": "active",
+                "_title": "One"
+              },
+              {
+                "$key": "done",
+                "_title": "Two"
+              }
+            ],
+            "a": "One"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "store-rows-keep-their-id",
+      "notes": "A row the store hands out is known by its id whatever a query projects elsewhere: a view with no `select` yields store rows, found by id and not by the status a keyed view names them by.",
+      "query": "docs { select byId: $it[\"active-workstreams\"][\"d_2\"]._title, byStatus: $it[\"active-workstreams\"][\"active\"], ks: $it[\"active-workstreams\"] { $key values } where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "byId": "One",
+            "ks": [
+              "d_2"
             ]
           }
         ],

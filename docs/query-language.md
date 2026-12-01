@@ -329,7 +329,13 @@ column) so pushed SQL and the in-memory engine agree.
   engine's own rows when the body has no `select`, so any property is
   navigable and a projected row renders as `{ _id, _path }`; the projected
   records with one), a number for `count`, a boolean for `exists` / `none`, a
-  record or `null` for `first` / `single`. The view runs as a top-level query
+  record or `null` for `first` / `single`. A view whose body projects `$key`
+  yields records known by that key (OQX 0.34, surface 6.14): they are not
+  store rows, so `$key` on each is the key it carries and a string key finds
+  one — `people["ann"]`, `_views.people["ann"]` for a view `#people` with the
+  body `docs { select $key: slug, _title where type == "person" }`; the first
+  wins when two share a key, and a store row is only ever found by its id.
+  The view runs as a top-level query
   over the repository — it sees no row and takes no parameters — and its
   result is bounded only by its own `limit`.
   **Collisions** follow the frontmatter/inline rule: a name only the view
@@ -572,11 +578,11 @@ parser** (the AST, `print`, the planner and the optimizer see the explicit form)
 | `^docs[_path == ^company]` | `^docs first { where _path == ^company }` — the first match or absent |
 | `@company`, `@"/a.md"`, `@(meta.owner)` | not sugar — the dereference operator (0.31; §5 `@x`): the row the value refers to, absent when nothing is there; `@company._title` is `(@company)._title`. The join `^docs[_path == ^company]` reads the same document |
 | `^docs[_path == ^company]!` | `^docs single { where _path == ^company }!` — exactly one match; zero or many is `filter_invalid` |
-| `$it["my-key"]`, `meta["created-by"]`, `_views["open-leads"]`, `^docs["d_14"]` | not sugar — the **key lookup** (OQX 0.32, `spec/oqx` §27; surface 6.11, `spec/surface` §1.8): a bracket whose whole content is ONE string literal. **On a row** it is the member of that name — exactly what `.name` reads, written as a string, so it reaches a name no identifier spells: a hyphenated frontmatter key (`$it["my-key"]`, `_frontmatter["my-key"]`), a hyphenated view (`_views["open-leads"]`, or `$it["open-leads"]` for the merged read), a keyword (`$it["from"]`); `prefs["theme"]` is `prefs.theme`. **On a collection** it is the row with that `$key` — its `_id`: `docs["d_14"] { select _title }`, `^docs["d_14"]._title`, `_blocks["b_1"]._text`; over an authored list the element equal to the string. A path is an address, not a key (`@"/a.md"`). Absent when there is none, never an error; `x["k"]!` requires it; `x["k"] { … }` is a block over it; unaliased it projects under its key (`docs { select $it["my-key"] }`). A lone `docs["d_14"]` is not a whole query — write `docs["d_14"] { }` or `docs["d_14"] first`. Every other bracket is unchanged (`x[0]`, a bound `x[${i}]`, `x[name == "k"]`), and a template literal alone in a bracket (`` x[`${k}`] ``) is reserved — a parse error. Never pushed down; over a root it is one `_id` probe, not a scan (§8). |
+| `$it["my-key"]`, `meta["created-by"]`, `_views["open-leads"]`, `^docs["d_14"]` | not sugar — the **key lookup** (OQX 0.32, `spec/oqx` §27; surface 6.11, `spec/surface` §1.8): a bracket whose whole content is ONE string literal. **On a row** it is the member of that name — exactly what `.name` reads, written as a string, so it reaches a name no identifier spells: a hyphenated frontmatter key (`$it["my-key"]`, `_frontmatter["my-key"]`), a hyphenated view (`_views["open-leads"]`, or `$it["open-leads"]` for the merged read), a keyword (`$it["from"]`); `prefs["theme"]` is `prefs.theme`. **On a collection** it is the row with that `$key` — its `_id`: `docs["d_14"] { select _title }`, `^docs["d_14"]._title`, `_blocks["b_1"]._text`; over an authored list the element equal to the string; over **records a block keyed** — a view or a block of the query that projects `$key` — the record with that key (OQX 0.34, surface 6.14: with `ws: ^docs { select $key: status, _title where type == "workstream" }`, `ws["active"]` is that record; a view `#people` whose body is `docs { select $key: slug, _title where type == "person" }` makes `people["ann"]` and `_views.people["ann"]` one). A path is an address, not a key (`@"/a.md"`). Absent when there is none, never an error; `x["k"]!` requires it; `x["k"] { … }` is a block over it; unaliased it projects under its key (`docs { select $it["my-key"] }`). A lone `docs["d_14"]` is not a whole query — write `docs["d_14"] { }` or `docs["d_14"] first`. Every other bracket is unchanged (`x[0]`, a bound `x[${i}]`, `x[name == "k"]`), and a template literal alone in a bracket (`` x[`${k}`] ``) is reserved — a parse error. Never pushed down; over a root it is one `_id` probe, not a scan (§8). |
 | `_title!` | required: `_title`, or `filter_invalid` naming the expression (`` `_title!` is absent on "d_…" ``). Never a filter, never a coercion (`0!`, `""!` are values); tightest precedence (`refs(c)[0]!._name` vs `refs(c)[0]._name!`). `docs { select _id!, status }` insists on identity before a write. |
 | `tags?` | present (OQX 0.30): over an array, its present elements — absent when none survive, including an array that started empty (never `[]`); over anything else, unchanged. Scope-polymorphic — `weapon?` is a no-op at a row scope, the present per-row list at a group scope (spec/oqx §24); `having weapon?` reads "some row in this group has one" with no bespoke grammar. |
 | `is x`, `not x` | `!!x`, `!x` (truthiness) |
-| `x is y`, `x is not y` | identity (`$key`, spec/oqx §16): a store row's id, a plain value structurally — so `$it is ^$it` compares rows (which `==` leaves unspecified); `owner is null` is absent; for scalars `is` ≡ `==`. Comparison precedence, no chaining. Never pushed down (residual). |
+| `x is y`, `x is not y` | identity (`$key`, spec/oqx §16): a store row's id; else a record's own `$key` when it carries one (two records with one `$key` are the same thing, 0.34); else a plain value structurally — so `$it is ^$it` compares rows (which `==` leaves unspecified); `owner is null` is absent; for scalars `is` ≡ `==`. Comparison precedence, no chaining. Never pushed down (residual). |
 | `a and b`, `a or b` | the connectives — exactly `a && b`, `a || b` (precedence, short-circuit, value: `_title or _path` coalesces); the words are canonical |
 | `boss: ^docs[_path == ^manager], bossName: boss._title` | a `select` item may use the items to its left (inlined like a `where` alias; a reference to an item to its right is a parse error) |
 
@@ -788,7 +794,13 @@ seconds**. There are no new value kinds, and arithmetic between them is
   The former `by <expr>` option is gone: identity is `$key` (a store row's id),
   and a block may project `$key: <expr>` to rekey the rows it yields (`follow
   _out_links { $key: type from _dst }`; in a destination block `$key:` is
-  not a column). A bare `follow ^docs` (no brace, no consumer) is a parse error
+  not a column). In any other block the `$key` item is a column of the record
+  it yields, and **the key stays with the record** (OQX 0.34): a record that
+  is not a store row and carries a present `$key` is known by it wherever it
+  is later a row — to a key lookup, `is`, `distinct` over unprojected rows,
+  `follow` and `group by` — until a projection drops the member; an absent or
+  `null` `$key` names nothing, and a store row keeps its id whatever is
+  projected. A bare `follow ^docs` (no brace, no consumer) is a parse error
   naming both block spellings.
 - **Correlated successor `where`:** inside a destination block's `where`, a bare
   name is the candidate's own property, `^name` is the **frontier row** being

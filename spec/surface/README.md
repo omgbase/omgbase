@@ -285,7 +285,17 @@ planned and in-memory paths agree trivially (`query-root::repo-removed-*`,
   `query-errors::edges-is-not-a-target`, `::unknown-target-is-loud`).
 
 A row's **identity** — `$key` (spec/oqx §16; `distinct`, `follow` cycles, `is`)
-— is its id column (`_id`). A
+— is its id column (`_id`). That is the first rule of the language's three
+(6.14, `spec/oqx` 0.34 §16): both store contexts **name every row they hand
+out** — a docs, blocks, nodes, links or revisions row, from a root, a
+relation, a reach-through, a resolved address or a view with no `select` —
+by its id, and answer **any other value** with the value itself, naming
+nothing. Such a value — a record a query or a view projected, a nested
+frontmatter map — is then known by **its own `$key` member** when it carries
+a present one, and otherwise by its structural value, identically in both
+engines. So a store row keeps its id whatever a query projects, and a record
+that projected `$key` is known by that key wherever it is later a row
+(§1.6 "Views", §1.8). A
 relation returns rows of its successor target; a scalar reach-through
 (`_doc`, `_block`, `_dst`) returns one row.
 
@@ -1390,6 +1400,17 @@ any property (`leads { select _title where customer_status == "former" }`),
 `$key` is the row's id, and projected as a value they render as `{ _id,
 _path }` like every row-as-value (§1.4); with a `select` they are the
 projected records; `values` yields bare values; a grouped query its groups.
+**A view whose body projects `$key` yields rows known by that key** (6.14;
+§1.1, `spec/oqx` §16): the records are not store rows, so each is known by
+the `$key` it carries, and a key lookup over the view finds one — with a
+fence `oqx view #people` whose body is `docs { select $key: slug, _title
+where type == "person" }`, `people["ann"]` (and `_views.people["ann"]`, and
+`@"/team.md".people["ann"]`) is the record whose `slug` is `ann`. The first
+record wins when two share a key; `is` and `distinct` over unprojected rows
+treat two records with one key as the same thing; a reader's block that
+drops `$key` yields records known structurally again
+(`key-lookup::keyed-view-row-by-its-key`, `::keyed-view-rows-identity`,
+`::keyed-view-rows-reprojected`).
 The view's result is bounded only by its own `limit` — the tool's `limit`
 and `cursor` page the reading query's hits.
 
@@ -1604,7 +1625,12 @@ id (§1.1: `_id` for every kind): over a **root** — `docs["d_14"]`,
 `revisions[…]`, and `^docs["d_14"]` from inside a row — the live row with
 that id in this repository, else absent; over a **relation**
 (`_blocks["b_1"]`, `_out_links["<link id>"]`) the row of that relation with that
-id; over a **view's rows** (a list of rows) likewise. Over an authored
+id; over a **view's rows** (a list of rows) likewise — store rows by their
+id when the view has no `select`, and, when its body projects `$key`, the
+**records by that key** (6.14: `people["ann"]`, §1.6 "Views"; a block in
+the query itself keys the records it yields the same way, `ws: ^docs { select
+$key: status, _title }` then `ws["active"]`). A store row is never found by
+anything but its id. Over an authored
 **list** it is the element equal to the string (`owners["kim"]`, the
 language's rule for a list of strings). It is never a path: a path is an
 **address**, resolved by `@` (§1.7) — `docs["/a.md"]` is absent,
@@ -1635,7 +1661,11 @@ Pinned by `key-lookup.json` (§6): a hyphenated frontmatter key (projected,
 named by its key, in `where` beside a pushed conjunct, in `order by`), a
 nested map by key and by its dotted key, the three source handles, an
 authored list, a hyphenated view through `_views[…]` and through the row
-(its rows, their identity, absent elsewhere), the collision read through
+(its rows, their identity, absent elsewhere), a view whose body projects `$key` read by that key (through the row, the
+handle and a dereference; `$key` read on its rows; `is` and `distinct` over
+two rows of one key; re-projected with and without the key), a block of the
+query keying its own records, store rows found by id alone, the collision
+read through
 the bracket and taken apart by the handles, a sibling view that does not
 parse left unread, a view whose body reads a key, a root row by id (as a
 whole query, with a consumer, missing, not by path, from a row, `is` the
@@ -2552,7 +2582,8 @@ necessary.
 - **`key-lookup.json`** (6.11, §1.8): a query suite over **its own corpus**,
   as `views.json` is (two notes — one with hyphenated frontmatter keys, a
   nested map, a list, and views with hyphenated names, one of them colliding
-  with an authored key and one that does not parse — and two workstreams).
+  with an authored key and one that does not parse — and two workstreams, the
+  second declaring two views whose bodies project `$key`, 6.14).
   The ids in its queries are the fixture minter's (`d_0` is
   `notes/alpha.md`, `b_0` its heading).
 - **corpus-backed query cases**: a suite carries `corpus: { "<path>":
@@ -3447,6 +3478,21 @@ both and runs both harnesses.
 
 ## Decisions
 
+- 2026-12-01, surface 6.14 (`spec/oqx` 0.34): **a `$key` a block assigns
+  stays with the record** (§1.1, §1.6, §1.8). The language's identity rule
+  gained a step between the host's identity and the structural value: a
+  record no host names is known by its own present `$key` member. Nothing
+  in either store context changed: both already named exactly the rows they
+  hand out (a tagged docs, blocks, nodes, links or revisions row, by its id
+  column) and answered every other value with the value itself, which is
+  how the language reads "the host does not name this row" — so a record a
+  query or a view projected falls to its own `$key`, then to its structural
+  value, identically in both engines, and a store row keeps its id whatever
+  is projected. The index a root answers the path `$key` with is the
+  store's `_id` index, as before; a list of keyed records is no root and is
+  scanned. No existing fixture moved. Fixtures: `key-lookup.json` (+8, two
+  views added to the last document of its corpus). 6.13 is not this
+  branch's. Additive: a minor.
 - 2026-12-01, surface 6.12 (`spec/graph` 3.2): **named fenced code blocks**
   (§1.6, §1.2). A fence `<language> #<name>` or `<language> <role> #<name>`
   is an addressable block of its document: a bare name merges the authored

@@ -75,7 +75,8 @@ Every form here is shorthand for an explicit directive (the AST is the explicit 
                                        spells (a hyphen, a keyword): $it["my-key"], _frontmatter["my-key"],
                                        _views["open-leads"]; unaliased it projects under its key. On a collection it
                                        is the row with that $key — its _id: ^docs["d_14"]._title is that document
-                                       (one id probe, never a scan; a PATH is an address: @"/a.md"). Absent when there
+                                       (one id probe, never a scan; a PATH is an address: @"/a.md"). Over records a
+                                       block keyed ($key: slug) it is the record with that key. Absent when there
                                        is none; x["k"]! requires it; x["k"] { … } is a block over it. Not a whole query
                                        alone: write a block or `first` after it. A bound ${s} in a bracket stays an index.
   _title!                             required: _title, or an error naming the expression (and the row's $key — its _id)
@@ -83,7 +84,8 @@ Every form here is shorthand for an explicit directive (the AST is the explicit 
   @customer  @"/a.md"  @(meta.owner)  the row the VALUE refers to (0.31; see @x under Domain predicates): a path, an id
                                        or path#Heading; @customer._title is (@customer)._title; nothing there ⇒ absent
   is x / not x                        truthiness of x, and its negation (prefix; `not` ≡ `!`)
-  x is y / x is not y                 identity ($key: a store row's id, else structural) — compares rows, which == does not;
+  x is y / x is not y                 identity ($key: a store row's id, else a record's own $key, else structural) —
+                                       compares rows, which == does not;
                                        x is null = absent; for scalars is ≡ ==; comparison precedence, no chaining
   a and b / a or b                    the connectives (≡ && / ||: same precedence, short-circuit, value: title or _title coalesces)
   boss: ^docs[_path == ^manager], bossName: boss._title   a select item may use the items to its LEFT
@@ -210,7 +212,12 @@ docs:
                        query is its rows (the engine's own rows when the body has
                        no select, so `leads count` and a block over `leads` read
                        any property), count a number, exists/none a boolean,
-                       first/single a record or null. A name an authored key
+                       first/single a record or null. A view that projects
+                       $key: <expr> yields records known by that key, so a
+                       string key finds one: with the body `docs { select $key:
+                       slug, _title where type == "person" }` in a view #people,
+                       `people["ann"]` (and `_views.people["ann"]`) is that
+                       record. A name an authored key
                        ALSO defines reads as ONE flat list: the authored values
                        first, then the view's rows (two views of one name in
                        document order). `_views.<name>` is the view alone,
@@ -353,7 +360,12 @@ revisions:  (history as rows — one per stored revision of every document of th
                 property literally named $value, absent when there is none.
   $key          the row's identity (0.20): a store row's id (doc/block/node/edge), an entries(x)
                 entry's key, a follow occurrence's walk identity; project $key: <expr> to rekey the
-                rows a block yields (a destination block's $key: is not a column).
+                rows a block yields (a destination block's $key: is not a column). The key STAYS
+                WITH THE RECORD (0.34): a record that is not a store row and carries a present $key
+                is known by it wherever it is later a row — rows["r2"] finds it, and is, distinct
+                over unprojected rows, follow and group by compare it by that key (two records
+                with one $key are the same thing; a projection that drops $key yields records
+                known by their whole value again). A store row keeps its id.
 
 ## Scalar semantics (@omgbase/oqx)
 

@@ -259,9 +259,12 @@ decides the form; the receiver's **value** decides the meaning, per evaluation:
   `DataContext::is_single` is `false`) it is the **first** row, in collection
   order, whose `$key` equals the string: an entry's key
   (`entries(prefs)["theme"]`, the entry's value), an element of a list of
-  strings, or the id `DataContext::identity` names for the context's rows.
-  Plain objects are known by their structural value under `DefaultContext`, so
-  a lookup over them is absent;
+  strings, the id `DataContext::identity` names for the context's rows, or the
+  `$key` a record carries — so a list a block keyed is looked up by that key
+  (`js: jobs { $key: id, pay }` makes `js["r2"]` the record whose `id` was
+  `"r2"`; see Identity below). Plain objects that carry no `$key` are known by
+  their structural value under `DefaultContext`, so a lookup over them is
+  absent;
 - an **absent or scalar** receiver is absent. It never raises.
 
 Every other bracket keeps its meaning (`x[0]`, `x[name == "k"]`, a bound
@@ -281,6 +284,48 @@ implements `lookup_rows`. That one path names the identity, never a property
 spelled `$key`, so a context indexing property paths generically returns `None`
 for it. The planners decline a query that holds a key lookup
 (`plan::has_lookup`).
+
+## Identity: `$key`
+
+Every row is known by one identity, `$key` (SEMANTICS §16): what `follow` uses
+for cycle detection, the per-step union and `follow distinct`, what `distinct`
+over unprojected rows dedups by, what `is` compares, what a key lookup over a
+collection matches, and what reading `$key` on the row returns. A row's
+identity is, in order:
+
+1. **the host's**, when the data context names the row —
+   `DataContext::identity(row)`. A context names a row by answering anything
+   other than the row itself; the trait's default answers the row, and a
+   store-backed context does the same for a value that is not one of its rows;
+2. otherwise **the record's own `$key`** — a `Value::Object` with a `$key`
+   member whose value is present (neither `Undefined` nor `Null`) is known by
+   that value;
+3. otherwise the row's **structural value**.
+
+An entry (`entries(x)`) is known by its key, before any of these.
+
+A block may project `$key: expr` to give the rows it yields that identity. In a
+body the item is a column of the record, and rule 2 reads that column, so **a
+`$key` a block assigns stays with the record** (since 0.34) — it is known by
+its key wherever it is later a row:
+
+```text
+co { js: jobs { $key: id, pay }, v: js["r2"] }            v is the record keyed "r2"
+co { js: jobs { $key: id, pay }, ks: js { $key values } } the ids
+co { js: jobs { $key: id, pay }, d: js distinct { } }     the first record per id
+co { js: jobs { $key: id, pay }, same: js[0] is js[2] }   true when both carry one id
+co { js: jobs { $key: id, pay }, p: js { pay }, v: p["r2"] }   v is absent: the projection dropped the key
+```
+
+The rule reads the record and nothing else. Two records with the same `$key`
+and different contents are the same thing to `distinct`, `is` and `follow`;
+data whose objects carry a literal `$key` member is keyed the same way; an
+absent or `null` `$key` names nothing; a projection without the member yields
+structural records again, and a later block may project a different `$key`.
+The key is a value compared structurally like any identity — a number is not
+the string that spells it, a list or object key compares element-wise / by own
+keys with order ignored — and is never looked through. A row the host names
+keeps the host's id whatever `$key` member it carries.
 
 ## The AST as a contract
 

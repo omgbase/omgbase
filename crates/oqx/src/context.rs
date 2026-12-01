@@ -116,10 +116,16 @@ pub trait DataContext {
     /// The identity a row is known by — `$key` (SEMANTICS §16, since 0.20):
     /// what `follow` cycle detection, the per-step union, `follow distinct`,
     /// `distinct` over unprojected rows and `is` compare, and what reading
-    /// `$key` on the row returns. The default is the row's structural value
-    /// (an entry's is its key either way, before the context is asked); a
-    /// store-backed context answers its row id. (The reference spells this
-    /// `identityOf`; the Rust name is kept for source compatibility.)
+    /// `$key` on the row returns. A store-backed context answers its row id.
+    /// A context NAMES a row by answering anything other than the row itself;
+    /// the default answers the row, as a store does for a value that is not
+    /// one of its rows (a record a query projected), and such a row is then
+    /// known by its own `$key` member when it carries a present one — a `$key`
+    /// a block assigns stays with the record, since 0.34 — and otherwise by
+    /// its structural value. A context that names a row always wins over the
+    /// member. (An entry's identity is its key either way, before the context
+    /// is asked. The reference spells this `identityOf`; the Rust name is kept
+    /// for source compatibility.)
     fn identity(&self, row: &Value) -> Value {
         row.clone()
     }
@@ -207,8 +213,9 @@ impl fmt::Debug for ResolverFn {
 /// The default context: plain [`Value`]s. Named roots come from an [`Object`]
 /// map, which is also the root object (`^$it` from a top-level row);
 /// properties are object keys (and array indices spelled as integers); it
-/// names no identity of its own, so a row's `$key` is its structural value
-/// (SEMANTICS §16) unless a query projects one (`$key: id`).
+/// names no identity of its own, so a row's `$key` is the record's own `$key`
+/// member when it carries a present one — a query projected it (`$key: id`),
+/// or the data spells it — and otherwise its structural value (SEMANTICS §16).
 #[derive(Clone, Debug, Default)]
 pub struct DefaultContext {
     roots: Object,

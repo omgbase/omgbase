@@ -2840,6 +2840,13 @@ impl DataContext for StoreContext<'_> {
         Some(self)
     }
 
+    /// A row's identity — `$key` (`spec/oqx` §16): its id column for every
+    /// kind. Anything else (a record a query or a view projected, a property
+    /// bag, a lifted value) is answered with the value ITSELF, which is how
+    /// the engine reads "this context does not name it" (`spec/oqx` 0.34,
+    /// `spec/surface` §1.1): it is then known by its own `$key` member when it
+    /// carries a present one, else structurally. Never answer anything else
+    /// for a value that is not a row of this context.
     fn identity(&self, row: &Value) -> Value {
         match target_of(row) {
             Some(Target::Docs) => col(row, "doc_id").clone(),

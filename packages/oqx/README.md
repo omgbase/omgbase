@@ -16,7 +16,7 @@ JavaScript tagged template.
 > OQX is a language with more than one implementation; the specification is
 > [`spec/oqx`](https://github.com/omgbase/omgbase/tree/main/spec/oqx). The
 > language version is the package version's `major.minor` (`LANGUAGE_VERSION`,
-> `"0.32"`); the patch digit is this implementation's own.
+> `"0.34"`); the patch digit is this implementation's own.
 > Requirements: Node ≥ 22.13 for `@omgbase/oqx/sqlite`; Node ≥ 22.18 to run the
 > test suite (see [Requirements](#requirements)).
 
@@ -234,8 +234,8 @@ oqx`${users} { select name where entries(prefs) exists { $key == "dark" and $it 
 `entries(array)` yields numeric index keys, a `Map` yields its entries, and
 absence/scalars yield nothing. An entry's `$key` is its key — and since
 language 0.20 `$key` is the **identity** every row is known by (§9): an
-ordinary row's `$key` is the host's identity, structurally the row itself for
-plain data; an array element has no implicit index — `entries(arr)` is how you
+ordinary row's `$key` is the host's identity, else the record's own `$key`
+member, else structurally the row itself; an array element has no implicit index — `entries(arr)` is how you
 ask for one. As a plain value (not a source) `entries(x)` is an array of
 `{ key, value }` records.
 
@@ -842,9 +842,12 @@ q('people { who: meta["created-by"] { name } }');                      // [{ who
   - over a **collection** it is the **first** row, in collection order, whose
     `$key` equals the string: an entry's key (`entries(prefs)["theme"]`, the
     entry's value), an element of a list of strings, or the id a host names for
-    its rows (`identityOf`). Plain objects have no string identity under the
-    default context, so `jobs["r2"]` over them is absent — `jobs[id == "r2"]`
-    is the predicate bracket;
+    its rows (`identityOf`), or the `$key` a record carries — so a list a
+    block keyed is looked up by that key (`js: jobs { $key: id, pay }` makes
+    `js["r2"]` the record whose `id` was `"r2"`, §9). Plain objects that carry
+    no `$key` have no string identity under the default context, so
+    `jobs["r2"]` over them is absent — `jobs[id == "r2"]` is the predicate
+    bracket;
   - an **absent or scalar** receiver is absent. It never raises.
 - **Every other bracket is unchanged**: `x[0]`, `x[${n}]` (a bound string is
   still an index, never a key), `x[name == "k"]`, `x["a" == "a"]`.
@@ -974,12 +977,20 @@ body-level `frontier` is a parse error.
 **Identity is `$key`** (language 0.20). Cycle detection, the per-step union,
 `follow distinct`, `distinct` over unprojected rows and `is` all compare one
 thing — the identity a row is known by — and reading `$key` on any row returns
-it. The default is the host's (`DataContext.identityOf`), else the row's
-**structural value**; `DefaultContext` names none, so over plain objects two
-objects with the same `id` are two nodes. A block may project `$key: <expr>` to
-give the rows it yields that identity — the body's `select` names the seeds, a
-destination block its successors (where `$key:` is not a column; the rows keep
-their shape):
+it. A row's identity is, in order:
+
+1. **the host's**, when the data context names the row
+   (`DataContext.identityOf`; a context names a row by answering anything
+   other than the row itself);
+2. otherwise **the record's own `$key`** — a non-list object with an own
+   `$key` member whose value is present (not absent, not `null`) is known by
+   that value;
+3. otherwise the row's **structural value**.
+
+`DefaultContext` names none, so over plain objects two objects with the same
+`id` are two nodes. A block may project `$key: <expr>` to give the rows it
+yields that identity — the body's `select` names the seeds, a destination block
+its successors (where `$key:` is not a column; the rows keep their shape):
 
 ```js
 const n1 = { id: 1 }, n2 = { id: 2, next: [n1] }; n1.next = [n2];   // a cyclic graph of fresh references
@@ -992,6 +1003,36 @@ Identities are compared as values across the whole walk, so destinations that
 can reach the same rows should project the same `$key`, or a cycle through both
 may run to the depth cap. Give a cyclic graph of fresh objects a `$key` (or a
 context with `identityOf`) rather than rely on the structural default.
+
+**A `$key` a block assigns stays with the record** (language 0.34). In a body
+the `$key:` item is a column of the record it yields, and rule 2 reads that
+column — so the record is known by its key wherever it is later a row: a key
+lookup finds it, and `is`, `distinct` over unprojected rows, `follow`, a
+flattened pair and a `group by` key compare it by that key.
+
+```js
+const co = { jobs: [{ id: "r1", pay: 1 }, { id: "r2", pay: 5 }, { id: "r1", pay: 9 }] };
+const q = (src) => execute(src, { co });
+q('co { js: jobs { $key: id, pay }, v: js["r2"] }').v;                  // { $key: "r2", pay: 5 }
+q('co { js: jobs { $key: id, pay }, ks: js { $key values } }').ks;      // ["r1", "r2", "r1"]
+q('co { js: jobs { $key: id, pay }, d: js distinct { } }').d;           // [{ $key: "r1", pay: 1 }, { $key: "r2", pay: 5 }] — the first per key
+q('co { js: jobs { $key: id, pay }, same: js[0] is js[2] }').same;      // true — one key, different contents
+q('co { js: jobs { $key: id, pay }, plain: js { pay }, v: plain["r2"] }').v;   // undefined — the projection dropped the key
+```
+
+The rule reads the record and nothing else, so:
+
+- two records with the same `$key` and different contents are the same thing
+  to `distinct`, `is` and `follow`;
+- data whose objects carry a literal `$key` member is keyed the same way;
+- an absent or `null` `$key` names nothing (the record is known structurally),
+  a projection without the member yields structural records again, and a later
+  block may project a different `$key`;
+- the key is a value compared structurally like any identity — a number is not
+  the string that spells it, a list or object key compares element-wise / by
+  own keys — and is never looked through;
+- a row the host names keeps the host's id whatever `$key` member it carries,
+  and an entry is known by its key.
 
 ### 9b. Cardinality and tuples (0.20)
 
@@ -1095,7 +1136,7 @@ oqx`${docs} { select id!, title }`            // insist on an identity before a 
 // no-op at row scope, the present per-row list at group scope (§8c, §8e).
 oqx`${people} { select city group by city having weapon? }`  // "some row in this group has one"
 
-// `is` / `is not` compare IDENTITY (`$key`: the host's, else structural — §9):
+// `is` / `is not` compare IDENTITY (`$key`: the host's, else the record's own `$key`, else structural — §9):
 oqx`${people} { name where manager is null }`             // absent (same as == null)
 oqx`${people} count { ^people exists { $it is ^$it } }`   // rows compare; `==` leaves that unspecified
 // `and` / `or` / `not` are the canonical connectives; `&&` / `||` / `!` are exact
@@ -1127,7 +1168,7 @@ rel[p]  /  rel[p]!  /  rel[0]  /  rel[0]!       first match / exactly one (requi
 x["name"]  /  $it["my-key"]  /  rows["r2"]      key lookup: the member of one object (≡ x.name), or the first row of a collection whose $key is the string; absent otherwise (0.32)
 x!                                               required: the value, or an error when absent (tightest; `a!.b` vs `a.b!`)
 @x  /  @"/a.md".leads  /  @(a.b)  /  @rel { … }  dereference: the host resolves the value (a missing target is absent; a list lifts pointwise; no resolver → error) (0.31)
-is x / not x  /  x is y / x is not y             truthiness (≡ !!x / !x) / identity ($key: the host's, else structural; absent ≡ null)
+is x / not x  /  x is y / x is not y             truthiness (≡ !!x / !x) / identity ($key: the host's, else the record's own $key, else structural; absent ≡ null)
 where alias  /  order by alias  /  a: expr, b: a    every row-reading clause and the later items may use this body's select aliases (resolved before evaluation; an alias shadows a field; `^alias` from a nested block)
 where rel none { … }                             zero rows (≡ !rel exists { … }; "all" = none over the complement)
 where x in lo..hi / lo...hi / ..hi / lo..        range membership (incl. / excl. / open-ended)
@@ -1145,7 +1186,7 @@ limit n / offset n                               bound the row set (after where/
 follow rel { where … frontier … depth n }       recursion ($depth/$stop/$leaf/$frontier/$key); the brace is the destination's block, `^name` in its where the frontier row
 follow before, after  /  follow (before, after)  several destinations: the union of their rows (per step, by identity) / one tuple destination
 follow ^people { manager == ^id }               a destination block: successors computed per frontier row (`^` = that row; `collect` implicit, 0.20)
-$key  /  $key: expr                              the identity a row is known by (the host's, else structural) / give the rows a block yields that identity
+$key  /  $key: expr                              the identity a row is known by (the host's, else the record's own $key, else structural) / give the rows a block yields that identity — it stays with the record (0.34)
 (a, b)  /  rel distinct { … }                   a tuple: the elements, one level flat (a value and a receiver) / collect distinct (0.20)
 `${title} (${era})`                             a template literal: text + string forms; absent anywhere → absent; a list/record → error (0.21)
 obj { title }                                   one object → one record (or absent); a collection → a list; a scalar → an error (0.20)
@@ -1291,8 +1332,8 @@ than approximate it. The conformance suite verifies this.
 
 The engine never touches host objects directly; it asks a `DataContext` to
 resolve named roots, read properties/relations, coerce results to rows, and
-optionally to name a row's identity (`identityOf` — `$key`; the default is the
-row's structural value), to say which of its objects are collections rather
+optionally to name a row's identity (`identityOf` — `$key`; a row the context
+does not name is known by its own `$key` member, else by its structural value), to say which of its objects are collections rather
 than one row (`isSingle`; by default a non-iterable object is one row, so a
 block over it is one record), and to supply a `rootObject()` — the root
 scope's row, what `$it` is at the root and `^$it` from a top-level row; without
@@ -1309,7 +1350,7 @@ const graph = {
   root: (name) => name === "tree" ? [nodes.get(1)] : undefined,
   get:  (row, key) => key === "children" ? row.childIds.map(id => nodes.get(id)) : row[key],
   toRows: (v) => v == null ? [] : Array.isArray(v) ? v : [v],
-  identityOf: (row) => row.id,                              // `$key`: for follow dedup, distinct, `is` (optional; default: structural)
+  identityOf: (row) => row.id,                              // `$key`: for follow dedup, distinct, `is` (optional; answer the row itself for a value that is not yours)
 };
 run(parse("tree { select id, depth: $depth follow children }"), { context: graph });
 ```
@@ -1379,7 +1420,8 @@ answered in memory under the context that has the resolver.
 
 The **key lookup** `x["name"]` (§8g) needs no new member: over one object it
 reads through `get`, and over a collection it compares each row's `$key` —
-`identityOf(row)` when the context names one — with the string. `isSingle` is
+`identityOf(row)` when the context names the row, else the record's own `$key`
+member — with the string. `isSingle` is
 what tells it a lazy handle is a collection. To answer the collection case
 without a scan, return a `RowIndex` with `lookupRows` from
 `indexFor(collection, ["$key"])`: that one path names the rows' **identity**,
@@ -1614,7 +1656,7 @@ adapter lives on the `@omgbase/oqx/sqlite` subpath.
   context without it makes every `@` an eval error.
 - `CallResult` — `{ handled: boolean; value?: unknown }`, returned by those hooks.
 - `DefaultContext` — `new DefaultContext(roots?, options?)`; plain-object
-  access, structural identity (`$key` is the row itself unless projected), and the builtin function/method tables. `options`:
+  access, no identity of its own (`$key` is the record's own `$key` member when it carries one, else the row itself), and the builtin function/method tables. `options`:
   `{ regexDialect?: RegexDialect; resolve?: (value) => unknown }` (see the regex
   baseline, §4; `resolve` is the resolver behind `@`, with the pass-through of a
   non-list object applied for you — omitted, the context offers no resolver).
@@ -1710,7 +1752,7 @@ adapter lives on the `@omgbase/oqx/sqlite` subpath.
   the display source of a template.
 - `build` — the node builders (`build.query`, `build.op`, `build.subquery`,
   `build.field`, `build.ident`, `build.deref`, `build.lookup`, …).
-- `LANGUAGE_VERSION` — the `spec/oqx/VERSION` this implementation conforms to (`"0.32"`).
+- `LANGUAGE_VERSION` — the `spec/oqx/VERSION` this implementation conforms to (`"0.34"`).
 
 **Types**
 

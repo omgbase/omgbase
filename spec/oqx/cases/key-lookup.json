@@ -1077,12 +1077,12 @@
       }
     },
     {
-      "name": "rows that project $key are plain records once yielded",
+      "name": "rows that project $key are found by it once yielded",
       "tags": [
         "collection",
         "identity"
       ],
-      "notes": "A `$key:` projection names rows inside its own body (SEMANTICS §16); the records it yields carry a `$key` column, not an identity, so a lookup over them compares their structural value and finds none — exactly as `js first { where $key == \"r2\" }` does.",
+      "notes": "Since 0.34 a `$key` a block assigns stays with the record (SEMANTICS §16): the records `jobs { $key: id, pay }` yields carry a `$key` column, and a record no host names is known by its own `$key`, so a lookup over them finds the one known by the string — exactly as `js first { where $key == \"r2\" }` does. (Through 0.33 the naming held only inside the block and `v` was absent.)",
       "roots": {
         "r": [
           {
@@ -1137,7 +1137,11 @@
                 "$key": "r2",
                 "pay": 5
               }
-            ]
+            ],
+            "v": {
+              "$key": "r2",
+              "pay": 5
+            }
           }
         ]
       }

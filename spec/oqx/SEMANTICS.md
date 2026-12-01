@@ -54,8 +54,12 @@ and never climbs:
    name, and so is a named root called `$it`.
 2. `$key` — the row's **identity** (§16; since 0.20 on every row): an entry's
    key (§21), a walk occurrence's identity (§20), a projected `$key:` (§16),
-   else the host's identity of the row — structural by default. Unconditional
-   like `$it`: a row property literally named `$key` is unreachable by bare name.
+   else the host's identity of the row, else the record's own `$key` member
+   when it carries a present one (since 0.34), else its structural value.
+   Unconditional like `$it`: the bare name is always the identity, never a
+   property read — a row's `$key` member is what it reads only by rule 2 of
+   §16 (so not on a row the host names, and not when the member is `null`);
+   `$it["$key"]` reads the member as such (§27).
 3. `$rows` — the group's rows at a **group scope**, and `[$it]` everywhere
    else (§24, since 0.24; the intrinsic since 0.29 — bare `rows` through 0.28).
    **Total, and unconditional like `$it`/`$key`**: unlike step 4 below, it never
@@ -214,17 +218,22 @@ uses host reference identity; fixtures do not rely on it) — compare them with
 
 (since 0.17) `x is y` is true iff the two operands have the **same identity**
 as §16 defines it — the notion `distinct` and `follow` already use: each side
-is taken through the **host's** identity (`DataContext.identityOf` /
-`identity`; the value itself when the host names none) and the two identities
+is taken through the three rules of §16 — the **host's** identity
+(`DataContext.identityOf` / `identity`), else the record's own `$key` (since
+0.34), else the value itself — and the two identities
 compare **structurally** (absent ≡ `null`; numbers as doubles; strings by code
 point; arrays element-wise; objects by own keys, order ignored; types never
 conflated). `x is not y` is the exact negation. Consequences: for scalars `is`
 and `==` coincide (`1 is 1`, `"a" is "a"`, `1 is "1"` is false, `nope is null`
 is true and `nope is not null` false); two rows a host knows by one id are the
-same whatever else they hold; under the structural default rows are the same iff
+same whatever else they hold, and so are two records that carry the same
+`$key` (one a block projected, or one the data spells); under the structural
+default rows are the same iff
 structurally equal, in both implementations (so `$it is ^$it` compares rows,
-which `==` leaves unspecified). A projected `$key` (§16) does not change `is`:
-it names rows for a walk, `is` compares values. `is` is at comparison precedence and does not chain. The prefix
+which `==` leaves unspecified). `is` compares its operands as **values**: a
+`$key:` item names the records its body yields, not the rows that body is
+reading, so inside the body `$it is ^$it` still compares the rows as they
+arrived. `is` is at comparison precedence and does not chain. The prefix
 forms are sugar: `is x` ≡ `!!x` (truthiness, §4), `not x` ≡ `!x`. Whether `in`
 over rows should compare identities is **deferred** — it still uses `==` (§9).
 [`sugar`]
@@ -233,9 +242,10 @@ over rows should compare identities is **deferred** — it still uses `==` (§9)
 error** when `x` is absent (`null` or missing), whose message is
 `` `<x>!` is absent `` with `<x>` the canonical print of the expression
 (AST.md §6) and, when the current scope's row has a **scalar `$key`** (§16: a
-host identity, an entry's key, a projected `$key:` once the row is kept), the
+host identity, an entry's key, a projected `$key:` once the row is kept, a
+record's own `$key` member), the
 suffix `` on <identity> `` (`on 7`, `on "d_1"`); under the structural default a
-plain object has none. It is never a
+plain object that carries no `$key` has none. It is never a
 filter and never a coercion: `0!`, `""!` and `false!` are the values. It binds
 tightest (`-a!` is `-(a!)`, `!a!` is `!(a!)`, `a!.b` requires `a`, `a.b!`
 requires `a.b`). Over a bracket lookup, `x[n]!` requires the positional row and
@@ -577,7 +587,8 @@ form. A nested `collect` item yields an array over a collection receiver and a
 record (or absent) over one object (§3); `first`/`single` a record (or its
 `values` value) or `null`; `count` (a value since 0.24) the number of rows the
 block yields. A `$key: expr` item is projected like any other and
-names the rows' identity (§16). A body with `group by` projects each **group**
+names the rows' identity (§16): the record carries the member `$key`, and is
+known by it wherever it is later a row (since 0.34). A body with `group by` projects each **group**
 (§24): with no projection written, the keys by name and then `count: count()`
 — the parser writes those items (GRAMMAR §3), so "the row itself" never arises
 for a group. [`projection`, `values`, `consumers`, `cardinality`, `identity`,
@@ -687,46 +698,96 @@ Every row is known by one **identity**, `$key`: what `follow` uses for cycle
 detection, the per-step union and `follow distinct` (§20), what `distinct` over
 unprojected rows dedups by, what `is` compares (§5b), and what reading `$key` on
 the row returns (§2). One meaning — "the key by which this item is known". The
-language never names an `id` property; a host does, if it has one:
+language never names an `id` property; a host does, if it has one.
 
-- **Default: the host's identity.** A `DataContext` may name a row's identity
-  (the reference's optional `identityOf(row)`, the Rust trait's `identity`, which
-  defaults to the row): a store answers its row id. Without one a row's identity
-  is its **structural value** (portability): absent ≡ `null`; numbers as
-  doubles; strings by code point; arrays element-wise; objects by own keys,
-  **order ignored**; types never conflated — `1`, `"1"`, and `true` are three
-  identities, `{}` and `[]` two more; `{a:1}` and `{a:2}` differ, so `[{a:1},
-  {a:2}] count distinct { }` is 2. Implementations key identities with a
-  canonical, type-tagged serialization (the reference's `canonicalKey`); hosts
-  with cyclic object graphs supply an identity rather than rely on the
-  structural default.
-- **An entry's identity is its key** (§21) — the same `$key`.
+**The identity of a row** is, in order (rule 2 since 0.34; through 0.33 a row
+the host did not name was always known structurally):
+
+1. **The host's identity**, if the data context names the row. A `DataContext`
+   may name a row's identity (the reference's optional `identityOf(row)`, the
+   Rust trait's `identity`): a store answers its row id. A context names a row
+   by answering **anything other than the row itself**; one that answers the
+   row itself — the Rust default, a store asked about a value that is not one
+   of its rows — or that has no such member (the reference `DefaultContext`)
+   does not name it. (Any other answer is the row's identity as given, an
+   absent one included.) A host that names a row always wins: its row keeps
+   its id whatever `$key` member it carries.
+2. Otherwise **the record's own `$key`**, if a block gave it one: a non-list
+   object with an own member spelled `$key` whose value is **present** (neither
+   absent nor `null`) is known by that value. This is exactly what a `$key:
+   expr` item leaves in the records its body yields (§12: the item is a column
+   of the record), so **a `$key` a block assigns stays with the record** — the
+   record is known by it wherever it is later a row: to a key lookup over a
+   list of such records (§27), to `is` (§5b), to `distinct` over unprojected
+   rows, to `follow` (cycle detection, the per-step union, `follow distinct`),
+   as the element of a flattened pair (§25), as a `group by` key value (§24),
+   and when `$key` is read on it. The rule reads the record and nothing else
+   (there is no hidden marker), with three consequences:
+   - **two records with the same `$key` and different contents are the same
+     thing** to `distinct`, `is` and `follow`; `distinct` keeps the first;
+   - **data that carries a literal `$key` member is keyed**: a root whose JSON
+     objects have a `"$key"` member is known by it exactly as a projected
+     record is;
+   - a projection that **does not carry the member** — `js { pay }` over
+     records `js { $key: id, pay }` yielded — yields records with none, known
+     structurally again; a block may also project a **different** `$key`.
+
+   An absent or `null` `$key` names nothing: the record falls through to rule
+   3, the whole record (its `null` member included). The key may be any value
+   and compares as every identity does — structurally, as rule 3 states it: a
+   number is not the string that spells it, a list key compares element-wise,
+   an object key by own keys with order ignored. The key is a **value**, not a
+   row: a key that is itself a record with a `$key` member is compared whole,
+   never looked through.
+3. Otherwise its **structural value** (portability): absent ≡ `null`; numbers
+   as doubles; strings by code point; arrays element-wise; objects by own keys,
+   **order ignored**; types never conflated — `1`, `"1"`, and `true` are three
+   identities, `{}` and `[]` two more; `{a:1}` and `{a:2}` differ, so `[{a:1},
+   {a:2}] count distinct { }` is 2. A list and a scalar have no members, so
+   they are always known this way. Implementations key identities with a
+   canonical, type-tagged serialization (the reference's `canonicalKey`); hosts
+   with cyclic object graphs supply an identity rather than rely on the
+   structural default.
+
+These rules say what a **value** is known by when it stands as a row. Some
+rows carry an identity of their own, which comes first:
+
+- **An entry's identity is its key** (§21) — the same `$key`, whatever its
+  value carries.
 - **A flattened row's identity is the pair** `[parent identity, element
   identity]` (§25, since 0.25): the parent row's `$key` and the element's —
-  its own `$key` when the element is a row or an entry, else its structural
-  value — as a two-element list, nested again by a chained `flatten`
+  an entry's key, else the element's identity by rules 1–3 above (the host's
+  id, the record's own `$key`, its structural value) — as a two-element list,
+  nested again by a chained `flatten`
   (`[["x", 1], "a"]`, never flattened, so a list element stays apart from a
   chain). So `distinct` over unprojected flattened rows, `follow` dedup and
   `is` tell `(doc, "a")` from `(doc, "b")` and collapse two flattened rows
   over equal elements of one parent.
-- **Projection override.** A block — a `follow` destination block or the body's
-  own `select` — may project **`$key: <expr>`**; the rows it yields carry that
-  identity. `select name, $key: email from people follow next { $key: email }`
-  walks `people` knowing every row by its email: the body's item names the
-  seeds, the destination block's item its successors. In a body the `$key` item
-  is also a column of the record (`{ name, $key }`), is read as the identity by
-  `order by $key` and by `^$key` from a nested block, and — like any alias — may
-  be named in `where`. In a **destination block** `$key:` names the identity of
-  the successors it yields and is **not** a column: the rows keep the shape of
-  the block's other items (its raw rows when `$key` is the only item), so `follow
-  next { $key: email }` yields the `next` rows themselves, known by email.
+- **A row whose body projects `$key`.** A block — a `follow` destination block
+  or the body's own `select` — may project **`$key: <expr>`**; the rows it
+  yields carry that identity. `select name, $key: email from people follow next
+  { $key: email }` walks `people` knowing every row by its email: the body's
+  item names the seeds, the destination block's item its successors. In a body
+  the `$key` item is also a column of the record (`{ name, $key }`) — which is
+  how the key stays with the record (rule 2) — is read as the identity by
+  `order by $key` and by `^$key` from a nested block, and — like any alias —
+  may be named in `where`. Inside that body the item names the rows whatever
+  its value: an absent one is an absent identity there, while the record it
+  yields, carrying no present `$key`, is known structurally afterwards. In a
+  **destination block** `$key:` names the identity of the successors it yields
+  and is **not** a column: the rows keep the shape of the block's other items
+  (its raw rows when `$key` is the only item), so `follow next { $key: email }`
+  yields the `next` rows themselves, known by email for that walk — and, the
+  rows being unchanged, by rules 1–3 once the walk has yielded them.
 - **Caveat.** Identities are compared as values across the whole walk, whichever
   destination produced them: destinations that can reach the same rows should
   project the same `$key`, or a cycle through both may run to the depth cap.
 
 The in-memory `DefaultContext` names no identity, so over plain JSON the
-fixtures project `$key: id` wherever a walk must recognise objects by an id.
-[`distinct`, `identity`, `follow`]
+fixtures project `$key: id` wherever a walk must recognise objects by an id —
+in the walk's own blocks, or once in a block upstream of it, since the records
+that block yields keep the key.
+[`distinct`, `identity`, `follow`, `key-persistence`]
 
 ## 17. `order by`
 
@@ -864,10 +925,12 @@ Each occurrence carries intrinsics:
   reached a row plays no part.
 
 **Identity** is `$key` (§16): a seed's is the body's `$key:` item read in the
-seed's scope, else the host's identity (structural by default — so over plain
+seed's scope, else the row's identity by §16's three rules — the host's, else
+the record's own `$key`, else its structural value (so over plain
 JSON two objects with the same `id` are two nodes unless `$key: id` says
-otherwise); a successor's is its destination block's `$key:` item, else the
-host's identity of the row yielded. A revisit of an identity on the current path
+otherwise — in the walk, or in a block that yielded the records the walk
+reads, since 0.34); a successor's is its destination block's `$key:` item, else the
+identity of the row yielded by the same rules. A revisit of an identity on the current path
 is admitted **once** as `$stop == "cycle"` and not expanded, so cycles
 terminate. A node reached by N distinct paths yields N occurrences; `follow
 distinct` keeps the minimal `(depth, path)` occurrence per identity. Intrinsics
@@ -898,8 +961,9 @@ order of integer-like and non-integer-like keys** in one object (`{ "b":1,
 elsewhere); an object with only one kind of key is safe. When an entry becomes a scope's row, the scope's row is
 the property's **value** (`$it`, bare names, navigation) and `$key` is the
 property's key — the entry's **identity** (§16; since 0.20 `$key` is the
-identity on every row, so an ordinary row's `$key` is the host's or structural
-identity rather than absent). Entries flow through every place a row does:
+identity on every row, so an ordinary row's `$key` is the host's identity, its
+own `$key` member or its structural value rather than absent; an entry's is
+its key whatever `$key` member its value carries). Entries flow through every place a row does:
 sources (the collection before a body), `from` re-projections, nested receivers, `follow` seeds (which keep
 their `$key`). As a plain value, `entries(x)` is an array of `{ key, value }`
 records. [`entries`, `identity`]
@@ -953,7 +1017,9 @@ per-row list at the group scope (`collect(t)` reduces the same list), while
 (bare names are the row's properties, `^` the enclosing row, `$depth` an
 occurrence's). A key's **value** is compared as an identity (§16): absent ≡
 `null`, so rows lacking the key and rows holding `null` are one group; a host
-row by the host's identity; anything else structurally (two objects with the
+row by the host's identity; a record that carries its own `$key` by that key
+(since 0.34: two such records with one `$key` are one group, and the key
+record holds the first); anything else structurally (two objects with the
 same own keys and values are one group). The tuple is compared element-wise.
 Groups appear in the order of their **first row** in input order, whatever
 pushdown or index served the rows, so the result is deterministic.
@@ -963,7 +1029,8 @@ did — the same depth, the same enclosing scope — whose **row is the key
 record**: one property per key, in key order, holding the key's value on the
 group's first row (`{ city: "NYC" }`; a key absent on that row is an absent
 property). So at the group scope a bare key name reads the key, `$it` is the
-record, `$key` is its structural identity (the record), `^name` reads the
+record, `$key` is the record's identity by §16 (no host names it: the record
+itself, structurally), `^name` reads the
 enclosing row as everywhere, and **`$rows`** is the group's **rows** — the rows
 the body kept, in input order (the raw rows: an entry stays an entry) — a value
 (`select city, $rows`) and a receiver (`$rows collect { select title }`, `$rows
@@ -1145,9 +1212,11 @@ alias is not substituted into a `flatten` expression (as into `order by` and
 `frontier`, §14).
 
 **Identity.** A flattened row's `$key` (§16) is the pair `[parent identity,
-element identity]`: the parent row's `$key` and the element's own — its `$key`
-when it is a row or an entry (an entry by its key, §21), else its structural
-value — a two-element list, nested again by a chained flatten. `distinct` over
+element identity]`: the parent row's `$key` and the element's own — an
+entry's key (§21), else what §16's three rules give the element: the host's
+identity, the element's own `$key` member (since 0.34 — one its data spells,
+or one the flatten block projected: `flatten members { $key: id, n } as m`),
+its structural value — a two-element list, nested again by a chained flatten. `distinct` over
 unprojected flattened rows, `follow` dedup and `is` compare it, so two
 flattened rows over equal elements of one parent collapse and `(doc, "a")`
 differs from `(doc, "b")`.
@@ -1263,7 +1332,8 @@ collection, any other object is one row). The rules, in order:
    (§2 steps 2–5 belong to the bare name).
 4. **Over a collection: the row the string refers to** — the **first** row, in
    collection order, whose `$key` (§16: an entry's key, the host's identity
-   for its rows, else the row's structural value) **equals the string under
+   for its rows, else the record's own `$key` member, else the row's
+   structural value) **equals the string under
    `==`** (§5); absent when no row has it. That is `x first { where $key ==
    "name" }`, and the result is the row as a block's `$it` would be: an
    entry's **value** (§21), so `entries(prefs)["theme"]` is the value
@@ -1272,10 +1342,13 @@ collection, any other object is one row). The rules, in order:
    itself); the host's row known by that id. Equality is typed (§5), so only a
    **string** identity matches: over plain objects with no host identity —
    whose `$key` is the object itself — and over rows known by a number, a key
-   lookup is absent. A `$key:` projection (§16) names rows inside its own
-   body; the records it yields are plain records, so a lookup over them
-   compares their structural identity like any other list's. When two rows
-   share the key, the first wins.
+   lookup is absent. A record that carries its own `$key` is known by it
+   (§16 rule 2, since 0.34), so a lookup finds a row of a list a block keyed:
+   with `js: jobs { $key: id, pay }`, `js["r2"]` is the record whose `id`
+   was `"r2"` — and so it is over data whose objects spell a `$key` member.
+   (Through 0.33 the records a `$key:` projection yielded were known
+   structurally and the lookup was absent.) When two rows share the key, the
+   first wins.
 5. **A scalar receiver is absent** — a string, a number, a boolean has no
    members (§2), exactly as `.name` on a scalar is absent. It is **not** the
    §3 "scalar in row position" error: a key lookup navigates a value, it does
@@ -1302,8 +1375,10 @@ data context for an equality index on the rows' **identity** — the existing
 index seam, on the one-segment path `$key` (the reference's
 `indexFor(collection, ["$key"])`, the Rust `index_for`) — and, when the context
 returns one that yields rows, takes the first row it yields. A context that
-offers none is scanned. The path `$key` names the identity, never a property
-spelled `$key` (§2: no such property is reachable by name).
+offers none is scanned. The path `$key` names the identity — the host's, for
+the rows of a collection the host serves — never an index over a property
+spelled `$key`; a list of records keyed by their own `$key` member is not a
+host collection and is scanned.
 
 A **computed key is not part of the language** (0.32): the key is a literal.
 The spelling reserved for it is a template literal alone in the bracket

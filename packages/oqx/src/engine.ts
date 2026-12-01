@@ -153,6 +153,16 @@ function keyItem(proj: Projection): Extract<SelectItem, { kind: "field" }> | nul
   return null;
 }
 
+// The identity of a row no context names (SEMANTICS §16, since 0.34): the
+// record's own `$key` when it has a present one — a non-list object with an own
+// `$key` member that is neither absent nor `null` — else the value itself,
+// compared structurally.
+function ownKey(row: unknown): unknown {
+  if (typeof row !== "object" || row === null || Array.isArray(row) || !Object.hasOwn(row, KEY)) return row;
+  const key = (row as Record<string, unknown>)[KEY];
+  return key == null ? row : key;
+}
+
 // A row with the identity the walk knows it by.
 interface Keyed { row: unknown; key: unknown; }
 
@@ -288,13 +298,17 @@ export class InMemoryEngine implements Engine {
     return this.coerceRows(v, what).rows;
   }
 
-  // The host's identity of a row (SEMANTICS §16): an entry is known by its key;
-  // any other row by the context's `identityOf`, else by its structural value.
+  // The identity a value is known by when it stands as a row (SEMANTICS §16),
+  // in order: an entry by its key; a row the context NAMES by the context's
+  // answer (`identityOf`, else the deprecated `identity`) — a context names a
+  // row by answering anything but the row itself; a record that carries its own
+  // `$key` — one a block projected (`$key: expr` is a column of the record it
+  // yields) or one the data spells — by that member's value, when it is
+  // present; anything else by its structural value.
   private hostIdentity(row: unknown): unknown {
     if (isEntry(row)) return row.key;
-    if (this.ctx.identityOf) return this.ctx.identityOf(row);
-    if (this.ctx.identity) return this.ctx.identity(row);
-    return row;
+    const named = this.ctx.identityOf ? this.ctx.identityOf(row) : this.ctx.identity ? this.ctx.identity(row) : row;
+    return named === row ? ownKey(row) : named;
   }
 
   // The identity a scope's row is known by — `$key`: the identity the walk or a

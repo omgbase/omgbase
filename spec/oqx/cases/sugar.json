@@ -4329,7 +4329,7 @@
         "is",
         "identity"
       ],
-      "notes": "Under the default identity the two id-1 rows differ structurally, so each row matches only itself; a host whose rows carry an identity (a store's row ids) compares those. A projected `$key` does not change `is` (SEMANTICS §5b).",
+      "notes": "Under the default identity the two id-1 rows differ structurally, so each row matches only itself; a host whose rows carry an identity (a store's row ids) compares those; a record that carries its own `$key` is known by it (SEMANTICS §5b, §16 — `cases/key-persistence.json`).",
       "roots": {
         "q": [
           {
