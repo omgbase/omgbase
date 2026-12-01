@@ -439,7 +439,9 @@ pub fn expr_reads_scope_in(e: &Expr, at: usize, up_to: usize) -> bool {
             let d = at.saturating_sub(*levels);
             *levels <= at && d >= 1 && d <= up_to
         }
-        Expr::Member { recv, .. } => expr_reads_scope_in(recv, at, up_to),
+        Expr::Member { recv, .. } | Expr::Lookup { recv, .. } => {
+            expr_reads_scope_in(recv, at, up_to)
+        }
         Expr::Call { recv, args, .. } => {
             recv.as_deref()
                 .is_some_and(|r| expr_reads_scope_in(r, at, up_to))
@@ -573,6 +575,13 @@ pub fn expr_raise_free(e: &Expr, ctx: &RuleContext) -> bool {
         Expr::Deref { .. } => false,
         Expr::Op(op) => op_raise_free(op, ctx), // a value-position directive projects: never raise-free
         Expr::Member { recv, .. } => expr_raise_free(recv, ctx),
+        // A key lookup (0.32) is a member read over one object and a scan for a
+        // `$key` over a collection (§27): neither raises of itself — a scalar
+        // receiver is absent, not the row-position error — so it is raise-free
+        // exactly when its receiver is, as a member read is. (A context's
+        // `get`, `to_rows` and identity are outside this model, as for
+        // `Member`.) It is not a local path: `local_path` never returns one.
+        Expr::Lookup { recv, .. } => expr_raise_free(recv, ctx),
         Expr::Unary { expr, .. } => expr_raise_free(expr, ctx),
         // A regex operator (0.22) is a `matches` call in disguise: the pattern
         // may be invalid, so it is never raise-free.

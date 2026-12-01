@@ -140,6 +140,7 @@ fn prec(e: &Expr) -> u8 {
         | Expr::Template { .. }
         | Expr::Deref { .. } => PRIMARY,
         Expr::Member { .. }
+        | Expr::Lookup { .. }
         | Expr::Call { .. }
         | Expr::Required { .. }
         | Expr::Present { .. }
@@ -185,7 +186,7 @@ fn query(q: &Query) -> Out {
     if can_head_block(&q.source) {
         let mut body_clauses: Vec<Out> = Vec::new();
         if !q.select.is_empty() {
-            body_clauses.push(projection(&q.select, q.values));
+            body_clauses.push(leading_projection(&q.select, q.values));
         }
         body_clauses.extend(tail(
             &q.from,
@@ -262,7 +263,7 @@ fn can_head_block(e: &Expr) -> bool {
         | Expr::Tuple { .. }
         | Expr::Deref { .. } => true,
         Expr::Call { recv, .. } => recv.as_deref().is_none_or(chain_head),
-        Expr::Member { recv, .. } => chain_head(recv),
+        Expr::Member { recv, .. } | Expr::Lookup { recv, .. } => chain_head(recv),
         Expr::Required { expr, .. } | Expr::Present { expr, .. } => chain_head(expr),
         Expr::Op(op) => chain_head(&op.receiver),
         _ => false,
@@ -359,7 +360,7 @@ fn block(s: &Subquery) -> Out {
 fn block_clauses(s: &Subquery) -> Vec<Out> {
     let mut clauses: Vec<Out> = Vec::new();
     if !s.select.is_empty() {
-        clauses.push(projection(&s.select, s.values));
+        clauses.push(leading_projection(&s.select, s.values));
     }
     clauses.extend(tail(
         &s.from,
@@ -404,6 +405,40 @@ fn projection(items: &[SelectItem], values: bool) -> Out {
     ])
 }
 
+// A body's projection, which leads it without its keyword — except in one
+// case (0.32): the leading item is printed without an alias (`unaliased`), and
+// a body that opens with a bare expression may read as a where-first predicate
+// (`{ jobs[0]["a-b"] }`), so the keyword is written.
+fn leading_projection(items: &[SelectItem], values: bool) -> Out {
+    let keyword = if items.first().is_some_and(unaliased) {
+        "select "
+    } else {
+        ""
+    };
+    cat(vec![text(keyword), projection(items, values)])
+}
+
+// An item whose name cannot be written as an alias (0.32): a key lookup names
+// its item by its key (`$it["my-property"]` is named `my-property`), and a key
+// is any string, while an alias is an identifier. Such an item prints as the
+// bare expression, which names itself again on the way back in.
+fn unaliased(it: &SelectItem) -> bool {
+    matches!(it, SelectItem::Field { name, .. } if !name.is_empty() && !is_alias_name(name))
+}
+
+/// Whether `name` can stand before a `:` as an alias: an identifier (GRAMMAR
+/// §1) that is not a keyword.
+fn is_alias_name(name: &str) -> bool {
+    const KEYWORDS: [&str; 7] = ["from", "where", "select", "is", "not", "and", "or"];
+    let mut chars = name.chars();
+    let Some(head) = chars.next() else {
+        return false;
+    };
+    (head.is_ascii_alphabetic() || head == '_' || head == '$')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
+        && !KEYWORDS.contains(&name)
+}
+
 fn item(it: &SelectItem) -> Out {
     match it {
         // An unnamed directive item exists only under `values` (`jobs[0] values`).
@@ -416,7 +451,7 @@ fn item(it: &SelectItem) -> Out {
             ..
         } => cat(vec![
             text("^".repeat(*lift)),
-            text(if name.is_empty() {
+            text(if name.is_empty() || unaliased(it) {
                 String::new()
             } else {
                 format!("{name}: ")
@@ -531,6 +566,11 @@ fn expr(e: &Expr) -> Out {
         Expr::Outer { levels, name, .. } => text(format!("{}{name}", "^".repeat(*levels))),
         Expr::Binding { index, .. } => vec![Piece::Binding(*index)],
         Expr::Member { recv, name, .. } => cat(vec![receiver(recv), text(format!(".{name}"))]),
+        // A key lookup (0.32): the receiver as a navigation's, the key by the
+        // string-literal rule.
+        Expr::Lookup { recv, name, .. } => {
+            cat(vec![receiver(recv), text(format!("[{}]", quote(name)))])
+        }
         Expr::Call {
             recv, name, args, ..
         } => {

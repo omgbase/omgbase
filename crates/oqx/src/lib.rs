@@ -46,7 +46,7 @@ pub use ast::{
 };
 /// The OQX language version this crate conforms to (`spec/oqx/VERSION`). It is
 /// also this crate's `major.minor`: the patch digit is the crate's own.
-pub const LANGUAGE_VERSION: &str = "0.31";
+pub const LANGUAGE_VERSION: &str = "0.32";
 
 /// This crate's own version (`Cargo.toml`).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -60,8 +60,8 @@ pub use lexer::{TokType, Token, lex_string, lex_template, raw_source};
 pub use optimize::{BlockPlan, Correlation, DEFAULT_RULES, HashIndex, RowIndex, Rule, RuleContext};
 pub use parser::{parse_string, parse_template};
 pub use plan::{
-    Equality, ROWS_ROOT, as_equality, const_value, has_deref, is_const, partition_pushable,
-    residual_query,
+    Equality, ROWS_ROOT, as_equality, const_value, has_deref, has_lookup, is_const,
+    partition_pushable, residual_query,
 };
 pub use planner::{Plan, PlannedEngine, QueryPlanner};
 pub use print::{Template, print, print_query, print_template};

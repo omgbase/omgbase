@@ -289,7 +289,7 @@ function mapExpr(e: Expr, f: (e: Expr) => Expr | null): Expr {
   if (hit !== null) return hit;
   const go = (x: Expr): Expr => mapExpr(x, f);
   switch (e.kind) {
-    case "member": { const recv = go(e.recv); return recv === e.recv ? e : { ...e, recv }; }
+    case "member": case "lookup": { const recv = go(e.recv); return recv === e.recv ? e : { ...e, recv }; }
     case "call": {
       const recv = e.recv ? go(e.recv) : null;
       const args = mapSame(e.args, go);

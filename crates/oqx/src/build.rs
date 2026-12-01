@@ -43,6 +43,15 @@ pub fn member(recv: Expr, name: &str) -> Expr {
         span: Span::EMPTY,
     }
 }
+/// `recv["name"]` — the key lookup (SEMANTICS §27): the member `name` of one
+/// object, or the row of a collection whose `$key` is `name`.
+pub fn lookup(recv: Expr, name: &str) -> Expr {
+    Expr::Lookup {
+        recv: Box::new(recv),
+        name: name.to_owned(),
+        span: Span::EMPTY,
+    }
+}
 /// `a.b.c` from a dotted path (`path(&["a", "b", "c"])`).
 pub fn path(segments: &[&str]) -> Expr {
     let (first, rest) = segments

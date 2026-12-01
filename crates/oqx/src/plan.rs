@@ -106,6 +106,31 @@ pub fn has_deref(query: &Query) -> bool {
     find.0
 }
 
+/// Whether a query holds a key lookup (`x["name"]`, SEMANTICS §27) anywhere.
+/// A planner must DECLINE such a query (return `None` from `plan`): what the
+/// key refers to is decided by the receiver's value at run time — a member of
+/// one object, or the row of a collection known by that `$key` — and a row's
+/// identity belongs to the data context the in-memory engine runs under, which
+/// a plan's residual context does not carry.
+pub fn has_lookup(query: &Query) -> bool {
+    struct Find(bool);
+    impl<'a> crate::walk::Visitor<'a> for Find {
+        fn enter(
+            &mut self,
+            node: crate::walk::Node<'a>,
+            _ctx: &crate::walk::VisitContext<'a>,
+        ) -> bool {
+            if matches!(node, crate::walk::Node::Expr(Expr::Lookup { .. })) {
+                self.0 = true;
+            }
+            !self.0
+        }
+    }
+    let mut find = Find(false);
+    crate::walk::visit(crate::walk::Node::Query(query), &mut find);
+    find.0
+}
+
 pub fn is_const(e: &Expr) -> bool {
     matches!(e, Expr::Lit { .. } | Expr::Binding { .. })
 }

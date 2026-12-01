@@ -138,8 +138,13 @@ struct ReadsView<'n> {
 impl Visitor<'_> for ReadsView<'_> {
     fn enter(&mut self, node: Node<'_>, _ctx: &VisitContext<'_>) -> bool {
         match node {
+            // A string key (`$it["open-leads"]`, `_views["open-leads"]`; oqx
+            // 0.32) names a member as `.name` does.
             Node::Expr(
-                Expr::Ident { name, .. } | Expr::Outer { name, .. } | Expr::Member { name, .. },
+                Expr::Ident { name, .. }
+                | Expr::Outer { name, .. }
+                | Expr::Member { name, .. }
+                | Expr::Lookup { name, .. },
             ) if name == VIEWS_HANDLE
                 || name == NAMED_BLOCKS_HANDLE
                 || self.names.contains(name) =>
@@ -156,12 +161,13 @@ impl Visitor<'_> for ReadsView<'_> {
 
 /// Does the query read a name a named fence may answer — the `_views` or
 /// `_named_blocks` handle, or any declared fence name (a view's or any other
-/// named fence's), as a bare name, a `^` name or a member (`leads`, `^leads`,
-/// `_doc.leads`, `_data.leads`)? Judged over every name in the tree, at any
-/// depth and whatever row it is read from: conservative (a block attribute
-/// that happens to share a fence's name counts), never wrong. The pushdown
-/// planner declines such a query whole ([`crate::planner`]): the properties
-/// table cannot answer a named fence, and a view read may raise.
+/// named fence's), as a bare name, a `^` name, a member or a string key
+/// (`leads`, `^leads`, `_doc.leads`, `_data.leads`, `$it["open-leads"]`)?
+/// Judged over every name in the tree, at any depth and whatever row it is
+/// read from: conservative (a block attribute that happens to share a fence's
+/// name counts), never wrong. The pushdown planner declines such a query
+/// whole ([`crate::planner`]): the properties table cannot answer a named
+/// fence, and a view read may raise.
 #[must_use]
 pub fn reads_view_name(q: &Query, names: &HashSet<String>) -> bool {
     let mut v = ReadsView {
@@ -191,6 +197,8 @@ mod tests {
             "docs { select x: _named_blocks.other }",
             "docs { select e: entries(_named_blocks) }",
             "docs { order by leads count }",
+            "docs { select x: $it[\"leads\"] }",
+            "docs { select x: _views[\"other\"] }",
         ] {
             let q = oqx::parse_string(src).unwrap();
             assert!(reads_view_name(&q, &names()), "{src}");

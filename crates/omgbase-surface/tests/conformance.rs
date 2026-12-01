@@ -977,6 +977,9 @@ fn planned_equals_in_memory_over_named_fences() {
         "docs exists { where _named_blocks.card._name == \"card\" }",
         "docs { select _path where type != \"nope\" order by card._source, _path }",
         "nodes { select _path, _name where _kind == \"md:named_fence\" order by _path, _name }",
+        "docs { select _path where $it[\"card\"] == \"plain\" }",
+        "docs { select _path where type == \"mixed\" and $it[\"packages\"] count == 3 }",
+        "docs { select _path, b: _named_blocks[\"card\"]._id where type == \"package\" }",
     ];
     let mut failures = Vec::new();
     for q in queries {
@@ -1023,6 +1026,12 @@ fn planned_equals_in_memory_over_named_fences() {
     assert_eq!(
         paths("docs { select _path where packages count == 3 }"),
         ["/mixed.md"]
+    );
+    // The string key reads the same member as the bare name (oqx 0.32) and
+    // is no more a property probe than it is.
+    assert_eq!(
+        paths("docs { select _path where $it[\"card\"] == \"plain\" }"),
+        ["/notes/plain.md"]
     );
     assert_eq!(
         paths(

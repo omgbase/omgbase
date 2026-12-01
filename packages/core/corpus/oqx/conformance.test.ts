@@ -298,6 +298,9 @@ describe("OQX differential conformance — planned == in-memory", () => {
       'docs exists { where _named_blocks.card._name == "card" }',
       'docs { select _path where type != "nope" order by card._source, _path }',
       'nodes { select _path, _name where _kind == "md:named_fence" order by _path, _name }',
+      'docs { select _path where $it["card"] == "plain" }',
+      'docs { select _path where type == "mixed" and $it["packages"] count == 3 }',
+      'docs { select _path, b: _named_blocks["card"]._id where type == "package" }',
     ];
     for (const q of FENCE_QUERIES) {
       it(q, () => {
@@ -311,6 +314,8 @@ describe("OQX differential conformance — planned == in-memory", () => {
       expect(oqxRun(ns, nsRepo, 'docs { select _path where card == "plain" }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/notes/plain.md"]);
       expect(oqxRun(ns, nsRepo, 'docs { select _path where _data.card == "plain" order by _path }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/mixed.md", "/notes/plain.md"]);
       expect(oqxRun(ns, nsRepo, 'docs { select _path where packages count == 3 }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/mixed.md"]);
+      // the string key reads the same member as the bare name (oqx 0.32) and is no more a property probe than it is
+      expect(oqxRun(ns, nsRepo, 'docs { select _path where $it["card"] == "plain" }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/notes/plain.md"]);
       expect(oqxRun(ns, nsRepo, 'blocks { select _path, _name where _type == "code_fence" and _name == "card" order by _path }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/mixed.md", "/package.md"]);
     });
   });

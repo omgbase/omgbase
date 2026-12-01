@@ -23,7 +23,7 @@ import type { Query } from "../ast.ts";
 import type { DataContext } from "../context.ts";
 import { DefaultContext } from "../context.ts";
 import type { Plan, QueryPlanner } from "../planner.ts";
-import { partitionPushable, residualQuery, asEquality, constValue, hasDeref, ROWS_ROOT } from "../plan.ts";
+import { partitionPushable, residualQuery, asEquality, constValue, hasDeref, hasLookup, ROWS_ROOT } from "../plan.ts";
 import type { RowIndex } from "../optimize/hash-index.ts";
 import { HashIndex, intersectPositions } from "../optimize/hash-index.ts";
 
@@ -51,6 +51,9 @@ export class IndexedCollection implements QueryPlanner {
    * seam, which `context()` wires up. */
   indexFor(collection: unknown, path: readonly string[]): RowIndex | undefined {
     if (collection !== this.rows || path.length !== 1) return undefined;
+    // `$key` is the rows' IDENTITY (the key lookup asks for it, SEMANTICS §27),
+    // never a property: this collection indexes properties only.
+    if (path[0] === "$key") return undefined;
     return this.indexes.get(path[0]!);
   }
 
@@ -66,6 +69,8 @@ export class IndexedCollection implements QueryPlanner {
     if (query.from.length > 0 || query.follow) return null;
     // A dereference anywhere is the fallback context's to answer (SEMANTICS §26).
     if (hasDeref(query)) return null;
+    // A key lookup anywhere is the fallback context's too (SEMANTICS §27).
+    if (hasLookup(query)) return null;
 
     const { pushed, residual } = partitionPushable(query.where, (e) => {
       const eq = asEquality(e);

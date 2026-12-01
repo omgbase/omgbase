@@ -163,6 +163,16 @@ pub trait DataContext {
     /// collection, which is never materialized when the index answers.
     /// [`crate::adapters::indexed::IndexedContext`] implements the positional
     /// form. The `Rc` lets a context create indexes on demand.
+    ///
+    /// One path is not a property path: **`["$key"]`** asks for an index on
+    /// the rows' IDENTITY — what `$key` reads on each row
+    /// ([`DataContext::identity`]), never a property spelled `$key` (SEMANTICS
+    /// §2: none is reachable by name). The key lookup `collection["name"]`
+    /// (SEMANTICS §27, since 0.32) asks for it, and uses it only when the index
+    /// implements [`RowIndex::lookup_rows`]: the first row it yields for the
+    /// string is the answer and the collection is never read. A context that
+    /// indexes by property path must return `None` for it unless it really
+    /// indexes the identity; the lookup then scans.
     fn index_for(&self, collection: &Value, path: &[String]) -> Option<Rc<dyn RowIndex + '_>> {
         let _ = (collection, path);
         None

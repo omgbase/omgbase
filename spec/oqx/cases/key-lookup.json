@@ -1,0 +1,6061 @@
+{
+  "suite": "key-lookup",
+  "cases": [
+    {
+      "name": "a double-quoted key reads the hyphenated property of the current row",
+      "tags": [
+        "object",
+        "quotes"
+      ],
+      "notes": "`my-property` as a bare name is the subtraction `my - property`; the bracket names the property.",
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: $it[\"my-property\"] }",
+      "expect": {
+        "result": [
+          {
+            "v": 7
+          }
+        ]
+      }
+    },
+    {
+      "name": "a single-quoted key is the same lookup",
+      "tags": [
+        "object",
+        "quotes"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: $it['my-property'] }",
+      "expect": {
+        "result": [
+          {
+            "v": 7
+          }
+        ]
+      }
+    },
+    {
+      "name": "a hyphenated name is a subtraction; the bracket is the property",
+      "tags": [
+        "object"
+      ],
+      "roots": {
+        "r": [
+          {
+            "my": 10,
+            "property": 4,
+            "my-property": 7
+          }
+        ]
+      },
+      "query": "r { a: my-property, b: $it[\"my-property\"] }",
+      "expect": {
+        "result": [
+          {
+            "a": 6,
+            "b": 7
+          }
+        ]
+      }
+    },
+    {
+      "name": "a key that is a valid identifier reads exactly what .name reads",
+      "tags": [
+        "object"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { a: prefs[\"theme\"], b: prefs.theme, same: prefs[\"theme\"] == prefs.theme }",
+      "expect": {
+        "result": [
+          {
+            "a": "dark",
+            "b": "dark",
+            "same": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "navigation continues from a lookup",
+      "tags": [
+        "object",
+        "chain"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: meta[\"created-by\"].name }",
+      "expect": {
+        "result": [
+          {
+            "v": "Bo"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a lookup after a lookup",
+      "tags": [
+        "object",
+        "chain"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: meta[\"created-by\"][\"full-name\"] }",
+      "expect": {
+        "result": [
+          {
+            "v": "Bo Li"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a lookup after a navigation",
+      "tags": [
+        "object",
+        "chain"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: $it.prefs[\"font-size\"] }",
+      "expect": {
+        "result": [
+          {
+            "v": 12
+          }
+        ]
+      }
+    },
+    {
+      "name": "a long mixed chain",
+      "tags": [
+        "object",
+        "chain"
+      ],
+      "roots": {
+        "r": [
+          {
+            "a": {
+              "b-1": {
+                "c": {
+                  "d-2": {
+                    "e": 9
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "query": "r { v: a[\"b-1\"].c[\"d-2\"].e, w: $it[\"a\"][\"b-1\"][\"c\"][\"d-2\"][\"e\"] }",
+      "expect": {
+        "result": [
+          {
+            "v": 9,
+            "w": 9
+          }
+        ]
+      }
+    },
+    {
+      "name": "a missing key on an object is absent",
+      "tags": [
+        "object",
+        "absent"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: prefs[\"nope\"], w: $it[\"nope\"] }",
+      "expect": {
+        "result": [
+          {}
+        ]
+      }
+    },
+    {
+      "name": "an absent receiver is absent",
+      "tags": [
+        "absent"
+      ],
+      "notes": "A missing property and a `null` one both: navigating from absent is absent (SEMANTICS §2, §27 rule 2).",
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: nope[\"k\"], w: nul[\"k\"], x: nope[\"a\"][\"b\"].c }",
+      "expect": {
+        "result": [
+          {}
+        ]
+      }
+    },
+    {
+      "name": "a scalar receiver is absent, not the row-position error",
+      "tags": [
+        "scalar"
+      ],
+      "notes": "A string, a number and a boolean have no members, as `.name` on them has none; a key lookup sources no rows, so §3's scalar error does not apply.",
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { a: s[\"length\"], b: n[\"k\"], c: b[\"k\"], d: s[\"0\"] }",
+      "expect": {
+        "result": [
+          {}
+        ]
+      }
+    },
+    {
+      "name": "the string is the whole name: a dot inside it is not a navigation",
+      "tags": [
+        "object"
+      ],
+      "roots": {
+        "r": [
+          {
+            "a.b": 1,
+            "a": {
+              "b": 2
+            }
+          }
+        ]
+      },
+      "query": "r { x: $it[\"a.b\"], y: a[\"b\"], z: $it[\"a\"][\"b\"] }",
+      "expect": {
+        "result": [
+          {
+            "x": 1,
+            "y": 2,
+            "z": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "a keyword or a literal word is a name inside the bracket",
+      "tags": [
+        "object"
+      ],
+      "roots": {
+        "r": [
+          {
+            "from": 1,
+            "true": 2,
+            "select": 3,
+            "null": 4
+          }
+        ]
+      },
+      "query": "r { a: $it[\"from\"], b: $it[\"true\"], c: $it[\"select\"], d: $it[\"null\"] }",
+      "expect": {
+        "result": [
+          {
+            "a": 1,
+            "b": 2,
+            "c": 3,
+            "d": 4
+          }
+        ]
+      }
+    },
+    {
+      "name": "the key is the decoded string",
+      "tags": [
+        "object",
+        "quotes"
+      ],
+      "roots": {
+        "r": [
+          {
+            "a\"b": 1,
+            "a\nb": 2,
+            "it's": 3
+          }
+        ]
+      },
+      "query": "r { a: $it[\"a\\\"b\"], b: $it['a\\nb'], c: $it[\"it's\"], d: $it['it\\'s'] }",
+      "expect": {
+        "result": [
+          {
+            "a": 1,
+            "b": 2,
+            "c": 3,
+            "d": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "the empty string is a key",
+      "tags": [
+        "object"
+      ],
+      "roots": {
+        "r": [
+          {
+            "": 1
+          }
+        ]
+      },
+      "query": "r { v: $it[\"\"] }",
+      "expect": {
+        "result": [
+          {
+            "v": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "a lookup on $it reads the row's own property, never an intrinsic",
+      "tags": [
+        "object",
+        "scope"
+      ],
+      "notes": "A property literally named `$key` is unreachable by bare name (SEMANTICS §2); the bracket reads the object, as `.name` does.",
+      "roots": {
+        "r": [
+          {
+            "$key": "own",
+            "$it": "mine",
+            "$rows": 3
+          }
+        ]
+      },
+      "query": "r { a: $it[\"$key\"], b: $it[\"$it\"], c: $it[\"$rows\"] }",
+      "expect": {
+        "result": [
+          {
+            "a": "own",
+            "b": "mine",
+            "c": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "a lookup on $it does not see a flatten binding",
+      "tags": [
+        "object",
+        "scope",
+        "flatten"
+      ],
+      "roots": {
+        "r": [
+          {
+            "tags": [
+              "x"
+            ],
+            "t": "row-t"
+          }
+        ]
+      },
+      "query": "r { a: $it[\"t\"], b: t flatten tags as t }",
+      "expect": {
+        "result": [
+          {
+            "a": "row-t",
+            "b": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an object root is one object",
+      "tags": [
+        "object",
+        "root"
+      ],
+      "roots": {
+        "cfg": {
+          "max-size": 3
+        },
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { v: ^cfg[\"max-size\"] }",
+      "expect": {
+        "result": [
+          {
+            "v": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "a root whose name is not an identifier is read through the root object",
+      "tags": [
+        "object",
+        "root"
+      ],
+      "roots": {
+        "my-root": [
+          1,
+          2
+        ],
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { v: ^$it[\"my-root\"] }",
+      "expect": {
+        "result": [
+          {
+            "v": [
+              1,
+              2
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "over entries(x) it is the entry whose key is the string",
+      "tags": [
+        "collection",
+        "entries"
+      ],
+      "notes": "The row an entry yields is its VALUE (SEMANTICS §21), as `entries(prefs) first { where $key == \"theme\" }` yields it.",
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: entries(prefs)[\"theme\"], w: entries(prefs)[\"font-size\"] }",
+      "expect": {
+        "result": [
+          {
+            "v": "dark",
+            "w": 12
+          }
+        ]
+      }
+    },
+    {
+      "name": "an entry's value is navigated like any row",
+      "tags": [
+        "collection",
+        "entries",
+        "chain"
+      ],
+      "roots": {
+        "r": [
+          {
+            "prefs": {
+              "theme": {
+                "c": "dark"
+              },
+              "size": {
+                "c": "big"
+              }
+            }
+          }
+        ]
+      },
+      "query": "r { v: entries(prefs)[\"size\"].c, w: entries(prefs)[\"size\"] }",
+      "expect": {
+        "result": [
+          {
+            "v": "big",
+            "w": {
+              "c": "big"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "over entries(x) a missing key is absent",
+      "tags": [
+        "collection",
+        "entries",
+        "absent"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: entries(prefs)[\"nope\"] }",
+      "expect": {
+        "result": [
+          {}
+        ]
+      }
+    },
+    {
+      "name": "it is first { where $key == k }",
+      "tags": [
+        "collection"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { a: entries(prefs)[\"theme\"], b: entries(prefs) first { where $key == \"theme\" }, c: tags[\"q\"], d: tags first { where $key == \"q\" } }",
+      "expect": {
+        "result": [
+          {
+            "a": "dark",
+            "b": "dark",
+            "c": "q",
+            "d": "q"
+          }
+        ]
+      }
+    },
+    {
+      "name": "over a list of strings it is the element equal to the key",
+      "tags": [
+        "collection"
+      ],
+      "notes": "A string's structural identity is itself (SEMANTICS §16).",
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { a: tags[\"q\"], b: tags[\"nope\"] }",
+      "expect": {
+        "result": [
+          {
+            "a": "q"
+          }
+        ]
+      }
+    },
+    {
+      "name": "over a plain list of objects there is no string identity: absent",
+      "tags": [
+        "collection",
+        "absent"
+      ],
+      "notes": "Under the reference DefaultContext a plain object's `$key` is its structural value, which no string equals. `jobs[id == \"r2\"]` is the predicate bracket.",
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: jobs[\"r2\"], w: jobs[\"r1\"] }",
+      "expect": {
+        "result": [
+          {}
+        ]
+      }
+    },
+    {
+      "name": "rows that project $key are plain records once yielded",
+      "tags": [
+        "collection",
+        "identity"
+      ],
+      "notes": "A `$key:` projection names rows inside its own body (SEMANTICS §16); the records it yields carry a `$key` column, not an identity, so a lookup over them compares their structural value and finds none — exactly as `js first { where $key == \"r2\" }` does.",
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { js: jobs { $key: id, pay }, v: js[\"r2\"] }",
+      "expect": {
+        "result": [
+          {
+            "js": [
+              {
+                "$key": "r1",
+                "pay": 1
+              },
+              {
+                "$key": "r2",
+                "pay": 5
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "the first row wins when two rows share a key",
+      "tags": [
+        "collection",
+        "entries"
+      ],
+      "notes": "The entries of two parents grouped by their key: the group's rows (`$rows`, the rows as they arrived) hold two entries known by `k`; collection order decides, and the group of `j` holds no row known by `k`.",
+      "roots": {
+        "r": [
+          {
+            "p": {
+              "k": 1,
+              "j": 7
+            }
+          },
+          {
+            "p": {
+              "k": 2
+            }
+          }
+        ]
+      },
+      "query": "r { select g, v: $rows[\"k\"], w: $rows[\"j\"], n: count($rows) from entries(p) group by g: $key }",
+      "expect": {
+        "result": [
+          {
+            "g": "k",
+            "v": 1,
+            "n": 2
+          },
+          {
+            "g": "j",
+            "w": 7,
+            "n": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "a number identity never equals the string",
+      "tags": [
+        "collection",
+        "absent"
+      ],
+      "notes": "An array's entries are known by their numeric index and a number by itself; equality is typed (SEMANTICS §5). The positional bracket is `[0]`.",
+      "roots": {
+        "r": [
+          {
+            "tags": [
+              "p",
+              "q"
+            ],
+            "ns": [
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      "query": "r { a: entries(tags)[\"0\"], b: ns[\"1\"], c: entries(tags)[0] }",
+      "expect": {
+        "result": [
+          {
+            "c": "p"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an array's index properties are not reachable by a key",
+      "tags": [
+        "collection",
+        "absent"
+      ],
+      "notes": "An array is a collection, so the key names a row by `$key`; `tags[0]` is the positional bracket.",
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { a: tags[\"0\"], b: tags[\"length\"], c: tags[0] }",
+      "expect": {
+        "result": [
+          {
+            "c": "p"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a root collection",
+      "tags": [
+        "collection",
+        "root"
+      ],
+      "roots": {
+        "names": [
+          "ann",
+          "bob"
+        ],
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { v: ^names[\"bob\"], w: ^names[\"cy\"] }",
+      "expect": {
+        "result": [
+          {
+            "v": "bob"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the receiver's value decides, row by row",
+      "tags": [
+        "collection",
+        "object",
+        "scalar"
+      ],
+      "notes": "One text: a member of an object, a row of a list, absent over a scalar, absent over nothing (SEMANTICS §27).",
+      "roots": {
+        "r": [
+          {
+            "x": {
+              "k": "member"
+            }
+          },
+          {
+            "x": [
+              "j",
+              "k"
+            ]
+          },
+          {
+            "x": "k"
+          },
+          {}
+        ]
+      },
+      "query": "r { v: x[\"k\"] }",
+      "expect": {
+        "result": [
+          {
+            "v": "member"
+          },
+          {
+            "v": "k"
+          },
+          {},
+          {}
+        ]
+      }
+    },
+    {
+      "name": "an empty collection has no row",
+      "tags": [
+        "collection",
+        "absent"
+      ],
+      "roots": {
+        "r": [
+          {
+            "xs": []
+          }
+        ]
+      },
+      "query": "r { v: xs[\"k\"] }",
+      "expect": {
+        "result": [
+          {}
+        ]
+      }
+    },
+    {
+      "name": "! over a present lookup is the value",
+      "tags": [
+        "required"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { a: prefs[\"theme\"]!, b: tags[\"q\"]! }",
+      "expect": {
+        "result": [
+          {
+            "a": "dark",
+            "b": "q"
+          }
+        ]
+      }
+    },
+    {
+      "name": "! over a missing member is the required error",
+      "tags": [
+        "required"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: prefs[\"nope\"]! }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`prefs[\"nope\"]!` is absent"
+          ]
+        }
+      }
+    },
+    {
+      "name": "! over a collection with no such row is the required error",
+      "tags": [
+        "required",
+        "collection"
+      ],
+      "notes": "The generic postfix `!` (SEMANTICS §5b), not the predicate bracket's `single`.",
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: jobs[\"r2\"]! }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`jobs[\"r2\"]!` is absent"
+          ]
+        }
+      }
+    },
+    {
+      "name": "? after a lookup keeps the present elements of a list",
+      "tags": [
+        "present"
+      ],
+      "roots": {
+        "r": [
+          {
+            "x": {
+              "ks": [
+                1,
+                null,
+                2
+              ],
+              "e": []
+            }
+          }
+        ]
+      },
+      "query": "r { a: x[\"ks\"]?, b: x[\"e\"]?, c: x[\"nope\"]?, d: x[\"ks\"]?.size() }",
+      "expect": {
+        "result": [
+          {
+            "a": [
+              1,
+              2
+            ],
+            "d": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "positional and predicate brackets before and after a lookup",
+      "tags": [
+        "chain",
+        "brackets"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { a: $it[\"jobs\"][0].id, b: jobs[0][\"pay-grade\"], c: $it[\"jobs\"][pay > 2][\"pay-grade\"], d: jobs[1][\"pay-grade\"]! }",
+      "expect": {
+        "result": [
+          {
+            "a": "r1",
+            "b": "A",
+            "c": "B",
+            "d": "B"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a block over a looked-up object is one record",
+      "tags": [
+        "block"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: meta[\"created-by\"] { name } }",
+      "expect": {
+        "result": [
+          {
+            "v": {
+              "name": "Bo"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a block over a looked-up list is a list",
+      "tags": [
+        "block"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: $it[\"jobs\"] { id where pay > 2 } }",
+      "expect": {
+        "result": [
+          {
+            "v": [
+              {
+                "id": "r2"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a block over a missing key is empty, as over a missing property",
+      "tags": [
+        "block",
+        "absent"
+      ],
+      "notes": "A lookup is not a directive, so the projection-block merge does not apply: this is a `collect` over an absent receiver (SEMANTICS §3), not `first` of none.",
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: prefs[\"nope\"] { x }, w: prefs.nope { x } }",
+      "expect": {
+        "result": [
+          {
+            "v": [],
+            "w": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a block over a looked-up scalar is the row-position error",
+      "tags": [
+        "block",
+        "scalar"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: prefs[\"theme\"] { x } }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "is a string",
+            "not a collection or an object"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a block over a row picked from a collection",
+      "tags": [
+        "block",
+        "collection",
+        "entries"
+      ],
+      "roots": {
+        "r": [
+          {
+            "prefs": {
+              "theme": {
+                "c": "dark",
+                "d": 1
+              }
+            }
+          }
+        ]
+      },
+      "query": "r { v: entries(prefs)[\"theme\"] { c } }",
+      "expect": {
+        "result": [
+          {
+            "v": {
+              "c": "dark"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "every value-position directive after a lookup",
+      "tags": [
+        "directive"
+      ],
+      "roots": {
+        "r": [
+          {
+            "line-items": [
+              {
+                "id": 1,
+                "q": 2
+              },
+              {
+                "id": 2,
+                "q": 5
+              },
+              {
+                "id": 2,
+                "q": 5
+              }
+            ]
+          }
+        ]
+      },
+      "query": "r { c: $it[\"line-items\"] count, cw: $it[\"line-items\"] count { where q > 2 }, f: $it[\"line-items\"] first { id values }, s: $it[\"line-items\"] single { id values where q < 3 }, k: $it[\"line-items\"] collect { id values }, d: $it[\"line-items\"] distinct { id values }, b: $it[\"line-items\"] first.q }",
+      "expect": {
+        "result": [
+          {
+            "c": 3,
+            "cw": 2,
+            "f": 1,
+            "s": 1,
+            "k": [
+              1,
+              2,
+              2
+            ],
+            "d": [
+              1,
+              2
+            ],
+            "b": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "single after a lookup raises on several rows",
+      "tags": [
+        "directive"
+      ],
+      "roots": {
+        "r": [
+          {
+            "line-items": [
+              {
+                "id": 1,
+                "q": 2
+              },
+              {
+                "id": 2,
+                "q": 5
+              },
+              {
+                "id": 2,
+                "q": 5
+              }
+            ]
+          }
+        ]
+      },
+      "query": "r { v: $it[\"line-items\"] single { id } }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "single",
+            "matched 3 rows"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a lookup as the collection of a whole query",
+      "tags": [
+        "block",
+        "receiver",
+        "root"
+      ],
+      "roots": {
+        "cfg": {
+          "hard-limits": {
+            "max": 3,
+            "min": 1
+          }
+        }
+      },
+      "query": "cfg[\"hard-limits\"] { max }",
+      "expect": {
+        "result": {
+          "max": 3
+        }
+      }
+    },
+    {
+      "name": "a whole query with a consumer word after a lookup",
+      "tags": [
+        "directive",
+        "receiver",
+        "root"
+      ],
+      "roots": {
+        "cfg": {
+          "hard-limits": {
+            "max": 3
+          }
+        }
+      },
+      "query": "cfg[\"hard-limits\"] first",
+      "expect": {
+        "result": {
+          "max": 3
+        }
+      }
+    },
+    {
+      "name": "a whole-query count over a looked-up list",
+      "tags": [
+        "directive",
+        "receiver",
+        "root"
+      ],
+      "roots": {
+        "cfg": {
+          "all-ids": [
+            1,
+            2,
+            3
+          ]
+        }
+      },
+      "query": "cfg[\"all-ids\"] count { where $it > 1 }",
+      "expect": {
+        "result": 2
+      }
+    },
+    {
+      "name": "a whole query over a missing key is empty",
+      "tags": [
+        "receiver",
+        "root",
+        "absent"
+      ],
+      "roots": {
+        "cfg": {}
+      },
+      "query": "cfg[\"nope\"] { max }",
+      "expect": {
+        "result": []
+      }
+    },
+    {
+      "name": "a whole-query exists over a missing key is false",
+      "tags": [
+        "receiver",
+        "root",
+        "absent"
+      ],
+      "roots": {
+        "cfg": {}
+      },
+      "query": "cfg[\"nope\"] exists",
+      "expect": {
+        "result": false
+      }
+    },
+    {
+      "name": "a lone lookup is not a whole query",
+      "tags": [
+        "receiver",
+        "parse"
+      ],
+      "notes": "`people[age > 40]` is a whole query because it is a directive; a key lookup is a value, like `people.jobs`. Write `names[\"bob\"] { }` or `names[\"bob\"] first`.",
+      "query": "names[\"bob\"]",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "a query must name its source"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a tuple receiver",
+      "tags": [
+        "collection",
+        "receiver"
+      ],
+      "roots": {
+        "r": [
+          {
+            "tags": [
+              "x"
+            ],
+            "more": [
+              "z"
+            ]
+          }
+        ]
+      },
+      "query": "r { v: (tags, more)[\"z\"], w: (tags, more)[\"nope\"] }",
+      "expect": {
+        "result": [
+          {
+            "v": "z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a binding receiver: an object",
+      "tags": [
+        "binding",
+        "object"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "template": {
+        "strings": [
+          "r { v: ",
+          "[\"k\"] }"
+        ],
+        "values": [
+          {
+            "k": 9
+          }
+        ]
+      },
+      "expect": {
+        "result": [
+          {
+            "v": 9
+          }
+        ]
+      }
+    },
+    {
+      "name": "a binding receiver: a list",
+      "tags": [
+        "binding",
+        "collection"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "template": {
+        "strings": [
+          "r { v: ",
+          "[\"k\"] }"
+        ],
+        "values": [
+          [
+            "j",
+            "k"
+          ]
+        ]
+      },
+      "expect": {
+        "result": [
+          {
+            "v": "k"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a lookup is an operand like any value",
+      "tags": [
+        "value"
+      ],
+      "roots": {
+        "r": [
+          {
+            "jobs": [
+              1,
+              2
+            ],
+            "n-1": 4,
+            "tags": [
+              "x"
+            ],
+            "first-name": "Ann"
+          }
+        ]
+      },
+      "query": "r { v: size($it[\"jobs\"]), w: $it[\"n-1\"] + 1, x: \"x\" in $it[\"tags\"], y: `${$it[\"first-name\"]}!`, z: $it[\"first-name\"].lower() }",
+      "expect": {
+        "result": [
+          {
+            "v": 2,
+            "w": 5,
+            "x": true,
+            "y": "Ann!",
+            "z": "ann"
+          }
+        ]
+      }
+    },
+    {
+      "name": "where: a lookup in a comparison",
+      "tags": [
+        "where"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "prefs": {
+              "theme": "dark"
+            },
+            "line-items": [
+              {
+                "q": 5
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "prefs": {
+              "theme": "light"
+            },
+            "line-items": [
+              {
+                "q": 1
+              }
+            ]
+          },
+          {
+            "id": 3
+          }
+        ]
+      },
+      "query": "r { id values where prefs[\"theme\"] == \"dark\" }",
+      "expect": {
+        "result": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "where: a lookup as a truthiness leaf",
+      "tags": [
+        "where"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "prefs": {
+              "theme": "dark"
+            },
+            "line-items": [
+              {
+                "q": 5
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "prefs": {
+              "theme": "light"
+            },
+            "line-items": [
+              {
+                "q": 1
+              }
+            ]
+          },
+          {
+            "id": 3
+          }
+        ]
+      },
+      "query": "r { id values where !prefs[\"theme\"] }",
+      "expect": {
+        "result": [
+          3
+        ]
+      }
+    },
+    {
+      "name": "where: exists over a looked-up collection",
+      "tags": [
+        "where",
+        "receiver"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "prefs": {
+              "theme": "dark"
+            },
+            "line-items": [
+              {
+                "q": 5
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "prefs": {
+              "theme": "light"
+            },
+            "line-items": [
+              {
+                "q": 1
+              }
+            ]
+          },
+          {
+            "id": 3
+          }
+        ]
+      },
+      "query": "r { id values where $it[\"line-items\"] exists { q > 4 } }",
+      "expect": {
+        "result": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "where: none over a looked-up collection",
+      "tags": [
+        "where",
+        "receiver"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "prefs": {
+              "theme": "dark"
+            },
+            "line-items": [
+              {
+                "q": 5
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "prefs": {
+              "theme": "light"
+            },
+            "line-items": [
+              {
+                "q": 1
+              }
+            ]
+          },
+          {
+            "id": 3
+          }
+        ]
+      },
+      "query": "r { id values where $it[\"line-items\"] none { q > 4 } }",
+      "expect": {
+        "result": [
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "name": "where: a count comparison over a looked-up collection",
+      "tags": [
+        "where",
+        "receiver"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "prefs": {
+              "theme": "dark"
+            },
+            "line-items": [
+              {
+                "q": 5
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "prefs": {
+              "theme": "light"
+            },
+            "line-items": [
+              {
+                "q": 1
+              }
+            ]
+          },
+          {
+            "id": 3
+          }
+        ]
+      },
+      "query": "r { id values where $it[\"line-items\"] count { } >= 1 }",
+      "expect": {
+        "result": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "name": "where: a bare consumer word after a lookup",
+      "tags": [
+        "where",
+        "receiver"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "prefs": {
+              "theme": "dark"
+            },
+            "line-items": [
+              {
+                "q": 5
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "prefs": {
+              "theme": "light"
+            },
+            "line-items": [
+              {
+                "q": 1
+              }
+            ]
+          },
+          {
+            "id": 3
+          }
+        ]
+      },
+      "query": "r { id values where $it[\"line-items\"] exists }",
+      "expect": {
+        "result": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "name": "where: a lifting collect over a looked-up collection",
+      "tags": [
+        "where",
+        "receiver",
+        "lift"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "prefs": {
+              "theme": "dark"
+            },
+            "line-items": [
+              {
+                "q": 5
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "prefs": {
+              "theme": "light"
+            },
+            "line-items": [
+              {
+                "q": 1
+              }
+            ]
+          },
+          {
+            "id": 3
+          }
+        ]
+      },
+      "query": "r { id, qs where $it[\"line-items\"] { ^qs: q } }",
+      "expect": {
+        "result": [
+          {
+            "id": 1,
+            "qs": [
+              5
+            ]
+          },
+          {
+            "id": 2,
+            "qs": [
+              1
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a where-first body led by a comparison over a lookup",
+      "tags": [
+        "where",
+        "where-first"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "prefs": {
+              "theme": "dark"
+            },
+            "line-items": [
+              {
+                "q": 5
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "prefs": {
+              "theme": "light"
+            },
+            "line-items": [
+              {
+                "q": 1
+              }
+            ]
+          },
+          {
+            "id": 3
+          }
+        ]
+      },
+      "query": "r { prefs[\"theme\"] == \"light\" }",
+      "expect": {
+        "result": [
+          {
+            "id": 2,
+            "prefs": {
+              "theme": "light"
+            },
+            "line-items": [
+              {
+                "q": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "order by a lookup",
+      "tags": [
+        "order"
+      ],
+      "notes": "Absent sorts last in both directions (SEMANTICS §17).",
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "prefs": {
+              "theme": "dark"
+            },
+            "line-items": [
+              {
+                "q": 5
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "prefs": {
+              "theme": "light"
+            },
+            "line-items": [
+              {
+                "q": 1
+              }
+            ]
+          },
+          {
+            "id": 3
+          }
+        ]
+      },
+      "query": "r { id values order by prefs[\"theme\"] desc }",
+      "expect": {
+        "result": [
+          2,
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "name": "group by a lookup whose key is an identifier names the key",
+      "tags": [
+        "group"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "prefs": {
+              "theme": "dark"
+            },
+            "line-items": [
+              {
+                "q": 5
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "prefs": {
+              "theme": "light"
+            },
+            "line-items": [
+              {
+                "q": 1
+              }
+            ]
+          },
+          {
+            "id": 3
+          }
+        ]
+      },
+      "query": "r { group by prefs[\"theme\"] }",
+      "expect": {
+        "result": [
+          {
+            "theme": "dark",
+            "count": 1
+          },
+          {
+            "theme": "light",
+            "count": 1
+          },
+          {
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "group by an aliased lookup",
+      "tags": [
+        "group"
+      ],
+      "roots": {
+        "r": [
+          {
+            "my-key": "a",
+            "n": 1
+          },
+          {
+            "my-key": "b",
+            "n": 2
+          },
+          {
+            "my-key": "a",
+            "n": 3
+          }
+        ]
+      },
+      "query": "r { k, total: sum(n) group by k: $it[\"my-key\"] having count($rows) > 1 }",
+      "expect": {
+        "result": [
+          {
+            "k": "a",
+            "total": 4
+          }
+        ]
+      }
+    },
+    {
+      "name": "a lookup at a group scope reads the key record",
+      "tags": [
+        "group",
+        "scope"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "prefs": {
+              "theme": "dark"
+            },
+            "line-items": [
+              {
+                "q": 5
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "prefs": {
+              "theme": "light"
+            },
+            "line-items": [
+              {
+                "q": 1
+              }
+            ]
+          },
+          {
+            "id": 3
+          }
+        ]
+      },
+      "query": "r { t: $it[\"theme\"], n: count($rows) group by prefs[\"theme\"] }",
+      "expect": {
+        "result": [
+          {
+            "t": "dark",
+            "n": 1
+          },
+          {
+            "t": "light",
+            "n": 1
+          },
+          {
+            "n": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "group by a lookup whose key is not an identifier needs an alias",
+      "tags": [
+        "group",
+        "parse"
+      ],
+      "notes": "The key's name is what `select`, `having` and `order by` read it by — as a bare name, which `my-key` cannot be.",
+      "query": "r { group by $it[\"my-key\"] }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "needs an alias"
+          ]
+        }
+      }
+    },
+    {
+      "name": "flatten a lookup under a name",
+      "tags": [
+        "flatten"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "my-tags": [
+              "a",
+              "b"
+            ]
+          },
+          {
+            "id": 2
+          }
+        ]
+      },
+      "query": "r { id, t flatten $it[\"my-tags\"] as t }",
+      "expect": {
+        "result": [
+          {
+            "id": 1,
+            "t": "a"
+          },
+          {
+            "id": 1,
+            "t": "b"
+          },
+          {
+            "id": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "flatten a lookup whose key is an identifier binds the key",
+      "tags": [
+        "flatten"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "prefs": {
+              "tags": [
+                "a",
+                "b"
+              ]
+            }
+          }
+        ]
+      },
+      "query": "r { id, tags flatten prefs[\"tags\"] }",
+      "expect": {
+        "result": [
+          {
+            "id": 1,
+            "tags": "a"
+          },
+          {
+            "id": 1,
+            "tags": "b"
+          }
+        ]
+      }
+    },
+    {
+      "name": "flatten a block over a lookup",
+      "tags": [
+        "flatten",
+        "block"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "my-tags": [
+              "a",
+              "b"
+            ]
+          },
+          {
+            "id": 2
+          }
+        ]
+      },
+      "query": "r { t values flatten $it[\"my-tags\"] { where $it != \"a\" } as t }",
+      "expect": {
+        "result": [
+          "b"
+        ]
+      }
+    },
+    {
+      "name": "flatten a lookup whose key is not an identifier needs a name",
+      "tags": [
+        "flatten",
+        "parse"
+      ],
+      "query": "r { flatten $it[\"my-tags\"] }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "needs a name"
+          ]
+        }
+      }
+    },
+    {
+      "name": "follow a looked-up relation",
+      "tags": [
+        "follow",
+        "receiver"
+      ],
+      "roots": {
+        "n": [
+          {
+            "id": "a",
+            "next-steps": [
+              {
+                "id": "b",
+                "next-steps": [
+                  {
+                    "id": "c"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "query": "n { id values follow $it[\"next-steps\"] }",
+      "expect": {
+        "result": [
+          "a",
+          "b",
+          "c"
+        ]
+      }
+    },
+    {
+      "name": "follow a destination block over a lookup",
+      "tags": [
+        "follow",
+        "receiver",
+        "block"
+      ],
+      "roots": {
+        "n": [
+          {
+            "id": "a",
+            "next-steps": [
+              {
+                "id": "b",
+                "next-steps": [
+                  {
+                    "id": "c"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "query": "n { id values follow $it[\"next-steps\"] { depth 2 } }",
+      "expect": {
+        "result": [
+          "a",
+          "b"
+        ]
+      }
+    },
+    {
+      "name": "from a looked-up collection",
+      "tags": [
+        "from"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "prefs": {
+              "theme": "dark"
+            },
+            "line-items": [
+              {
+                "q": 5
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "prefs": {
+              "theme": "light"
+            },
+            "line-items": [
+              {
+                "q": 1
+              }
+            ]
+          },
+          {
+            "id": 3
+          }
+        ]
+      },
+      "query": "r { q values from $it[\"line-items\"] }",
+      "expect": {
+        "result": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "name": "an unaliased lookup is named by its key",
+      "tags": [
+        "naming"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { $it[\"my-property\"] }",
+      "expect": {
+        "result": [
+          {
+            "my-property": 7
+          }
+        ]
+      }
+    },
+    {
+      "name": "a navigation after a lookup is named by its last segment",
+      "tags": [
+        "naming"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { meta[\"created-by\"].name }",
+      "expect": {
+        "result": [
+          {
+            "name": "Bo"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an identifier key names the item too",
+      "tags": [
+        "naming"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { prefs[\"theme\"], id }",
+      "expect": {
+        "result": [
+          {
+            "theme": "dark",
+            "id": "a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a required lookup keeps its key as the name",
+      "tags": [
+        "naming",
+        "required"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { id, prefs[\"font-size\"]!, tags[\"q\"]? }",
+      "expect": {
+        "result": [
+          {
+            "id": "a",
+            "font-size": 12,
+            "q": "q"
+          }
+        ]
+      }
+    },
+    {
+      "name": "values over an unaliased lookup",
+      "tags": [
+        "naming"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { $it[\"my-property\"] values }",
+      "expect": {
+        "result": [
+          7
+        ]
+      }
+    },
+    {
+      "name": "a bare lookup of a navigation is a projection, not a filter",
+      "tags": [
+        "naming",
+        "where-first"
+      ],
+      "roots": {
+        "r": [
+          {
+            "active": true,
+            "id": 1
+          },
+          {
+            "active": false,
+            "id": 2
+          }
+        ]
+      },
+      "query": "r { $it[\"active\"] }",
+      "expect": {
+        "result": [
+          {
+            "active": true
+          },
+          {
+            "active": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "the filter by a lookup is spelled with is",
+      "tags": [
+        "where-first"
+      ],
+      "roots": {
+        "r": [
+          {
+            "active": true,
+            "id": 1
+          },
+          {
+            "active": false,
+            "id": 2
+          }
+        ]
+      },
+      "query": "r { is $it[\"active\"] }",
+      "expect": {
+        "result": [
+          {
+            "active": true,
+            "id": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "a lookup over a bracket leads a where-first body, as a navigation over one does",
+      "tags": [
+        "where-first"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "jobs": [
+              {
+                "pay-grade": "A"
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "jobs": [
+              {}
+            ]
+          }
+        ]
+      },
+      "query": "r { jobs[0][\"pay-grade\"] }",
+      "expect": {
+        "result": [
+          {
+            "id": 1,
+            "jobs": [
+              {
+                "pay-grade": "A"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "select keeps a lookup over a bracket a projection",
+      "tags": [
+        "naming"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "jobs": [
+              {
+                "pay-grade": "A"
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "jobs": [
+              {}
+            ]
+          }
+        ]
+      },
+      "query": "r { select jobs[0][\"pay-grade\"] }",
+      "expect": {
+        "result": [
+          {
+            "pay-grade": "A"
+          },
+          {}
+        ]
+      }
+    },
+    {
+      "name": "two items named by one key are a duplicate",
+      "tags": [
+        "naming",
+        "parse"
+      ],
+      "query": "r { prefs[\"theme\"], theme }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "duplicate projection name 'theme'"
+          ]
+        }
+      }
+    },
+    {
+      "name": "the empty key names nothing",
+      "tags": [
+        "naming",
+        "parse"
+      ],
+      "query": "r { $it[\"\"] }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "needs an alias"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a select alias is substituted inside the receiver",
+      "tags": [
+        "alias"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { p: prefs, t: p[\"theme\"], u: p[\"font-size\"] + 1 }",
+      "expect": {
+        "result": [
+          {
+            "p": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "t": "dark",
+            "u": 13
+          }
+        ]
+      }
+    },
+    {
+      "name": "where reads an alias through a lookup",
+      "tags": [
+        "alias",
+        "where"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": 1,
+            "prefs": {
+              "theme": "dark"
+            },
+            "line-items": [
+              {
+                "q": 5
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "prefs": {
+              "theme": "light"
+            },
+            "line-items": [
+              {
+                "q": 1
+              }
+            ]
+          },
+          {
+            "id": 3
+          }
+        ]
+      },
+      "query": "r { id, p: prefs where p[\"theme\"] == \"light\" }",
+      "expect": {
+        "result": [
+          {
+            "id": 2,
+            "p": {
+              "theme": "light"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "an outer reference as the receiver",
+      "tags": [
+        "outer"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: jobs { g: ^prefs[\"theme\"], t: ^tags[\"q\"], id } }",
+      "expect": {
+        "result": [
+          {
+            "v": [
+              {
+                "g": "dark",
+                "t": "q",
+                "id": "r1"
+              },
+              {
+                "g": "dark",
+                "t": "q",
+                "id": "r2"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "an absolute outer reference as the receiver",
+      "tags": [
+        "outer"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: jobs { x: 1^prefs[\"font-size\"] values } }",
+      "expect": {
+        "result": [
+          {
+            "v": [
+              12,
+              12
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a lookup inside a block reads the block's row",
+      "tags": [
+        "outer",
+        "block"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: jobs { $it[\"pay-grade\"] values } }",
+      "expect": {
+        "result": [
+          {
+            "v": [
+              "A",
+              "B"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a dereferenced name as the receiver",
+      "tags": [
+        "deref"
+      ],
+      "notes": "`@addr[\"my-key\"]` is `(@addr)[\"my-key\"]`: the sigil binds to the name, the lookup reads what it resolved to — an object's member, or a row of a resolved list.",
+      "roots": {
+        "r": [
+          {
+            "addr": "/a",
+            "l": "/list"
+          }
+        ]
+      },
+      "refs": {
+        "/a": {
+          "my-key": 1,
+          "name": "A",
+          "open-leads": [
+            {
+              "who": "ann"
+            },
+            {
+              "who": "bob"
+            }
+          ]
+        },
+        "/list": [
+          "p",
+          "q"
+        ]
+      },
+      "query": "r { v: @addr[\"my-key\"], w: @l[\"q\"], x: @l[\"nope\"] }",
+      "expect": {
+        "result": [
+          {
+            "v": 1,
+            "w": "q"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a dereferenced address as the receiver",
+      "tags": [
+        "deref"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/a": {
+          "my-key": 1,
+          "name": "A",
+          "open-leads": [
+            {
+              "who": "ann"
+            },
+            {
+              "who": "bob"
+            }
+          ]
+        },
+        "/list": [
+          "p",
+          "q"
+        ]
+      },
+      "query": "r { v: @\"/a\"[\"my-key\"], w: @\"/a\"[\"open-leads\"] { who values } }",
+      "expect": {
+        "result": [
+          {
+            "v": 1,
+            "w": [
+              "ann",
+              "bob"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a lookup over a missing target is absent",
+      "tags": [
+        "deref",
+        "absent"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/a": {
+          "my-key": 1,
+          "name": "A",
+          "open-leads": [
+            {
+              "who": "ann"
+            },
+            {
+              "who": "bob"
+            }
+          ]
+        },
+        "/list": [
+          "p",
+          "q"
+        ]
+      },
+      "query": "r { v: @\"/missing\"[\"k\"], w: @nope[\"k\"] }",
+      "expect": {
+        "result": [
+          {}
+        ]
+      }
+    },
+    {
+      "name": "a dereference of a lookup needs parentheses",
+      "tags": [
+        "deref"
+      ],
+      "notes": "`@links[\"main-ref\"]` resolves `links` (an object passes through) and then reads its member: the address string.",
+      "roots": {
+        "r": [
+          {
+            "links": {
+              "main-ref": "/a"
+            }
+          }
+        ]
+      },
+      "refs": {
+        "/a": {
+          "my-key": 1,
+          "name": "A",
+          "open-leads": [
+            {
+              "who": "ann"
+            },
+            {
+              "who": "bob"
+            }
+          ]
+        },
+        "/list": [
+          "p",
+          "q"
+        ]
+      },
+      "query": "r { v: @(links[\"main-ref\"]).name, w: @links[\"main-ref\"] }",
+      "expect": {
+        "result": [
+          {
+            "v": "A",
+            "w": "/a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a dereference heads a whole query through a lookup",
+      "tags": [
+        "deref",
+        "receiver"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/a": {
+          "my-key": 1,
+          "name": "A",
+          "open-leads": [
+            {
+              "who": "ann"
+            },
+            {
+              "who": "bob"
+            }
+          ]
+        },
+        "/list": [
+          "p",
+          "q"
+        ]
+      },
+      "query": "@\"/a\"[\"open-leads\"] { who values }",
+      "expect": {
+        "result": [
+          "ann",
+          "bob"
+        ]
+      }
+    },
+    {
+      "name": "no resolver is still the dereference error",
+      "tags": [
+        "deref"
+      ],
+      "roots": {
+        "r": [
+          {
+            "addr": "/a"
+          }
+        ]
+      },
+      "query": "r { v: @addr[\"my-key\"] }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "no resolver"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a string compared inside the bracket is a predicate",
+      "tags": [
+        "brackets",
+        "unchanged"
+      ],
+      "notes": "`[\"q\" == \"q\"]` is always true: the first row, as through 0.31.",
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: tags[\"q\" == \"q\"], w: tags[\"q\" == $it], x: jobs[\"r2\" == id].pay }",
+      "expect": {
+        "result": [
+          {
+            "v": "p",
+            "w": "q",
+            "x": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "a parenthesized string is an expression, not a lone string literal",
+      "tags": [
+        "brackets",
+        "unchanged"
+      ],
+      "notes": "The predicate bracket over a truthy literal: the first row.",
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: tags[(\"q\")] }",
+      "expect": {
+        "result": [
+          {
+            "v": "p"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a predicate bracket naming a field",
+      "tags": [
+        "brackets",
+        "unchanged"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: jobs[id == \"r2\"].pay, w: jobs[id == \"r2\"]!.pay }",
+      "expect": {
+        "result": [
+          {
+            "v": 5,
+            "w": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "a positional bracket",
+      "tags": [
+        "brackets",
+        "unchanged"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { a: tags[0], b: tags[1], c: tags[2] }",
+      "expect": {
+        "result": [
+          {
+            "a": "p",
+            "b": "q",
+            "c": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a bound integer in the bracket is positional",
+      "tags": [
+        "brackets",
+        "unchanged",
+        "binding"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "template": {
+        "strings": [
+          "r { v: tags[",
+          "] }"
+        ],
+        "values": [
+          1
+        ]
+      },
+      "expect": {
+        "result": [
+          {
+            "v": "q"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a bound string in the bracket is not a key",
+      "tags": [
+        "brackets",
+        "unchanged",
+        "binding"
+      ],
+      "notes": "A binding is a value, never source text: `x[${s}]` stays the positional bracket, whose index must be an integer.",
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "template": {
+        "strings": [
+          "r { v: tags[",
+          "] }"
+        ],
+        "values": [
+          "q"
+        ]
+      },
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "offset must be a non-negative integer"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a template literal compared inside the bracket is a predicate",
+      "tags": [
+        "brackets",
+        "unchanged",
+        "template"
+      ],
+      "roots": {
+        "r": [
+          {
+            "id": "a",
+            "my-property": 7,
+            "name": "Ann",
+            "first-name": "Ann",
+            "meta": {
+              "created-by": {
+                "name": "Bo",
+                "full-name": "Bo Li"
+              },
+              "owner": "o1"
+            },
+            "prefs": {
+              "theme": "dark",
+              "font-size": 12
+            },
+            "tags": [
+              "p",
+              "q"
+            ],
+            "jobs": [
+              {
+                "id": "r1",
+                "pay": 1,
+                "pay-grade": "A"
+              },
+              {
+                "id": "r2",
+                "pay": 5,
+                "pay-grade": "B"
+              }
+            ],
+            "n": 5,
+            "s": "str",
+            "b": true,
+            "nul": null
+          }
+        ]
+      },
+      "query": "r { v: tags[`q` == $it] }",
+      "expect": {
+        "result": [
+          {
+            "v": "q"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a lone template literal in a bracket is reserved",
+      "tags": [
+        "reserved",
+        "parse"
+      ],
+      "query": "r { v: prefs[`theme`] }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "template-literal key",
+            "reserved for computed keys",
+            "written with quotes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a lone interpolating template literal in a bracket is reserved",
+      "tags": [
+        "reserved",
+        "parse"
+      ],
+      "query": "r { v: prefs[`${k}`] }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "template-literal key",
+            "reserved for computed keys",
+            "written with quotes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a reserved key with a nested template literal",
+      "tags": [
+        "reserved",
+        "parse"
+      ],
+      "query": "r { v: prefs[`a${`b${c}`}`] }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "template-literal key",
+            "reserved for computed keys",
+            "written with quotes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a reserved key under a block",
+      "tags": [
+        "reserved",
+        "parse"
+      ],
+      "query": "r { v: prefs[`a`] { x } }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "template-literal key",
+            "reserved for computed keys",
+            "written with quotes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a reserved key in a whole-query receiver",
+      "tags": [
+        "reserved",
+        "parse"
+      ],
+      "query": "cfg[`a`] { x }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "template-literal key",
+            "reserved for computed keys",
+            "written with quotes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a reserved key in a follow destination",
+      "tags": [
+        "reserved",
+        "parse"
+      ],
+      "query": "r { follow $it[`a`] }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "template-literal key",
+            "reserved for computed keys",
+            "written with quotes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a reserved key in where",
+      "tags": [
+        "reserved",
+        "parse"
+      ],
+      "query": "r { where prefs[`a`] == 1 }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "template-literal key",
+            "reserved for computed keys",
+            "written with quotes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a lookup does not apply to a literal",
+      "tags": [
+        "parse"
+      ],
+      "query": "r { v: \"abc\"[\"k\"] }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "is a literal, not a collection"
+          ]
+        }
+      }
+    },
+    {
+      "name": "ast: a string-key bracket is a lookup node",
+      "tags": [
+        "ast"
+      ],
+      "query": "r { x: a[\"k\"] }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "x",
+              "expr": {
+                "kind": "lookup",
+                "recv": {
+                  "kind": "ident",
+                  "name": "a"
+                },
+                "name": "k"
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: the single-quoted spelling is the same node",
+      "tags": [
+        "ast",
+        "quotes"
+      ],
+      "query": "r { x: a['k'] }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "x",
+              "expr": {
+                "kind": "lookup",
+                "recv": {
+                  "kind": "ident",
+                  "name": "a"
+                },
+                "name": "k"
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: the name is the decoded string",
+      "tags": [
+        "ast",
+        "quotes"
+      ],
+      "query": "r { x: a[\"q\\\"\\n-z\"] }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "x",
+              "expr": {
+                "kind": "lookup",
+                "recv": {
+                  "kind": "ident",
+                  "name": "a"
+                },
+                "name": "q\"\n-z"
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a chain of lookups and navigations",
+      "tags": [
+        "ast",
+        "chain"
+      ],
+      "query": "r { x: a[\"b\"][\"c\"].d }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "x",
+              "expr": {
+                "kind": "member",
+                "recv": {
+                  "kind": "lookup",
+                  "recv": {
+                    "kind": "lookup",
+                    "recv": {
+                      "kind": "ident",
+                      "name": "a"
+                    },
+                    "name": "b"
+                  },
+                  "name": "c"
+                },
+                "name": "d"
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a lookup over a positional bracket",
+      "tags": [
+        "ast",
+        "brackets"
+      ],
+      "query": "r { x: a[0][\"k\"] }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "x",
+              "expr": {
+                "kind": "lookup",
+                "recv": {
+                  "kind": "op",
+                  "receiver": {
+                    "kind": "ident",
+                    "name": "a"
+                  },
+                  "op": "first",
+                  "sub": {
+                    "kind": "subquery",
+                    "from": [],
+                    "where": null,
+                    "select": [],
+                    "orderBy": null,
+                    "follow": null,
+                    "frontier": null,
+                    "depth": null,
+                    "flatten": [],
+                    "groupBy": null,
+                    "having": null,
+                    "values": false,
+                    "limit": null,
+                    "offset": {
+                      "kind": "lit",
+                      "value": 0
+                    }
+                  },
+                  "countCmp": null,
+                  "distinct": false
+                },
+                "name": "k"
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a positional bracket over a lookup",
+      "tags": [
+        "ast",
+        "brackets"
+      ],
+      "notes": "The `first` op's receiver is the lookup; an item whose value is exactly a directive is the `collect` item kind.",
+      "query": "r { x: a[\"k\"][0] }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "collect",
+              "name": "x",
+              "op": {
+                "kind": "op",
+                "receiver": {
+                  "kind": "lookup",
+                  "recv": {
+                    "kind": "ident",
+                    "name": "a"
+                  },
+                  "name": "k"
+                },
+                "op": "first",
+                "sub": {
+                  "kind": "subquery",
+                  "from": [],
+                  "where": null,
+                  "select": [],
+                  "orderBy": null,
+                  "follow": null,
+                  "frontier": null,
+                  "depth": null,
+                  "flatten": [],
+                  "groupBy": null,
+                  "having": null,
+                  "values": false,
+                  "limit": null,
+                  "offset": {
+                    "kind": "lit",
+                    "value": 0
+                  }
+                },
+                "countCmp": null,
+                "distinct": false
+              }
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a required lookup is the generic required node",
+      "tags": [
+        "ast",
+        "required"
+      ],
+      "notes": "Not the predicate bracket's `single`: `a[p]!` is `required` over `single { where p }`.",
+      "query": "r { x: a[\"k\"]! }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "x",
+              "expr": {
+                "kind": "required",
+                "expr": {
+                  "kind": "lookup",
+                  "recv": {
+                    "kind": "ident",
+                    "name": "a"
+                  },
+                  "name": "k"
+                }
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a block over a lookup is a collect op whose receiver is the lookup",
+      "tags": [
+        "ast",
+        "block"
+      ],
+      "notes": "No merge: a lookup is not a directive.",
+      "query": "r { x: a[\"k\"] { name } }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "collect",
+              "name": "x",
+              "op": {
+                "kind": "op",
+                "receiver": {
+                  "kind": "lookup",
+                  "recv": {
+                    "kind": "ident",
+                    "name": "a"
+                  },
+                  "name": "k"
+                },
+                "op": "collect",
+                "sub": {
+                  "kind": "subquery",
+                  "from": [],
+                  "where": null,
+                  "select": [
+                    {
+                      "kind": "field",
+                      "name": "name",
+                      "expr": {
+                        "kind": "ident",
+                        "name": "name"
+                      },
+                      "lift": 0
+                    }
+                  ],
+                  "orderBy": null,
+                  "follow": null,
+                  "frontier": null,
+                  "depth": null,
+                  "flatten": [],
+                  "groupBy": null,
+                  "having": null,
+                  "values": false,
+                  "limit": null,
+                  "offset": null
+                },
+                "countCmp": null,
+                "distinct": false
+              }
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a block over a positional bracket over a lookup merges into the bracket's op",
+      "tags": [
+        "ast",
+        "block",
+        "brackets"
+      ],
+      "query": "r { x: a[\"k\"][0] { name } }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "collect",
+              "name": "x",
+              "op": {
+                "kind": "op",
+                "receiver": {
+                  "kind": "lookup",
+                  "recv": {
+                    "kind": "ident",
+                    "name": "a"
+                  },
+                  "name": "k"
+                },
+                "op": "first",
+                "countCmp": null,
+                "distinct": false,
+                "sub": {
+                  "kind": "subquery",
+                  "from": [],
+                  "where": null,
+                  "select": [
+                    {
+                      "kind": "field",
+                      "name": "name",
+                      "expr": {
+                        "kind": "ident",
+                        "name": "name"
+                      },
+                      "lift": 0
+                    }
+                  ],
+                  "orderBy": null,
+                  "follow": null,
+                  "frontier": null,
+                  "depth": null,
+                  "flatten": [],
+                  "groupBy": null,
+                  "having": null,
+                  "values": false,
+                  "limit": null,
+                  "offset": {
+                    "kind": "lit",
+                    "value": 0
+                  }
+                }
+              }
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a lookup heads a whole query",
+      "tags": [
+        "ast",
+        "receiver"
+      ],
+      "query": "a[\"k\"] { name }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "lookup",
+            "recv": {
+              "kind": "ident",
+              "name": "a"
+            },
+            "name": "k"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "name",
+              "expr": {
+                "kind": "ident",
+                "name": "name"
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a lookup after a free call heads a whole query",
+      "tags": [
+        "ast",
+        "receiver"
+      ],
+      "query": "entries(a)[\"k\"] count",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "lookup",
+            "recv": {
+              "kind": "call",
+              "recv": null,
+              "name": "entries",
+              "args": [
+                {
+                  "kind": "ident",
+                  "name": "a"
+                }
+              ]
+            },
+            "name": "k"
+          },
+          "from": [],
+          "where": null,
+          "select": [],
+          "orderBy": null,
+          "consumer": "count",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: an unaliased lookup is named by its key",
+      "tags": [
+        "ast",
+        "naming"
+      ],
+      "query": "r { $it[\"my-key\"], meta[\"by\"].name, p[\"t\"]! }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "my-key",
+              "expr": {
+                "kind": "lookup",
+                "recv": {
+                  "kind": "ident",
+                  "name": "$it"
+                },
+                "name": "my-key"
+              },
+              "lift": 0
+            },
+            {
+              "kind": "field",
+              "name": "name",
+              "expr": {
+                "kind": "member",
+                "recv": {
+                  "kind": "lookup",
+                  "recv": {
+                    "kind": "ident",
+                    "name": "meta"
+                  },
+                  "name": "by"
+                },
+                "name": "name"
+              },
+              "lift": 0
+            },
+            {
+              "kind": "field",
+              "name": "t",
+              "expr": {
+                "kind": "required",
+                "expr": {
+                  "kind": "lookup",
+                  "recv": {
+                    "kind": "ident",
+                    "name": "p"
+                  },
+                  "name": "t"
+                }
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a where-position consumer test over a lookup",
+      "tags": [
+        "ast",
+        "receiver",
+        "where"
+      ],
+      "query": "r { where a[\"k\"] exists { p } }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": {
+            "kind": "op",
+            "receiver": {
+              "kind": "lookup",
+              "recv": {
+                "kind": "ident",
+                "name": "a"
+              },
+              "name": "k"
+            },
+            "op": "exists",
+            "sub": {
+              "kind": "subquery",
+              "from": [],
+              "where": null,
+              "select": [
+                {
+                  "kind": "field",
+                  "name": "p",
+                  "expr": {
+                    "kind": "ident",
+                    "name": "p"
+                  },
+                  "lift": 0
+                }
+              ],
+              "orderBy": null,
+              "follow": null,
+              "frontier": null,
+              "depth": null,
+              "flatten": [],
+              "groupBy": null,
+              "having": null,
+              "values": false,
+              "limit": null,
+              "offset": null
+            },
+            "countCmp": null,
+            "distinct": false
+          },
+          "select": [],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a lookup as a follow destination and as a destination block's receiver",
+      "tags": [
+        "ast",
+        "receiver",
+        "follow"
+      ],
+      "query": "r { follow a[\"k\"], b[\"j\"] { depth 2 } }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": {
+            "kind": "follow",
+            "destinations": [
+              {
+                "kind": "lookup",
+                "recv": {
+                  "kind": "ident",
+                  "name": "a"
+                },
+                "name": "k"
+              },
+              {
+                "kind": "op",
+                "receiver": {
+                  "kind": "lookup",
+                  "recv": {
+                    "kind": "ident",
+                    "name": "b"
+                  },
+                  "name": "j"
+                },
+                "op": "collect",
+                "sub": {
+                  "kind": "subquery",
+                  "from": [],
+                  "where": null,
+                  "select": [],
+                  "orderBy": null,
+                  "follow": null,
+                  "frontier": null,
+                  "depth": 2,
+                  "flatten": [],
+                  "groupBy": null,
+                  "having": null,
+                  "values": false,
+                  "limit": null,
+                  "offset": null
+                },
+                "countCmp": null,
+                "distinct": false
+              }
+            ],
+            "distinct": false
+          },
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: flatten and group by name themselves by an identifier key",
+      "tags": [
+        "ast",
+        "naming",
+        "flatten",
+        "group"
+      ],
+      "query": "r { flatten a[\"ts\"] group by a[\"k\"] }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "k",
+              "expr": {
+                "kind": "ident",
+                "name": "k"
+              },
+              "lift": 0
+            },
+            {
+              "kind": "field",
+              "name": "count",
+              "lift": 0,
+              "expr": {
+                "kind": "call",
+                "recv": null,
+                "name": "count",
+                "args": [
+                  {
+                    "kind": "ident",
+                    "name": "$rows"
+                  }
+                ]
+              }
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [
+            {
+              "kind": "flatten",
+              "expr": {
+                "kind": "lookup",
+                "recv": {
+                  "kind": "ident",
+                  "name": "a"
+                },
+                "name": "ts"
+              },
+              "name": "ts"
+            }
+          ],
+          "groupBy": {
+            "kind": "groupBy",
+            "keys": [
+              {
+                "kind": "key",
+                "name": "k",
+                "expr": {
+                  "kind": "lookup",
+                  "recv": {
+                    "kind": "ident",
+                    "name": "a"
+                  },
+                  "name": "k"
+                }
+              }
+            ]
+          },
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a lookup over a dereference",
+      "tags": [
+        "ast",
+        "deref"
+      ],
+      "query": "r { x: @a[\"k\"], y: @(a[\"k\"]) }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "x",
+              "expr": {
+                "kind": "lookup",
+                "recv": {
+                  "kind": "deref",
+                  "expr": {
+                    "kind": "ident",
+                    "name": "a"
+                  }
+                },
+                "name": "k"
+              },
+              "lift": 0
+            },
+            {
+              "kind": "field",
+              "name": "y",
+              "expr": {
+                "kind": "deref",
+                "expr": {
+                  "kind": "lookup",
+                  "recv": {
+                    "kind": "ident",
+                    "name": "a"
+                  },
+                  "name": "k"
+                }
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a compared string in a bracket is still the first op",
+      "tags": [
+        "ast",
+        "brackets",
+        "unchanged"
+      ],
+      "query": "r { x: a[\"k\" == \"k\"] }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "collect",
+              "name": "x",
+              "op": {
+                "kind": "op",
+                "receiver": {
+                  "kind": "ident",
+                  "name": "a"
+                },
+                "op": "first",
+                "sub": {
+                  "kind": "subquery",
+                  "from": [],
+                  "where": {
+                    "kind": "scalar",
+                    "expr": {
+                      "kind": "binary",
+                      "op": "==",
+                      "left": {
+                        "kind": "lit",
+                        "value": "k"
+                      },
+                      "right": {
+                        "kind": "lit",
+                        "value": "k"
+                      }
+                    }
+                  },
+                  "select": [],
+                  "orderBy": null,
+                  "follow": null,
+                  "frontier": null,
+                  "depth": null,
+                  "flatten": [],
+                  "groupBy": null,
+                  "having": null,
+                  "values": false,
+                  "limit": null,
+                  "offset": null
+                },
+                "countCmp": null,
+                "distinct": false
+              }
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a parenthesized string in a bracket is still the first op",
+      "tags": [
+        "ast",
+        "brackets",
+        "unchanged"
+      ],
+      "query": "r { x: a[(\"k\")] }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "collect",
+              "name": "x",
+              "op": {
+                "kind": "op",
+                "receiver": {
+                  "kind": "ident",
+                  "name": "a"
+                },
+                "op": "first",
+                "sub": {
+                  "kind": "subquery",
+                  "from": [],
+                  "where": {
+                    "kind": "scalar",
+                    "expr": {
+                      "kind": "lit",
+                      "value": "k"
+                    }
+                  },
+                  "select": [],
+                  "orderBy": null,
+                  "follow": null,
+                  "frontier": null,
+                  "depth": null,
+                  "flatten": [],
+                  "groupBy": null,
+                  "having": null,
+                  "values": false,
+                  "limit": null,
+                  "offset": null
+                },
+                "countCmp": null,
+                "distinct": false
+              }
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: spans run from the receiver to the closing bracket",
+      "tags": [
+        "ast",
+        "spans"
+      ],
+      "notes": "`$it[\"my-key\"]` at 4 spans [4, 17]; the outer lookup of `a[\"b\"]['c']` spans [22, 33], its receiver [22, 28]; the `required` adds the `!`.",
+      "query": "r { $it[\"my-key\"], y: a[\"b\"]['c']! }",
+      "spans": true,
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "span": [
+            0,
+            36
+          ],
+          "source": {
+            "kind": "ident",
+            "span": [
+              0,
+              1
+            ],
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "span": [
+                4,
+                17
+              ],
+              "name": "my-key",
+              "expr": {
+                "kind": "lookup",
+                "span": [
+                  4,
+                  17
+                ],
+                "recv": {
+                  "kind": "ident",
+                  "span": [
+                    4,
+                    7
+                  ],
+                  "name": "$it"
+                },
+                "name": "my-key"
+              },
+              "lift": 0
+            },
+            {
+              "kind": "field",
+              "span": [
+                19,
+                34
+              ],
+              "name": "y",
+              "expr": {
+                "kind": "required",
+                "span": [
+                  22,
+                  34
+                ],
+                "expr": {
+                  "kind": "lookup",
+                  "span": [
+                    22,
+                    33
+                  ],
+                  "recv": {
+                    "kind": "lookup",
+                    "span": [
+                      22,
+                      28
+                    ],
+                    "recv": {
+                      "kind": "ident",
+                      "span": [
+                        22,
+                        23
+                      ],
+                      "name": "a"
+                    },
+                    "name": "b"
+                  },
+                  "name": "c"
+                }
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "references: a lookup is a segment of its chain",
+      "tags": [
+        "references"
+      ],
+      "notes": "The key is reported as the member of the same name would be; a `$it` head is dropped.",
+      "query": "r { v: $it[\"my-key\"], w: meta[\"created-by\"].name, x: a.b[\"c-d\"] where ^cfg[\"a-b\"].c }",
+      "expect": {
+        "references": [
+          {
+            "name": "my-key",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "r",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "meta.created-by.name",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "r",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "a.b.c-d",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "r",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "r",
+            "clause": "source",
+            "scope": {
+              "depth": 0,
+              "steps": []
+            }
+          },
+          {
+            "name": "cfg.a-b.c",
+            "clause": "where",
+            "scope": {
+              "depth": 0,
+              "steps": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "references: a key over a head that is not a name is not reported",
+      "tags": [
+        "references"
+      ],
+      "query": "r { a: entries(prefs)[\"theme\"], b: jobs[0][\"k\"], c: @addr[\"k\"], d: (x, y)[\"k\"] }",
+      "expect": {
+        "references": [
+          {
+            "name": "prefs",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "r",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "jobs",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "r",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "addr",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "r",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "x",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "r",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "y",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "r",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "r",
+            "clause": "source",
+            "scope": {
+              "depth": 0,
+              "steps": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "references: a block over a lookup scopes its names to the lookup step",
+      "tags": [
+        "references",
+        "receiver"
+      ],
+      "query": "r { v: prefs[\"sub-set\"] { c, up: ^id } }",
+      "expect": {
+        "references": [
+          {
+            "name": "prefs.sub-set",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "r",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "c",
+            "clause": "select",
+            "scope": {
+              "depth": 2,
+              "steps": [
+                {
+                  "expr": "r",
+                  "depth": 1
+                },
+                {
+                  "expr": "prefs[\"sub-set\"]",
+                  "depth": 2
+                }
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "r",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "r",
+            "clause": "source",
+            "scope": {
+              "depth": 0,
+              "steps": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "references: a lookup headed by an alias is the alias",
+      "tags": [
+        "references",
+        "alias"
+      ],
+      "query": "r { p: prefs, t: p[\"theme\"] where p[\"theme\"] }",
+      "expect": {
+        "references": [
+          {
+            "name": "prefs",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "r",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "r",
+            "clause": "source",
+            "scope": {
+              "depth": 0,
+              "steps": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "references: a lookup heading the query is a root read",
+      "tags": [
+        "references",
+        "receiver"
+      ],
+      "query": "cfg[\"hard-limits\"] { max }",
+      "expect": {
+        "references": [
+          {
+            "name": "max",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "cfg[\"hard-limits\"]",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "cfg.hard-limits",
+            "clause": "source",
+            "scope": {
+              "depth": 0,
+              "steps": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "references: spans cover the whole chain",
+      "tags": [
+        "references",
+        "spans"
+      ],
+      "query": "r { $it[\"k\"], a[\"b\"].c }",
+      "spans": true,
+      "expect": {
+        "references": [
+          {
+            "name": "k",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "r",
+                  "depth": 1
+                }
+              ]
+            },
+            "span": [
+              4,
+              12
+            ]
+          },
+          {
+            "name": "a.b.c",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "r",
+                  "depth": 1
+                }
+              ]
+            },
+            "span": [
+              14,
+              22
+            ]
+          },
+          {
+            "name": "r",
+            "clause": "source",
+            "scope": {
+              "depth": 0,
+              "steps": []
+            },
+            "span": [
+              0,
+              1
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

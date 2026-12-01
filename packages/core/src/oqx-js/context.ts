@@ -1226,6 +1226,11 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
       if (collection === null || typeof collection !== "object") return undefined;
       const root = rootScans.get(collection);
       if (!root) return undefined;
+      // The key lookup `docs["d_14"]` (spec/oqx §27, spec/surface §1.8) asks
+      // for an index on the rows' IDENTITY, the path `$key`: every kind is
+      // known by its id column, so the `_id` index is that index (and the
+      // revisions scan, which has none, is scanned).
+      if (path.length === 1 && path[0] === "$key") return storeIndex(collection, ["_id"]);
       // A bare docs name some document declares as a named fence (§1.6) has
       // no store index: the properties table holds the authored half only, so
       // the engine builds its own over the rows, whose reads merge the fences.

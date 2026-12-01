@@ -293,7 +293,9 @@ fn children<'a>(node: Node<'a>) -> Vec<Child<'a>> {
         },
         Node::Expr(e) => match e {
             Expr::Lit { .. } | Expr::Ident { .. } | Expr::Outer { .. } | Expr::Binding { .. } => {}
-            Expr::Member { recv, .. } => out.push(child(Node::Expr(recv), None, 0)),
+            Expr::Member { recv, .. } | Expr::Lookup { recv, .. } => {
+                out.push(child(Node::Expr(recv), None, 0))
+            }
             Expr::Call { recv, args, .. } => {
                 if let Some(r) = recv {
                     out.push(child(Node::Expr(r), None, 0));
@@ -678,6 +680,11 @@ where
                 name: name.clone(),
                 span: *span,
             },
+            Expr::Lookup { recv, name, span } => Expr::Lookup {
+                recv: Box::new(self.expr(recv, clause, depth)),
+                name: name.clone(),
+                span: *span,
+            },
             Expr::Call {
                 recv,
                 name,
@@ -924,7 +931,7 @@ fn strip_expr_spans(e: &mut Expr) {
                 | Expr::Ident { .. }
                 | Expr::Outer { .. }
                 | Expr::Binding { .. } => {}
-                Expr::Member { recv, .. } => strip_expr_spans(recv),
+                Expr::Member { recv, .. } | Expr::Lookup { recv, .. } => strip_expr_spans(recv),
                 Expr::Call { recv, args, .. } => {
                     if let Some(r) = recv {
                         strip_expr_spans(r);

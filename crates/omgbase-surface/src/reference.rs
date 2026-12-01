@@ -70,6 +70,14 @@ Every form here is shorthand for an explicit directive (the AST is the explicit 
                                        out of range ⇒ absent; refs(x)[0]._path navigates the row
   ^docs[_path == ^company]            ≡ ^docs first { where _path == ^company }   first match or absent
   ^docs[_path == ^company]!           ≡ … single { … } required: exactly one, else filter_invalid
+  $it["my-key"]  meta["created-by"]   a KEY LOOKUP (0.32): a bracket holding ONE string literal is no predicate. On a row
+                                       it is the member of that name — what .name reads, for a name no identifier
+                                       spells (a hyphen, a keyword): $it["my-key"], _frontmatter["my-key"],
+                                       _views["open-leads"]; unaliased it projects under its key. On a collection it
+                                       is the row with that $key — its _id: ^docs["d_14"]._title is that document
+                                       (one id probe, never a scan; a PATH is an address: @"/a.md"). Absent when there
+                                       is none; x["k"]! requires it; x["k"] { … } is a block over it. Not a whole query
+                                       alone: write a block or `first` after it. A bound ${s} in a bracket stays an index.
   _title!                             required: _title, or an error naming the expression (and the row's $key — its _id)
                                        — never a filter, never a coercion (0!, ""! are values); tightest: a!.b vs a.b!
   @customer  @"/a.md"  @(meta.owner)  the row the VALUE refers to (0.31; see @x under Domain predicates): a path, an id
@@ -158,7 +166,9 @@ docs:
   - bare identifier  = a document PROPERTY (frontmatter + inline `key:: value`,
                        unioned; nested via dots: meta.owner). YAML/JSON docs
                        expose the parsed object's keys the same way. Nothing is
-                       reserved: `title`, `tags`, `path`, `id` are your keys.
+                       reserved: `title`, `tags`, `path`, `id` are your keys. A
+                       key no identifier spells (`my-key`, `from`) is read with
+                       a string key: `$it["my-key"]`, `meta["created-by"]`.
   - source handles   = _data.<k> (the merged authored view — the same read as the
                        bare key) / _frontmatter.<k> / _inline.<k>; the whole bag
                        as a collection via entries(_data) / entries(_frontmatter)
@@ -181,10 +191,13 @@ docs:
                        authored values first, then each fence of that name in
                        document order — a view's rows, any other fence's block.
                        entries(_named_blocks) is every named fence of the
-                       document as ($key the name, $it the block) — the way to
-                       a name with a hyphen, which is no bare OQX name. Another
-                       document's fence is a member of its row:
-                       @"/a.md"._named_blocks.packages._source. Name and role
+                       document as ($key the name, $it the block). A name with
+                       a hyphen is no bare OQX name and is read through a
+                       string key — `_named_blocks["open-items"]` the block
+                       alone, `$it["open-items"]` what the bare name would
+                       read. Another document's fence is a member of its row:
+                       @"/a.md"._named_blocks.packages._source,
+                       @"/a.md"._named_blocks["open-items"]._source. Name and role
                        are `[A-Za-z_][A-Za-z0-9_-]*`; any other info string
                        leaves the fence unnamed. Every named fence that is not
                        a view is an md:named_fence node (`_name`, `_attrs.lang`,
@@ -203,8 +216,10 @@ docs:
                        document order). `_views.<name>` is the view alone,
                        `_data.<name>` the authored value alone; entries(_views)
                        is every view of the document as ($key the name, $it the
-                       value) — the one way to a name with a hyphen, which is no
-                       bare OQX name. The name is `[A-Za-z_][A-Za-z0-9_-]*`. A
+                       value). The name is `[A-Za-z_][A-Za-z0-9_-]*`: one with a
+                       hyphen is no bare OQX name and is read through a string
+                       key — `_views["open-leads"]` the view alone,
+                       `$it["open-leads"]` what the bare name would read. A
                        plain `oqx` fence is an example and declares nothing;
                        `oqx #name`, with no `view` role, is a named fence.
                        A view whose body does not parse, or raises, makes the

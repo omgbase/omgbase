@@ -1,0 +1,791 @@
+{
+  "suite": "key-lookup",
+  "corpus": {
+    "notes/alpha.md": "---\ntype: note\nmy-key: hello\nreview-by: kim\nowners: [kim, lee]\nopen-items: [draft]\nmeta:\n  created-by: kim\n---\n# Alpha\n\nThe workstreams still running:\n\n```oqx view #active-workstreams\ndocs { where type == \"workstream\" and status == \"active\" }\n```\n\nA view whose name an authored key also has:\n\n```oqx view #open-items\ndocs { select _title values where type == \"workstream\" and status == \"active\" }\n```\n\nA view whose own query reads a key:\n\n```oqx view #keyed\ndocs { where $it[\"my-key\"] == \"world\" }\n```\n\nA view that does not parse, which only a read of it raises:\n\n```oqx view #broken-view\ndocs { where }\n```\n",
+    "notes/beta.md": "---\ntype: note\nmy-key: world\nsee: /notes/alpha.md\n---\n# Beta\n\nA second note.\n",
+    "ws/one.md": "---\ntype: workstream\nstatus: active\n---\n# One\n",
+    "ws/two.md": "---\ntype: workstream\nstatus: done\n---\n# Two\n"
+  },
+  "cases": [
+    {
+      "name": "hyphenated-frontmatter-key",
+      "notes": "A property whose name is not an identifier is read through the string-key bracket on the row.",
+      "query": "docs { select k: $it[\"my-key\"] where type == \"note\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "k": "hello"
+          },
+          {
+            "_id": "d_1",
+            "_path": "/notes/beta.md",
+            "k": "world"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "key-names-its-item",
+      "notes": "An unaliased key lookup is named by its key, as a navigation is by its last segment.",
+      "query": "docs { select $it[\"my-key\"], $it[\"review-by\"] where type == \"note\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "my-key": "hello",
+            "review-by": "kim"
+          },
+          {
+            "_id": "d_1",
+            "_path": "/notes/beta.md",
+            "my-key": "world"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "key-is-the-dotted-name",
+      "notes": "A key that is an identifier reads exactly what the bare name and `$it.name` read.",
+      "query": "docs { select a: $it[\"type\"], b: type, c: $it.type, same: $it[\"type\"] == type where type == \"note\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "a": "note",
+            "b": "note",
+            "c": "note",
+            "same": true
+          },
+          {
+            "_id": "d_1",
+            "_path": "/notes/beta.md",
+            "a": "note",
+            "b": "note",
+            "c": "note",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "key-in-where",
+      "notes": "A where-first comparison over a key lookup; planned and in memory agree (a key lookup is never pushed down).",
+      "query": "docs { $it[\"my-key\"] == \"hello\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "key-in-where-beside-a-pushed-conjunct",
+      "notes": "A pushable conjunct beside a key lookup: the lookup stays in memory.",
+      "query": "docs { select _title where type == \"note\" and $it[\"my-key\"] != \"hello\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_1",
+            "_path": "/notes/beta.md",
+            "_title": "Beta"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "key-in-order-by",
+      "notes": "Ordering by a key lookup; a document without the key sorts last.",
+      "query": "docs { select k: $it[\"my-key\"] order by $it[\"my-key\"] desc, _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_1",
+            "_path": "/notes/beta.md",
+            "k": "world"
+          },
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "k": "hello"
+          },
+          {
+            "_id": "d_2",
+            "_path": "/ws/one.md"
+          },
+          {
+            "_id": "d_3",
+            "_path": "/ws/two.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "key-truthiness-count",
+      "notes": "A key lookup as a truthiness leaf of a count.",
+      "query": "docs count { where $it[\"my-key\"] }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "count",
+        "count": 2
+      }
+    },
+    {
+      "name": "nested-key",
+      "notes": "A nested frontmatter map: a key after a name, a key after a key, and the flattened dotted key in one string.",
+      "query": "docs { select a: meta[\"created-by\"], b: $it[\"meta\"][\"created-by\"], c: $it[\"meta.created-by\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "a": "kim",
+            "b": "kim",
+            "c": "kim"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "key-on-the-source-handles",
+      "notes": "The source handles take a key as they take a name: the authored value alone.",
+      "query": "docs { select f: _frontmatter[\"my-key\"], d: _data[\"my-key\"], i: _inline[\"my-key\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "f": "hello",
+            "d": "hello"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "key-into-an-authored-list",
+      "notes": "Over a list the key names the element equal to it (spec/oqx §27): `owners[\"kim\"]` is `kim` or absent — and it is no unknown name.",
+      "query": "docs { select yes: owners[\"kim\"], no: owners[\"zed\"], has: \"kim\" in owners where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "yes": "kim",
+            "has": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "hyphenated-view-through-the-handle",
+      "notes": "A view whose name is no bare OQX name is read through `_views[\"…\"]`: that view alone.",
+      "query": "docs { select n: _views[\"active-workstreams\"] count, ws: _views[\"active-workstreams\"] { select _title values } where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "n": 1,
+            "ws": [
+              "One"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "hyphenated-view-through-the-row",
+      "notes": "…and through the row itself, as a bare name would read it.",
+      "query": "docs { select ws: $it[\"active-workstreams\"] { select _title, status } where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "ws": [
+              {
+                "_title": "One",
+                "status": "active"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "hyphenated-view-rows-keep-identity",
+      "notes": "A view's rows read through the bracket are the engine's own rows.",
+      "query": "docs { select ids: $it[\"active-workstreams\"] { $key values }, refs: $it[\"active-workstreams\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "ids": [
+              "d_2"
+            ],
+            "refs": [
+              {
+                "_id": "d_2",
+                "_path": "/ws/one.md"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "hyphenated-view-absent-elsewhere",
+      "notes": "On a document that does not declare the view the read is the authored property: absent.",
+      "query": "docs { select _path, ws: $it[\"active-workstreams\"], v: _views[\"active-workstreams\"] where type == \"note\" order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "ws": [
+              {
+                "_id": "d_2",
+                "_path": "/ws/one.md"
+              }
+            ],
+            "v": [
+              {
+                "_id": "d_2",
+                "_path": "/ws/one.md"
+              }
+            ]
+          },
+          {
+            "_id": "d_1",
+            "_path": "/notes/beta.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "collision-read-through-the-bracket",
+      "notes": "A name an authored key and a view both define: the row read merges (authored values first, then the view's rows); the handles take the collision apart.",
+      "query": "docs { select all: $it[\"open-items\"], authored: _frontmatter[\"open-items\"], view: _views[\"open-items\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "all": [
+              "draft",
+              "One"
+            ],
+            "authored": [
+              "draft"
+            ],
+            "view": [
+              "One"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "views-handle-key-reads-one-view",
+      "notes": "`_views[\"<name>\"]` produces that view alone, as `_views.<name>` does: the broken sibling is not read.",
+      "query": "docs { select total: _views[\"active-workstreams\"] count, items: _views[\"open-items\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "total": 1,
+            "items": [
+              "One"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "views-handle-key-broken-view",
+      "notes": "…and reading the broken one raises, by its label.",
+      "query": "docs { select v: _views[\"broken-view\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "view /notes/alpha.md#broken-view: unexpected '}' — expected a value (at offset 13)"
+      }
+    },
+    {
+      "name": "row-key-broken-view",
+      "notes": "The same through the row.",
+      "query": "docs { select v: $it[\"broken-view\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "view /notes/alpha.md#broken-view: unexpected '}' — expected a value (at offset 13)"
+      }
+    },
+    {
+      "name": "view-body-reads-a-key",
+      "notes": "A view whose own query reads a key.",
+      "query": "docs { select n: keyed count, who: keyed { select _path values } where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "n": 1,
+            "who": [
+              "/notes/beta.md"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "root-row-by-id",
+      "notes": "Over a root collection the key is a row id: the document with that id, one hit.",
+      "query": "docs[\"d_2\"] { select _title }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/ws/one.md",
+            "_title": "One"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "root-row-by-id-unprojected",
+      "notes": "The lookup heading a query with an empty block: the row itself.",
+      "query": "docs[\"d_2\"] { }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/ws/one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "root-row-by-id-first",
+      "notes": "With a consumer word.",
+      "query": "docs[\"d_2\"] first",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/ws/one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "first"
+      }
+    },
+    {
+      "name": "root-row-by-id-missing",
+      "notes": "No document with that id: no hit.",
+      "query": "docs[\"d_999\"] { select _title }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "root-row-is-not-by-path",
+      "notes": "The key is the row's identity — its id — never its path; a path is an address (`@\"/ws/one.md\"`, §1.7).",
+      "query": "docs[\"/ws/one.md\"] { select _title }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "root-row-by-id-from-a-row",
+      "notes": "From inside a row the root is `^docs`; what follows the key navigates the row.",
+      "query": "docs { select one: ^docs[\"d_2\"]._title, st: ^docs[\"d_2\"].status, none: ^docs[\"d_999\"]._title where type == \"note\" order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "one": "One",
+            "st": "active"
+          },
+          {
+            "_id": "d_1",
+            "_path": "/notes/beta.md",
+            "one": "One",
+            "st": "active"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "root-row-by-id-is-the-row",
+      "notes": "The row a key names is the row a predicate bracket finds and the row an address resolves to.",
+      "query": "docs { select a: ^docs[\"d_2\"] is ^docs[_path == \"/ws/one.md\"], b: ^docs[\"d_2\"] is @\"/ws/one.md\", c: ^docs[\"d_2\"] is ^docs[\"d_3\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "a": true,
+            "b": true,
+            "c": false
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "root-row-by-id-then-a-view",
+      "notes": "A view of the document a key names.",
+      "query": "docs { select ws: ^docs[\"d_0\"][\"active-workstreams\"] { select _title values } where _path == \"/ws/two.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/ws/two.md",
+            "ws": [
+              "One"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "relation-row-by-id",
+      "notes": "Over a relation the key is a row id too.",
+      "query": "docs { select t: _blocks[\"b_0\"]._type, x: _blocks[\"b_0\"]._text, none: _blocks[\"b_zzz\"]._type where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "t": "heading",
+            "x": "Alpha"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "blocks-root-by-id",
+      "notes": "Every root is a collection of rows known by their ids.",
+      "query": "blocks[\"b_0\"] { select _type }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_0",
+            "_path": "/notes/alpha.md",
+            "_type": "heading"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "through-a-dereference",
+      "notes": "A key on what an address resolves to, and on what a property refers to.",
+      "query": "docs { select k: @\"/notes/alpha.md\"[\"my-key\"], v: @see[\"my-key\"], gone: @\"/nope.md\"[\"my-key\"] where _path == \"/notes/beta.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_1",
+            "_path": "/notes/beta.md",
+            "k": "hello",
+            "v": "hello"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "dereference-heads-a-query-through-a-key",
+      "notes": "A dereferenced document's hyphenated view as the collection of a whole query.",
+      "query": "@\"/notes/alpha.md\"[\"active-workstreams\"] { select _title }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/ws/one.md",
+            "_title": "One"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "unknown-key-is-a-hint",
+      "notes": "A key no document carries is judged as the bare name would be: a hint, the rows still returned.",
+      "query": "docs { select k: $it[\"my-kye\"] where type == \"note\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md"
+          },
+          {
+            "_id": "d_1",
+            "_path": "/notes/beta.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `my-kye`; did you mean `my-key`?"
+        ]
+      }
+    },
+    {
+      "name": "unknown-key-under-a-handle",
+      "notes": "…and under a source handle as the name under it would be.",
+      "query": "docs { select k: _frontmatter[\"my-kye\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `my-kye` (`_frontmatter.my-kye`); did you mean `my-key`?"
+        ]
+      }
+    },
+    {
+      "name": "unknown-nested-key",
+      "notes": "Under a nested map the key is a member, judged as the dotted name.",
+      "query": "docs { select k: meta[\"created-bye\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `meta.created-bye`; did you mean `meta.created-by`?"
+        ]
+      }
+    },
+    {
+      "name": "unknown-view-key",
+      "notes": "A key under `_views` that no document declares.",
+      "query": "docs { select v: _views[\"active-workstream\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository declares a view `active-workstream` (`_views.active-workstream`); did you mean `active-workstreams`?"
+        ]
+      }
+    },
+    {
+      "name": "unknown-engine-name-key",
+      "notes": "An underscore key that is no engine name of the kind is the loud error, as the name is.",
+      "query": "docs { select x: $it[\"_nope\"] }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `type`?"
+      }
+    },
+    {
+      "name": "closed-kind-key",
+      "notes": "A bare key on a link reads an authored property, and a link carries none.",
+      "query": "links { select x: $it[\"target\"] }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`target` reads an authored property, and a link carries none (engine names: _id, _path, _doc_id, _block_id, _via_id, _dst_id, _dst_path, _uri, _field, _dst_kind, _predicate, _provenance, _anchor, _doc, _dst, _block)"
+      }
+    },
+    {
+      "name": "row-id-under-a-relation-is-not-a-name",
+      "notes": "A key on a relation's rows is a row id, never judged as a name; what follows it is judged against the relation's kind. (A chain headed by a root, `^docs[\"d_2\"].nope`, is a root read and is not judged, as `^docs` chains never are.)",
+      "query": "docs { select a: _blocks[\"b_0\"]._type, b: _blocks[\"b_zzz\"]._type, x: ^docs[\"d_2\"].nope, y: _blocks[\"b_0\"].nope where type == \"note\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "a": "heading"
+          },
+          {
+            "_id": "d_1",
+            "_path": "/notes/beta.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no block in this repository carries a property `nope`; did you mean `_name`?"
+        ]
+      }
+    },
+    {
+      "name": "block-over-a-relation-row-id-is-its-kind",
+      "notes": "A block over a relation's row is a scope of the relation's kind.",
+      "query": "docs { select b: _blocks[\"b_0\"] { select _type, lvl: level, nope } where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "b": {
+              "_type": "heading",
+              "lvl": 1
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no block in this repository carries a property `nope`; did you mean `_name`?"
+        ]
+      }
+    },
+    {
+      "name": "block-over-a-row-id-is-a-docs-scope",
+      "notes": "A block over `docs[\"<id>\"]` is a docs scope: its names are judged.",
+      "query": "docs[\"d_2\"] { select _title, nope }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/ws/one.md",
+            "_title": "One"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `nope`; did you mean `type`?"
+        ]
+      }
+    },
+    {
+      "name": "computed-key-is-reserved",
+      "notes": "A template literal alone in a bracket is reserved for the computed key: a parse error.",
+      "query": "docs { select k: $it[`my-key`] }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "a template-literal key (`x[`…`]`) is reserved for computed keys and has no meaning yet — a literal key is written with quotes: `x[\"name\"]` (at offset 20)"
+      }
+    },
+    {
+      "name": "compared-string-is-still-a-predicate",
+      "notes": "A string that is not alone in the bracket is the predicate bracket, as before.",
+      "query": "docs { select t: _blocks[\"heading\" == _type]._text where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "t": "Alpha"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    }
+  ]
+}

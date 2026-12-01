@@ -41,6 +41,7 @@ guess the default of.
 | `outer` | `^name`, `^^name` — a read exactly `levels` scopes out; also what the absolute `N^name` parses to (since 0.18) | expressions |
 | `binding` | a `${n}` bound value of a template | expressions |
 | `member` | `.name` navigation on `recv` | expressions |
+| `lookup` | `x["name"]` — the key lookup: the member `name` of one object, or the row of a collection whose `$key` is `name` (since 0.32) | expressions |
 | `call` | `name(args)` (`recv: null`) or `recv.name(args)` | expressions |
 | `unary` | `!x`, `-x` (also what `is x` ≡ `!!x` and `not x` ≡ `!x` parse to) | expressions |
 | `required` | `x!` — the value, or an eval error when absent (since 0.17) | expressions |
@@ -65,9 +66,12 @@ its `parts` list alternates plain JSON strings (the decoded text) with
 expressions, text first and last. The text is data, not a node — it has no
 `kind` and no span — so the traversal (§5) visits only the interpolations.
 
-There is no `index` node and no node for any other sugar: a bracket lookup
-`x[n]` / `x[p]` is parsed straight to the `op` (`first { offset n }`,
-`first { where p }`; `single` under `!`), `x { … }` and `x distinct { … }` to a
+There is no `index` node and no node for any other sugar: a positional or
+predicate bracket `x[n]` / `x[p]` is parsed straight to the `op` (`first {
+offset n }`, `first { where p }`; `single` under `!`) — the string-key bracket
+`x["name"]` is **not** sugar (since 0.32): what it reads depends on the
+receiver's value at run time (SEMANTICS §27), so it cannot desugar to a node
+that fixes the meaning and is the `lookup` node — `x { … }` and `x distinct { … }` to a
 `collect` op, `is x` and `not x` to `unary` nodes (GRAMMAR §4). The only shapes
 0.17 adds are `required` and the `is`/`is not` operators of `binary`; 0.20 adds
 `tuple` (a single parenthesized expression is still grouping and leaves no node),
@@ -113,6 +117,7 @@ as their source words (`"=="`, `"&&"`, `"collect"`).
 | `outer` | `levels: number` (≥ 1); `name: string` |
 | `binding` | `index: number` (0-based, in template order) |
 | `member` | `recv: Expr`; `name: string` |
+| `lookup` | `recv: Expr` — the value looked into; `name: string` — the key, the **decoded** string literal (GRAMMAR §1 escapes resolved; either quote style is the same node; `""` is a legal key) |
 | `call` | `recv: Expr \| null`; `name: string`; `args: Expr[]` |
 | `unary` | `op: "!" \| "-"`; `expr: Expr` |
 | `required` | `expr: Expr` |
@@ -152,8 +157,17 @@ Shape rules the parser guarantees (and `cases/ast.json`, `cases/group-by.json` p
   produced it (`boss: ^people[id == ^manager]`); one that navigates or operates
   on a directive (`jobs[0].pay`) is a `field` whose expression contains the
   `op`. An unaliased `field` keys by the last segment of the navigation under
-  any `required`, `present` or `deref` (`name!` → `name`, `name?` → `name`, `jobs[0].pay` → `pay`, `@customer` → `customer`, `@(meta.owner)` → `owner`; since 0.31). Parentheses around
+  any `required`, `present` or `deref` (`name!` → `name`, `name?` → `name`, `jobs[0].pay` → `pay`, `@customer` → `customer`, `@(meta.owner)` → `owner`; since 0.31), and a `lookup` keys by its `name` (`$it["my-property"]` → `my-property`, `prefs["theme"]!` → `theme`; since 0.32) — the one case where an item's `name` need not be an identifier. Parentheses around
   one expression leave no node; around two or more they are a `tuple`.
+- Key lookup (0.32): `x["k"]` and `x['k']` are one tree; `a["b"]["c"]` is a
+  `lookup` whose `recv` is a `lookup`, `a["b"].c` a `member` over one,
+  `a[0]["k"]` a `lookup` over the `first` op, `a["k"][0]` the `first` op whose
+  `receiver` is the `lookup`; `x["k"]!` is a `required` over the `lookup` (the
+  generic postfix, not the predicate bracket's `single`); `x["k"] { name }` is
+  the `collect` op whose `receiver` is the `lookup` — a `lookup` is not an `op`,
+  so the projection-block merge never applies to it. A `flatten` or a `group
+  by` key is named by a `lookup` only when its `name` is an identifier
+  (GRAMMAR §3).
 - Flatten (0.25): `flatten tags` and `flatten tags as tags` are one tree (the
   `flatten` node's `name` is always filled); `flatten tags { where p } as t` is a
   `flatten` whose `expr` is the `collect` op over `tags` — there is no block
@@ -212,6 +226,11 @@ last:
   `order`: the expression through `asc`/`desc`;
 - `and`/`or`: the first part to the last; `not`: the `!` through its operand;
   `scalar`: its expression; `required`: its operand through the `!`;
+- `lookup` (0.32): from the receiver's start through the closing bracket
+  (`$it["my-key"]` at 4 spans `[4, 17]`, with `$it` at `[4, 7]`; in
+  `a["b"]["c"]` at 0 the outer spans `[0, 11]` and its `recv` `[0, 6]`); a
+  suffix after it belongs to the enclosing node (`x["k"]!` is a `required`
+  over `[0, 7]` whose operand is the `lookup` `[0, 6]`);
 - `deref` (0.31): the `@` through the end of its operand — the closing
   parenthesis of a parenthesized or tuple operand included (`@customer` at 9
   spans `[9, 18]`, `@(a.b)` at 0 `[0, 6]` with its `member` spanning the
@@ -268,7 +287,9 @@ a number, not a node); for `op` — `receiver`, `sub`; for `follow` —
 slots of the smaller nodes (`expr`, `parts`,
 `recv`, `args`, `left`/`right`, `lo`/`hi`, `items`; `required` — `expr`;
 `deref` — `expr`, its operand, visited in the clause and at the depth of the
-`deref` itself (since 0.31);
+`deref` itself (since 0.31); `lookup` — `recv`, visited in the clause and at
+the depth of the `lookup` itself, as `member`'s is (the key is a string, not a
+node; since 0.32);
 `template` — `parts`, visiting the interpolated expressions in order and
 skipping the text strings, which are not nodes). A reduction is traversed as a
 `call` (through `args`); the 0.28 `aggregate` slot `arg` is gone.
@@ -361,6 +382,17 @@ What is a reference:
 - a bare `ident`; a `member` chain headed by an `ident` or an `outer` (one
   reference, the full path); an `outer` (`^name`, `N^name`), read in the scope
   its carets name;
+- a **key lookup is a segment of the chain** (since 0.32): a `lookup` is read
+  exactly as the `member` of the same name is, so its key **is** reported —
+  `meta["created-by"]` is the one reference `meta.created-by`,
+  `$it["my-key"]` is `my-key` (the `$it` head dropped), `^cfg["a-b"].c` is the
+  outer reference `cfg.a-b.c` — with the span of the whole chain. The name is
+  the segments joined by `.`, the key written verbatim (a key that itself
+  holds a `.` is not told apart from two segments). The pass knows no data, so
+  it reports the key whether the receiver turns out to be an object or a
+  collection (`rows["r2"]` is `rows.r2`); the host, which knows which of its
+  names are collections, judges it. Over a head that is not a name the key is
+  not reported, as a trailing `.name` is not (below);
 - a `follow` destination that is a plain expression (read on the frontier row,
   clause `follow.destination`), like a `from`; a `flatten` expression (read on
   the rows, clause `flatten`) — its own name included when it rebinds the
@@ -418,14 +450,20 @@ What is not:
   a `$rows { … }` block re-enters the row scope, as any receiver does. Through
   0.28 a name inside an aggregate's argument was a row read, and `sum(rows)`
   referenced a property named `rows`;
-- the trailing `.name`s of a navigation whose head is **not** a name — a call
-  (`refs(before).title`), a block (`blocks[type == "task"].text`), a tuple, a
+- the trailing `.name`s — and, since 0.32, the trailing `["name"]` keys — of a
+  navigation whose head is **not** a name — a call
+  (`refs(before).title`, `entries(prefs)["theme"]`), a block (`blocks[type ==
+  "task"].text`), a dereference (`@addr["k"]`), a tuple, a
   literal: the head's value is not a row of any scope, so only the names inside
   the head are references (`before`; `blocks` and `type`).
 
 TypeScript: `references(root): Reference[]` with `Reference`, `ReferenceScope`,
 `ReferenceStep` (`expr: Expr | Follow | GroupBy`). Rust: `references::references(&q)`
-returning `Vec<Reference>` over borrowed nodes, the same fields. In a fixture a
+returning `Vec<Reference>` over borrowed nodes, the same fields. Beside the
+fields above, each implementation's `Reference` carries the reference's own
+node (`expr`: the bare name, or the outermost `member` / `lookup` of the
+chain), so a host can tell a key segment from a member segment (since 0.32);
+it is not part of the fixture shape. In a fixture a
 `groupBy` step prints as the clause (`"group by city: city, lo: age"`).
 
 ## 6. Printing
@@ -486,11 +524,23 @@ template literal, a bare name, an outer reference, a binding (in
 `printTemplate`), a tuple (which carries its own parentheses) or another
 `deref` — and **in parentheses otherwise** (`@(a.b)`, `@(f(x))`, `@(a or b)`,
 `@(x!)`, `@(5)`, `@(jobs first)`); a `deref` is a primary, so a suffix follows
-it bare (`@customer.name`, `@jobs { name: name }`, `@x!`).
+it bare (`@customer.name`, `@jobs { name: name }`, `@x!`). A **key lookup**
+(since 0.32) prints as its receiver — written as a navigation's receiver is,
+parenthesized below postfix level — followed by `["name"]`, the key by the
+string-literal rule above (double quotes, the GRAMMAR §1 escapes):
+`$it["my-key"]`, `a["b"]["c"]`, `(a or b)["k"]`, `jobs first { offset 0
+}["k"]`. Because a `lookup` names its item by a key that need not be an
+identifier, **an item whose name cannot be written as an alias prints without
+one** — the bare expression, which names itself again on the way back in
+(`$it["my-key"]`, not `my-key: $it["my-key"]`; an identifier key is aliased
+like every item, `theme: prefs["theme"]`) — and when such an item **leads** its
+body the projection keeps its keyword (`x { select jobs first { offset 0
+}["a-b"] }`), since a body that opens with a bare expression may read as a
+where-first predicate (GRAMMAR §2).
 
 Form: every query whose source can head a block — a bare name, an outer
 reference, a binding, a tuple, a dereference (0.31), or a postfix chain headed
-by a name, an outer reference, a binding, a dereference or a free call (navigation, calls, `!`, a directive: the
+by a name, an outer reference, a binding, a dereference or a free call (navigation, key lookups, calls, `!`, a directive: the
 receivers of GRAMMAR §5 and §4) — prints collection-scoped, `S [<consumer>]
 [distinct] { … }` (since 0.26). A source that cannot head a block — a literal,
 a template, a range, an arithmetic, logical or `in` expression, a unary (each an
@@ -518,7 +568,8 @@ by `indices`.
 A tool that constructs a tree uses the builders (TypeScript `build.*`, Rust
 `oqx::build::*`): every node they make carries the empty span and the
 materialized defaults, so a built tree has the shape of a parsed one and
-prints with `print`. omgbase's `graph` macro builds its `follow` walk this way
+prints with `print` (`build.lookup(recv, name)` / `oqx::build::lookup` is the
+key lookup, since 0.32). omgbase's `graph` macro builds its `follow` walk this way
 and prints it — the seed ids are literals in the tree, never spliced text.
 
 ## 8. Versioning
@@ -550,4 +601,5 @@ document says which `major.minor` produced it.
 | 0.26 | No node or field added, renamed or removed. The canonical print changed form: a query prints **collection-scoped** (`S [<consumer>] [distinct] { … }`, GRAMMAR §2) and `collect` as the bare brace (`x { … }`, `x distinct { … }`); `query.source` is the collection either way and the JSON is unchanged. A `references` step for a `collect` destination block therefore prints `follow kids { … }`. Two sugars desugar in the parser: a consumer word with no block is the op over an empty `subquery` (empty span at the end of the word; printed without the block, `jobs count`), and a projection-only block over a `collect`/`first`/`single` op whose block projects nothing merges into that op (`jobs[0] { name }` is one `first` op — the one tree shape of 0.25 that no longer parses as two ops). |
 | 0.24 | Added (minor): the `groupBy` and `key` nodes; `query.groupBy`, `query.having`, `subquery.groupBy`, `subquery.having` (materialized as `null`); the `aggregate` expression node (a free call by an aggregate name parses to it, never to a `call`); the traversal clauses `groupBy` and `having`; a `groupBy` node as a `references` step; `count` as a value-position directive (an `op` with `op: "count"` in a `collect` item or an operand). Nothing renamed or removed. A reader of an older minor meets the two new fields on every body and the new kinds. |
 | 0.31 | Added (minor): the `deref` expression node (`expr`, the operand of `@`), traversed through `expr`, read by `references` as its operand, substituted into by `resolveAliases` like any expression, printed as `@operand`. `@` was a lex error through 0.30. Nothing renamed or removed; a reader of an older minor may meet the new kind. |
+| 0.32 | Added (minor): the `lookup` expression node (`recv`, `name`) — `x["name"]`, a bracket whose whole content is one string literal — traversed through `recv`, read by `references` as a segment of its chain, substituted into by `resolveAliases` like any expression, printed `recv["name"]`. Through 0.31 that text parsed to the predicate bracket's `first` op over an always-true `where`. A `field` item's `name` may now be a string that is not an identifier (a `lookup`'s key); the printer writes such an item without an alias. A bracket holding one template literal is now a parse error (reserved). Nothing renamed or removed; a reader of an older minor may meet the new kind. |
 | 0.29 | **Removed (major): the `aggregate` node.** A reduction is an ordinary `call` (`count($rows)`, `sum(e)`), so `name`/`arg`/`distinct` are gone and a reduction traverses and prints through `args`. The group scope gained the per-row list read for a non-key bare name, and `rows` became the intrinsic **`$rows`**, total (`[$it]` when ungrouped). A consumer of a 0.24–0.28 tree maps `aggregate` → `call` as the field table says. |

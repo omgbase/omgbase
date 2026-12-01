@@ -50,7 +50,7 @@ describe("named views", () => {
 
   it("readsViewName sees a name at any depth, as a bare name, an outer name or a member, and the handle", () => {
     const names = new Set(["leads"]);
-    for (const q of ['docs { leads count > 0 }', 'docs { select n: _blocks count { ^leads count > 0 } }', 'blocks { _doc.leads count > 0 }', 'docs { select _data.leads }', 'docs { select x: _views.other }', 'docs { order by leads count }']) {
+    for (const q of ['docs { leads count > 0 }', 'docs { select n: _blocks count { ^leads count > 0 } }', 'blocks { _doc.leads count > 0 }', 'docs { select _data.leads }', 'docs { select x: _views.other }', 'docs { order by leads count }', 'docs { select x: $it["leads"] }', 'docs { select x: _views["other"] }']) {
       expect(readsViewName(parse(q), names), q).toBe(true);
     }
     for (const q of ['docs { type == "contact" }', 'docs { select lead, stage where _title == "leads" }']) {

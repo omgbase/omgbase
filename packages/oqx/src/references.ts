@@ -91,12 +91,20 @@ export interface Reference {
   readonly scope: ReferenceScope;
   /** The span of the whole reference (the chain, for a navigation). */
   readonly span: Span;
+  /** The reference's node: the bare `ident` / `outer`, or the outermost
+   * `member` / `lookup` of the chain. `name` joins the chain's segments with
+   * `.`; a host that must tell a key segment (`rows["r2"]`, a `lookup`, since
+   * 0.32) from a member segment — or a key that itself holds a `.` — reads the
+   * chain here. Not part of the fixture shape. */
+  readonly expr: Expr;
 }
 
 /** A dotted name headed by an `ident` or `outer`: the head and the path after it. */
 function dottedName(e: Expr): { head: Expr & { kind: "ident" | "outer" }; path: string[] } | null {
   if (e.kind === "ident" || e.kind === "outer") return { head: e, path: [] };
-  if (e.kind === "member") {
+  // A key lookup (0.32) is a navigation step spelled with a bracket: its key is
+  // the next segment of the path, exactly as `.name` is.
+  if (e.kind === "member" || e.kind === "lookup") {
     const inner = dottedName(e.recv);
     return inner === null ? null : { head: inner.head, path: [...inner.path, e.name] };
   }
@@ -153,7 +161,7 @@ export function references(root: Query | Subquery): Reference[] {
       const full = [name, ...path].join(".");
       const steps = scopeSteps(ctx.path, node);
       const scoped = levels === 0 ? steps : cutAt(steps, depth);
-      out.push({ name: full, clause: ctx.clause, scope: { depth, steps: scoped }, span: node.span });
+      out.push({ name: full, clause: ctx.clause, scope: { depth, steps: scoped }, span: node.span, expr: node as Expr });
       return false;
     },
   });

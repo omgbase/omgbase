@@ -612,10 +612,21 @@ impl<'e, C: DataContext> Exec<'e, C> {
     /// was a single object. `entries(x)` here yields keyed rows — the reference's
     /// tagged entries — see the module docs.
     fn coerce_rows_expr(&self, e: &Expr, scope: &Scope<'_>) -> Result<Rows> {
+        if let Some(rows) = self.keyed_rows_expr(e, scope)? {
+            return Ok(rows);
+        }
+        let v = self.eval_raw(e, scope)?;
+        self.coerce_rows(&v, Some(e))
+    }
+
+    /// The two expressions whose rows carry an identity the value form does not
+    /// (`None` for every other expression): `$rows` at a group scope — the
+    /// group's rows as they arrived — and `entries(x)`, whose rows are keyed.
+    fn keyed_rows_expr(&self, e: &Expr, scope: &Scope<'_>) -> Result<Option<Rows>> {
         // `rows` at a group scope (§24): the group's rows as they arrived.
         if is_group_rows(e, scope) {
             let g = scope.group.as_ref().expect("checked above");
-            return Ok(Rows::plural(g.rows.clone()));
+            return Ok(Some(Rows::plural(g.rows.clone())));
         }
         if let Expr::Call {
             recv: None,
@@ -630,7 +641,7 @@ impl<'e, C: DataContext> Exec<'e, C> {
                 vals.push(self.eval_expr(a, scope)?);
             }
             let target = vals.into_iter().next().unwrap_or(Value::Undefined);
-            return Ok(Rows::plural(
+            return Ok(Some(Rows::plural(
                 entries_of(&target)
                     .into_iter()
                     .map(|en| Row {
@@ -638,10 +649,56 @@ impl<'e, C: DataContext> Exec<'e, C> {
                         key: Some(en.key),
                     })
                     .collect(),
-            ));
+            )));
         }
-        let v = self.eval_raw(e, scope)?;
-        self.coerce_rows(&v, Some(e))
+        Ok(None)
+    }
+
+    /// The key lookup `recv["name"]` (SEMANTICS §27), told apart by §3's
+    /// cardinality rule on the receiver's value:
+    ///   • a COLLECTION (an array, or an object the context says is not
+    ///     single) — the first row, in collection order, whose `$key` (§16: an
+    ///     entry's key, the host's identity, else the structural value) equals
+    ///     the string under `==` (§5); absent when none. The row is what a
+    ///     block's `$it` would be — an entry's value. A context that offers an
+    ///     index on its rows' identity (`index_for(collection, ["$key"])` with
+    ///     `lookup_rows`) answers without the collection being read;
+    ///   • anything else — the member `name`, read as `.name` reads it: through
+    ///     the context's `get` on the VALUE (a lazy stand-in resolved), absent
+    ///     from an absent receiver. A scalar has no members, so it is absent
+    ///     too, never the scalar-in-row-position error.
+    fn lookup_key(&self, recv: &Expr, name: &str, scope: &Scope<'_>) -> Result<Value> {
+        let key = Value::Str(name.to_owned());
+        let first = |rows: Vec<Row>| -> Value {
+            rows.into_iter()
+                .find(|row| equals(&self.host_identity(row), &key))
+                .map_or(Value::Undefined, |row| row.value)
+        };
+        if let Some(rows) = self.keyed_rows_expr(recv, scope)? {
+            return Ok(first(rows.rows));
+        }
+        let v = self.eval_raw(recv, scope)?;
+        let collection = match &v {
+            Value::Array(_) => true,
+            Value::Object(_) => !self.ctx.is_single(&v),
+            _ => false,
+        };
+        if !collection {
+            let r = self.ctx.materialize(v);
+            return if r.is_absent() {
+                Ok(Value::Undefined)
+            } else {
+                self.ctx.get(&r, name)
+            };
+        }
+        if let Some(index) = self.ctx.index_for(&v, &[KEY.to_owned()])
+            && let Some(rows) = index.lookup_rows(&key)
+        {
+            return Ok(rows?.into_iter().next().unwrap_or(Value::Undefined));
+        }
+        Ok(first(
+            self.ctx.to_rows(&v).into_iter().map(Row::plain).collect(),
+        ))
     }
 
     fn rows_of_expr(&self, e: &Expr, scope: &Scope<'_>) -> Result<Vec<Row>> {
@@ -2127,6 +2184,9 @@ impl<'e, C: DataContext> Exec<'e, C> {
                     self.ctx.get(&r, name)
                 }
             }
+            // `x["name"]` — the key lookup (SEMANTICS §27, since 0.32): the
+            // receiver is read in row position and its value decides.
+            Expr::Lookup { recv, name, .. } => self.lookup_key(recv, name, scope),
             Expr::Call {
                 recv, name, args, ..
             } => self.eval_call(recv.as_deref(), name, args, scope),
@@ -2615,7 +2675,7 @@ fn where_has_recur(w: &Where) -> bool {
 fn expr_has_recur(e: &Expr) -> bool {
     match e {
         Expr::Ident { name, .. } => RECUR.contains(&name.as_str()),
-        Expr::Member { recv, .. } => expr_has_recur(recv),
+        Expr::Member { recv, .. } | Expr::Lookup { recv, .. } => expr_has_recur(recv),
         Expr::Call { recv, args, .. } => {
             recv.as_deref().is_some_and(expr_has_recur) || args.iter().any(expr_has_recur)
         }

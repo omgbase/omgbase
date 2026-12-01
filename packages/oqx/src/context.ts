@@ -95,7 +95,16 @@ export interface DataContext {
    * `toRows(collection)` in order, of the rows whose value at `path` equals
    * `value` under OQX equality (SEMANTICS §5: absent ≡ null, `-0` ≡ `0`, `NaN`
    * matches nothing, objects by reference). `IndexedCollection.context()`
-   * implements it over its indexes. */
+   * implements it over its indexes.
+   *
+   * One path is not a property path: **`["$key"]`** asks for an index on the
+   * rows' IDENTITY — what `$key` reads on each row (`identityOf`), never a
+   * property spelled `$key` (SEMANTICS §2: none is reachable by name). The key
+   * lookup `collection["name"]` (SEMANTICS §27, since 0.32) asks for it, and
+   * uses it only when the index implements `lookupRows`: the first row it
+   * yields for the string is the answer and the collection is never read. A
+   * context that indexes by property path must return `undefined` for it
+   * unless it really indexes the identity; the lookup then scans. */
   indexFor?(collection: unknown, path: readonly string[]): RowIndex | undefined;
   /** Optional: the RESOLVER behind the dereference operator `@` (SEMANTICS §26,
    * since 0.31). Given ONE present, non-list value — an address a query wrote

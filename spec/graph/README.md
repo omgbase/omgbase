@@ -110,7 +110,8 @@ of running the body as an OQX query, produced when the name is read
 node per declaring fence, and no `md:named_fence` node beside it. A
 different case of the role (`oqx View #x`) is another role, hence a named
 fence that is not a view. A name with a hyphen cannot be written as a bare
-OQX name, so the query surface reaches it through its handles only. Two
+OQX name; the query surface reads it through a string key
+(`spec/surface` §1.8). Two
 views of one name are two nodes, so a duplicate is visible to
 `nodes { _kind == "md:view" }`.
 

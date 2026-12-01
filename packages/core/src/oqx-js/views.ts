@@ -93,19 +93,21 @@ export function viewErrorMessage(label: string, inner: string): string {
 /**
  * Does the query read a name a named fence may answer — the `_views` or
  * `_named_blocks` handle, or any declared fence name (a view's or any other
- * named fence's), as a bare name, a `^` name or a member (`leads`, `^leads`,
- * `_doc.leads`, `_data.leads`)? Judged over every name in the tree, at any
- * depth and whatever row it is read from: conservative (a block attribute
- * that happens to share a fence's name counts), never wrong. The pushdown
- * planner declines such a query whole (planner.ts): the properties table
- * cannot answer a named fence, and a view read may raise.
+ * named fence's), as a bare name, a `^` name, a member or a string key
+ * (`leads`, `^leads`, `_doc.leads`, `_data.leads`, `$it["open-leads"]`)?
+ * Judged over every name in the tree, at any depth and whatever row it is
+ * read from: conservative (a block attribute that happens to share a fence's
+ * name counts), never wrong. The pushdown planner declines such a query whole
+ * (planner.ts): the properties table cannot answer a named fence, and a view
+ * read may raise.
  */
 export function readsViewName(q: Query, names: ReadonlySet<string>): boolean {
   let found = false;
   visit(q, {
     enter(node) {
       if (found) return;
-      if (node.kind !== "ident" && node.kind !== "outer" && node.kind !== "member") return;
+      // A string key (`$it["open-leads"]`, `_views["open-leads"]`, `_named_blocks["open-items"]`; oqx 0.32) names a member as `.name` does.
+      if (node.kind !== "ident" && node.kind !== "outer" && node.kind !== "member" && node.kind !== "lookup") return;
       if (node.name === VIEWS_HANDLE || node.name === NAMED_BLOCKS_HANDLE || names.has(node.name)) found = true;
     },
   });

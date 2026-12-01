@@ -86,6 +86,12 @@ export type Expr =
   | { kind: "outer"; span: Span; levels: number; name: string } // `^name` — read from exactly `levels` scopes out (also what `N^name` parses to, since 0.18)
   | { kind: "binding"; span: Span; index: number } // a ${…} interpolated host value
   | { kind: "member"; span: Span; recv: Expr; name: string } // .prop navigation on the value to its left
+  // `x["name"]` — the key lookup (since 0.32): a bracket whose whole content is
+  // one string literal. `name` is the decoded string. The receiver's VALUE
+  // decides what it reads (SEMANTICS §27): over one object the member `name`,
+  // exactly what `.name` reads; over a collection the first row whose `$key`
+  // equals `name`.
+  | { kind: "lookup"; span: Span; recv: Expr; name: string }
   | { kind: "call"; span: Span; recv: Expr | null; name: string; args: Expr[] } // fn / method
   | { kind: "unary"; span: Span; op: UnaryOp; expr: Expr }
   // `x!` — the value of `expr`, or an eval error when it is absent (since 0.17).
@@ -298,7 +304,7 @@ export type AstKind = AstNode["kind"];
 
 /** The expression kinds (`Expr["kind"]`), for `isExpr`. */
 const EXPR_KINDS: ReadonlySet<string> = new Set([
-  "lit", "ident", "outer", "binding", "member", "call", "unary", "required", "present", "deref", "binary", "logical", "in", "range", "tuple", "template",
+  "lit", "ident", "outer", "binding", "member", "lookup", "call", "unary", "required", "present", "deref", "binary", "logical", "in", "range", "tuple", "template",
 ]);
 
 /** Whether a node is a scalar `Expr` (an `op` in expression position is not: it

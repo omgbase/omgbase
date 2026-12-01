@@ -29,7 +29,7 @@ export function exprReadsScopeIn(e: Expr, at: number, upTo: number): boolean {
     case "lit": case "binding": return false;
     case "ident": return at >= 1 && at <= upTo;
     case "outer": { const d = at - e.levels; return d >= 1 && d <= upTo; }
-    case "member": return exprReadsScopeIn(e.recv, at, upTo);
+    case "member": case "lookup": return exprReadsScopeIn(e.recv, at, upTo);
     case "call": return (e.recv !== null && exprReadsScopeIn(e.recv, at, upTo)) || e.args.some((a) => exprReadsScopeIn(a, at, upTo));
     case "unary": case "required": case "present": case "deref": return exprReadsScopeIn(e.expr, at, upTo);
     case "op": return opReadsScopeIn(e, at, upTo);
@@ -109,6 +109,13 @@ export function exprRaiseFree(e: Expr, ctx: RuleContext): boolean {
     case "deref": return false;
     case "op": return opRaiseFree(e, ctx); // a value-position directive projects: never raise-free
     case "member": return exprRaiseFree(e.recv, ctx);
+    // A key lookup (0.32) is a member read over one object and a scan for a
+    // `$key` over a collection (§27): neither raises of itself — a scalar
+    // receiver is absent, not the row-position error — so it is raise-free
+    // exactly when its receiver is, as a member read is. (A context's `get`,
+    // `toRows` and identity are outside this model, as for `member`.) It is not
+    // a local path: `localPath` below never returns one for it.
+    case "lookup": return exprRaiseFree(e.recv, ctx);
     case "unary": return exprRaiseFree(e.expr, ctx);
     // A regex operator (0.22) is a `matches` call in disguise: the pattern may
     // be invalid, so it is never raise-free.
