@@ -8,8 +8,8 @@
 import { parse, PlannedEngine, InMemoryEngine, OqxError, resolveAliases, transform, visit, build, semantics } from "@omgbase/oqx";
 import type { Engine } from "@omgbase/oqx";
 import type { Query, Expr, SelectItem } from "@omgbase/oqx";
-import { makeStoreContext, rowRef, type StoreContextOptions } from "./context.js";
-import { newViewRuntime } from "./views.js";
+import { lazyRecord, makeStoreContext, rowRef, type StoreContextOptions } from "./context.js";
+import { DATA_HANDLE, DATA_RECORD_METHOD, newViewRuntime } from "./views.js";
 import { SQLiteQueryPlanner } from "./planner.js";
 import { REPO_REMOVED_MESSAGE, ROOTS, bareTargetMessage, pastRootMessage, unknownTargetMessage } from "./root-row.js";
 import { checkNames, kindOfScope, type UnknownNames } from "./names.js";
@@ -198,8 +198,35 @@ export function foldDates(e: Expr): Expr {
   return build.lit(dateMethod(e.name, e.recv.value, args).value as string | number | null);
 }
 
+// The whole `_data` (spec/surface §1.2, 6.13). `_data.<name>` and
+// `_data["<name>"]` read one name — the authored value and the views of THAT
+// name — through the handle the context hands out, a marker. Every other
+// `_data` is the bag observed whole — `entries(_data)`, a projected `_data`,
+// `_data != null`, the receiver of a block — which is every authored key and
+// every view of the document, produced where it is read: rewritten to
+// `<row>.__oqx_data_record()`, the row being the scope's (`_data` → `$it`,
+// `^_data` → `^$it`) or whatever `_data` was navigated from (`_doc._data` →
+// `_doc`). `transform` maps children first, so a `_data` under a `.name` or a
+// string key was rewritten before its parent is seen: the parent puts the
+// handle back, as it was written (`WHOLE_DATA` remembers it).
+const WHOLE_DATA = new WeakMap<Expr, Expr>();
+function wholeData(e: Expr): Expr {
+  if (e.kind === "member" || e.kind === "lookup") {
+    const handle = WHOLE_DATA.get(e.recv);
+    if (handle) return { ...e, recv: handle };
+  }
+  const row = e.kind === "ident" && e.name === DATA_HANDLE ? build.ident("$it")
+    : e.kind === "outer" && e.name === DATA_HANDLE ? build.outer(e.levels, "$it")
+    : e.kind === "member" && e.name === DATA_HANDLE ? e.recv
+    : null;
+  if (row === null) return e;
+  const whole: Expr = { ...build.call(row, DATA_RECORD_METHOD), span: e.span };
+  WHOLE_DATA.set(whole, e);
+  return whole;
+}
+
 function rewriteQuery(q: Query): Query {
-  return transform(q, (e) => (e.kind === "call" && e.recv === null && ROW_FNS.has(e.name) ? { ...e, recv: build.ident("$it") } : foldDates(rootPathLiterals(e))));
+  return transform(q, (e) => (e.kind === "call" && e.recv === null && ROW_FNS.has(e.name) ? { ...e, recv: build.ident("$it") } : foldDates(rootPathLiterals(wholeData(e)))));
 }
 
 // A top-level `limit`/`offset` on the collect path is applied by the runner (see
@@ -318,6 +345,10 @@ function renderValue(v: unknown): unknown {
   if (v === null || typeof v !== "object") return v;
   const ref = rowRef(v);
   if (ref) return ref;
+  // A handle projected as a value (`select d: _data`, `v: _views`) is the
+  // record it stands for.
+  const record = lazyRecord(v);
+  if (record) return renderValue(record);
   if (Array.isArray(v)) return v.map(renderValue);
   const proto = Object.getPrototypeOf(v);
   if (proto !== Object.prototype && proto !== null) return v; // Buffer, Map, … — not a record

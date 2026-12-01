@@ -131,7 +131,9 @@ lists are the gate — only the work is. Invisibility is kept by
   `_subsections`, `_attrs`, …) — it is not a property read. A **key read
   through a source handle** IS pushed (3.0, batch 3): `_data.<k>` translates
   exactly as the bare property `<k>` (the same single-scalar-row subquery —
-  identical semantics by definition), `_frontmatter.<k>` / `_inline.<k>` as the
+  the two read the same value wherever no named fence carries `<k>`, and a
+  query that names a declared fence is not planned at all, "Named fences"
+  below), `_frontmatter.<k>` / `_inline.<k>` as the
   same subquery with `p.source = '<source>'` added to both its row condition
   and its row count, on `docs` and through `_doc.` on the other targets
   (`query-docs::source-handle-pushdown-*`, `query-blocks::planned-doc-handle-read`);
@@ -182,11 +184,22 @@ that reads **any declared fence name, or the `_views` or `_named_blocks`
 handle, anywhere** (a bare name, a `^` name or a member, at any depth,
 whatever row it is read from) is declined **whole**, and the store index
 (`index_for`) offers no index for a one-segment docs path that is a declared
-fence name; the in-memory path, whose reads merge the fences, answers. The
+fence name; the in-memory path, whose reads merge the fences, answers.
+**`_data` is read the same way** (6.13: views are part of `_data`, §1.2):
+`_data.<k>` and `_data["<k>"]` name `<k>` as a member, so for a declared
+fence name they decline exactly as the bare name does — the pushed
+`_data.<k>` SQL is only ever run for a name no fence carries, where it is
+still the property read; and **the whole `_data`** — every `_data` that is
+not the receiver of a `.name` or a string key: `entries(_data)`, a projected
+`_data`, `_data != null`, a block over it — holds every view of its document,
+so in a repository that declares any named fence a query that reads it
+anywhere is declined whole too. No index is offered for a path through
+`_data` (a two-segment path never has one). The
 set of declared names is read once per run (one statement over the `md:view`
 and `md:named_fence` nodes of live documents, `idx_nodes_kind`), shared by
 the planner and the context. The rule is conservative — a block attribute
-that happens to share a fence's name declines too — and never wrong;
+that happens to share a fence's name declines too, and the whole `_data`
+declines for a repository whose only fences are not views — and never wrong;
 `views.json` and `named-blocks.json` run every case planned and in memory.
 The block attributes `_name` and `_source` are never translated: a conjunct
 that reads one stays residual beside the pushed ones.
@@ -321,18 +334,28 @@ gone**: `doc` on a document, `block` on a block and `section` on a node
 (3.0–4.11) are authored keys now; `$it` is the self, and a reach-through to
 another row is `_doc`, `_block`, `_dst`.
 
-A document has three *source handles*, all engine names: `_data` (the merged
-authored view — frontmatter + inline by the property rule below, i.e. exactly
-the read a bare key performs, so **`_data.<k>` ≡ `<k>`** wherever no fence is
-named `<k>`, §1.6), `_frontmatter` and `_inline` (one source each). A fourth
-handle, **`_views`** (6.9), reads the views the document declares and nothing
-authored, and a fifth, **`_named_blocks`** (6.12), its named fences as blocks
-(§1.6). The source handles are the one way to an authored key
+A document has three *source handles*, all engine names: `_data` — **the
+document's data, whatever produced it**: the authored values (frontmatter +
+inline by the property rule below) merged with the document's **views**
+(6.13, §1.6) — and `_frontmatter` and `_inline` (one authored source each).
+**`_data.<k>` reads exactly what the bare `<k>` reads from authored values
+and views**: the authored values first (frontmatter, then inline), then each
+view named `<k>` in document order, one contribution alone being that value
+itself and several one flat list (the collision rule of §1.6). **A named
+fence that is not a view is a definition, not data, and is no part of
+`_data`.** So **`_data.<k>` ≡ `<k>`** for every name except one a non-view
+named fence carries, where the bare `<k>` additionally holds that fence's
+block row (after the authored values and views, in document order) and
+`_data.<k>` does not. A fourth handle, **`_views`** (6.9), reads the views
+the document declares and nothing authored, and a fifth,
+**`_named_blocks`** (6.12), its named fences as blocks — the handle for
+definitions (§1.6). The source handles are the one way to an authored key
 that itself begins with `_` (`_data._x` reads the author's `_x:` key, which the
 bare `_x` would judge as an engine name, §1.5) and the spelling that says
-"authored" out loud where a reader might wonder (`_data.title`); `entries(_data)`
-lists every authored top-level key (frontmatter ∪ inline, keys deduped, `key`
-order). Two engine names shadow nothing but are easy to confuse with the
+"the document's data" out loud where a reader might wonder (`_data.title`);
+`entries(_data)` lists every authored top-level key and every view name
+together (frontmatter ∪ inline ∪ views, each name once, `key` order), each
+with its merged value. Two engine names shadow nothing but are easy to confuse with the
 authored keys of the same stem: **`_title`** is the computed title (the first
 H1), the bare `title` the authored `title:` key alone; **`_tags`** is the
 authored `tags` ∪ the body `#hashtags`, the bare `tags` the authored list
@@ -424,13 +447,31 @@ retention squash (`spec/store` §7.1, 15.0) leaves it unchanged;
 reconstructed file, `spec/store` §6.1), `_title`/`_tags` (above), `_format`
 (the format column). `_data` / `_frontmatter` / `_inline` are **source
 handles**: `_frontmatter.<k>` reads the key from that source only, `_data.<k>`
-from both authored sources by the property rule below (so `_data.layer` ≡
-`layer`, and `_data.path`/`_data.title`/`_data.tags`/`_data.format` are the
-bare `path`/`title`/`tags`/`format` said out loud); `entries(<handle>)` yields
+from both authored sources by the property rule below, merged with the views
+named `<k>` the document declares (so `_data.layer` ≡ `layer`, and
+`_data.path`/`_data.title`/`_data.tags`/`_data.format` are the bare
+`path`/`title`/`tags`/`format` said out loud); `entries(<handle>)` yields
 one entry per **top-level** key in `key` order (bytewise; `_data` dedups the
-keys of both sources), dotted keys folded back into nested objects, each
-valued by the property rule. The handles are lazy (a marker; one indexed
-`properties` lookup per key read, nothing materialized until `entries`).
+keys of both sources and lists each view name once among them, a view name
+standing where an authored key of that spelling would), dotted keys folded
+back into nested objects, each valued by the property rule — for `_data`,
+merged with the views of that name. A handle **projected as a value** is that
+same record: key → value in that order (`views::data-handle-as-a-value`,
+`::source-handles-as-values`).
+
+**What a `_data` read produces (6.13).** `_data.<k>` and `_data["<k>"]` read
+**one name**: one indexed `properties` lookup, plus — only when some document
+declares a fence named `<k>` — the views of **that name** on this document;
+no other view is produced, so a broken sibling view does not raise
+(`views::data-handle-reads-one-view`). **The whole `_data`** — every `_data`
+that is not the receiver of a `.name` or a string key: `entries(_data)`, a
+projected `_data`, an operand (`_data != null`), a function argument, the
+receiver of a block (`_data { type }`) — is the whole bag, and reading it
+**produces every view the document declares**, where it is read: a view that
+does not parse or raises makes that read raise, naming the view (§1.6
+"Errors"), and a document that declares no view costs what it did. A
+`yaml` / `json` document has no fences, so its `_data` is its document value,
+unchanged. `_frontmatter` and `_inline` never produce a view.
 `_views` is the fourth handle and `_named_blocks` the fifth (§1.6). Any
 bare identifier is a **property** (`spec/properties`) — merged, on a document
 that declares a named fence of that name, with the fence (§1.6): the rows of that key
@@ -1008,8 +1049,10 @@ three tiers of 4.6 — engine attribute, carried authored property, absent name
    — no authored data reaches a link or revision row) every bare name is
    `filter_invalid`.
 3. a name **under a source handle** (`_data.x`, `_frontmatter.x`, `_inline.x`)
-   is an authored lookup by construction: judged as 2 against the authored
-   keys alone, its hint spelling the handle.
+   is judged as 2 against the authored keys alone, its hint spelling the
+   handle — and, under **`_data`** (6.13), against the **declared view
+   names** too: a name any live document declares as a view is known under
+   `_data` as it is bare, and whatever follows it navigates the view's value.
 4. (6.9, 6.12; §1.6) **a declared fence name is a known name on a document**:
    a bare name that any live document of the repository declares as a named
    fence — a view or any other — is known and silent, like a key some
@@ -1022,8 +1065,11 @@ three tiers of 4.6 — engine attribute, carried authored property, absent name
    fence names, views included: declared → known, and **what follows is read
    on a block** — `_named_blocks.x._sorce` is the unknown engine name of
    blocks, and a block over `_named_blocks.x` is a blocks scope; otherwise
-   the complaint, its hint naming the handle. Under a source handle a fence
-   name is not known (`_data.leads` reads the authored key).
+   the complaint, its hint naming the handle. Under `_frontmatter` and
+   `_inline` no fence name is known (they read the authored key); under
+   `_data` a **view** name is known (item 3) and the name of a fence that is
+   not a view is not (`_data.totals`, where `totals` is a plain SQL fence, is
+   the hint: a definition is no part of `_data`).
 5. (6.10, §1.7) **what a dereference yields is not judged**: a member
    navigated from `@x` and the names of a block over `@x` are read on a row
    whose kind only the data decides, so they are never a hint or a refusal —
@@ -1164,7 +1210,9 @@ the source handles, `_views` and `_named_blocks`, then relations:
 - a bare name under a **source handle** (`_data.x`, `_frontmatter.x`,
   `_inline.x`), where the name is an authored lookup by construction:
   `` no document in this repository carries a property `paht` (`_data.paht`); did you mean `path`? ``
-  — the nearest match drawn from the authored keys alone;
+  — the nearest match drawn from the authored keys alone, and under `_data`
+  from the authored keys and the declared view names
+  (`views::data-handle-unknown-name-suggests-a-view`);
 - a name under the **views handle** (`_views.x`, 6.9) that no document
   declares:
   `` no document in this repository declares a view `totl` (`_views.totl`); did you mean `total`? ``
@@ -1312,10 +1360,18 @@ the collision rule above, and
 `@"/sales/sales-package-one.md"._named_blocks["open-items"]._source` reads it
 across documents. `entries(_named_blocks)` lists it too.
 
-`_data.<name>` and `_frontmatter.<name>` stay the authored value alone,
-`_views.<name>` the views' values alone and `_named_blocks.<name>` the
-blocks alone, so the handles take a collision apart; `entries(_data)` lists
-authored keys only.
+**`_data` holds the authored values and the views, and no block** (§1.2,
+6.13): `_data.<name>` is the authored value merged with the views of that
+name — exactly the bare `<name>` when no fence that is not a view carries it
+— while a plain fence, a definition, joins the bare name alone
+(`named-blocks::data-excludes-a-plain-fence`,
+`::data-takes-the-view-and-leaves-the-block`,
+`::data-view-beside-a-plain-fence`). `_frontmatter.<name>` is the authored
+value of that source alone, `_views.<name>` the views' values alone and
+`_named_blocks.<name>` the blocks alone, so the handles take a collision
+apart; `entries(_data)` lists the authored keys and the view names, never a
+name only a plain fence carries (`named-blocks::data-lists-authored-keys-and-views`,
+`::data-excludes-a-fence-only-name`).
 
 **Across documents** a named fence is a member of the resolved document row
 (§1.7): `@"/sales/sales-package-one.md"._named_blocks.packages._source`,
@@ -1336,8 +1392,9 @@ through `_named_blocks["…"]`, `$it["…"]` and `@…` (one fence, a duplicate,
 collision with an authored key; judged and planned as the dotted name is),
 views unchanged beside it and their source read without evaluation, the
 collision forms (authored + block, authored + view + block, three
-duplicates, a block before a view), `_data` authored-only, the
-cross-document reads, `_source` over every fence shape, the names rules, the
+duplicates, a block before a view), `_data` holding the authored values and
+the views and no block (by name, by key, as entries, projected; a plain
+fence's name unknown under it), the cross-document reads, `_source` over every fence shape, the names rules, the
 planner and index rules (planned = in-memory on every case) — and by
 `reads::named-blocks` (a revision, a renamed fence, a moved document, an
 un-named fence, a deleted document).
@@ -1364,6 +1421,20 @@ docs { select former: ^docs[_path == "/sales/sales-package-one.md"].leads { sele
 **the view's value**, as it is; a name an authored key **also** defines
 reads as one flat list, the authored values first, then the view's rows;
 two views of one name contribute in document order.
+
+**A view is part of its document's `_data`** (§1.2, 6.13). `_data.<name>` —
+and `_data["<name>"]` for a name with a hyphen — reads the view exactly as
+the bare name does, merged with an authored key of that name by the same
+rule (`views::data-handle-reads-a-view-only-name`,
+`::collision-data-handle-merges`, `::data-handle-hyphenated-view`), and
+produces the views of that name alone. `entries(_data)` and a projected
+`_data` list the view names among the authored keys, in key order, each with
+its merged value, and producing the bag produces every view of the document
+(`views::data-handle-entries`, `::data-handle-as-a-value`,
+`::data-handle-as-a-value-reads-every-view`). On a document that does not
+declare the view, `_data.<name>` is the authored property, as the bare name
+is. `_frontmatter.<name>` and `_inline.<name>` stay the authored value of one
+source; `_views.<name>` stays the views alone.
 
 **The handle `_views`** (§1.2) reads the views alone: `_views.<name>` is that
 name's views without the authored values and without any other named fence
@@ -1415,7 +1486,13 @@ ahead of the run) and fails as it does without a provider.
 - **a cycle** — a view that reads itself, directly or through other views —
   detected at evaluation time by the stack of views being evaluated, naming
   the chain from the view's first evaluation to the read that closes it:
-  `` circular view: /a.md#x -> /b.md#y -> /a.md#x ``;
+  `` circular view: /a.md#x -> /b.md#y -> /a.md#x ``. A view whose body
+  reads **its own name through `_data`** (`_data.x` inside `x`) reads itself,
+  and so does one that reads **the whole `_data` — or the whole `_views` — of
+  its own document**, which produces every view of that document, itself
+  included: both are this error (`views::circular-own-name-through-data`,
+  `::circular-whole-data-of-its-own-document`,
+  `::circular-whole-views-of-its-own-document`);
 - **the nesting bound** — more than **8** views under evaluation at once:
   `` views nest deeper than 8: /deep/chain.md#v1 -> … -> /deep/chain.md#v9 ``
   (the first nine of the chain). The bound counts the chain a value already
@@ -1432,6 +1509,10 @@ fences"); **unknown names** know them (§1.5); a duplicate view name is two
 `md:view` rows.
 
 Pinned by `views.json` (§6): every value shape, the three collision forms,
+`_data` (a view-only name, a collision merged, two views of one name, a
+hyphenated name, `entries(_data)`, the projected bag, one view produced by a
+keyed read and all of them by the whole bag, a broken sibling, the names
+rules, the cycles through it),
 the handle (one view, the record, a hyphenated name, an undeclared name),
 navigation and identity of the rows, reach-throughs and outer scopes, the
 planner and index rules (planned = in-memory on every case), each error, the
@@ -1570,7 +1651,7 @@ OQX: a query, the body of a view, a write selector, a `-> ` expression.
 ```
 docs { select k: $it["my-key"], by: meta["created-by"] }       an authored key that is no identifier
 docs { select $it["my-key"] }                                  …projected under its own name
-docs { select f: _frontmatter["my-key"], d: _data["my-key"] }  under a source handle: the authored value alone
+docs { select f: _frontmatter["my-key"], d: _data["my-key"] }  under a source handle (`_data[…]` merges a view of that name, 6.13)
 docs { select n: _views["active-workstreams"] count }          a hyphenated view, that view alone
 docs { select ws: $it["active-workstreams"] { select _title } }  …and as the row reads the name
 docs { select src: _named_blocks["open-items"]._source }       a hyphenated named fence, as a block (6.12)
@@ -1588,8 +1669,11 @@ keyword such as `from`), merged with the named fences of that name on a
 document (§1.6: the authored values first, then each fence in document
 order — a view's rows, any other fence's block); an **engine
 name** (`$it["_title"]` is `_title`); a **source handle's** member
-(`_frontmatter["my-key"]`, `_data["my-key"]`, `_inline["my-key"]` — the
-authored value alone, as `_frontmatter.x` is); the **views handle's** member
+(`_frontmatter["my-key"]`, `_inline["my-key"]` — the authored value of that
+source alone, as `_frontmatter.x` is; `_data["my-key"]` — the authored value
+merged with the views of that name, as `_data.x` is (6.13), so
+`_data["open-leads"]` reads a hyphenated view and produces that name's views
+alone); the **views handle's** member
 (`_views["active-workstreams"]` — that view alone, produced without its
 siblings, as `_views.x` is); the **named-blocks handle's** member (6.12:
 `_named_blocks["open-items"]` — that fence's block, or the list of blocks
@@ -1630,7 +1714,8 @@ index seam, on the path `$key`), and both contexts answer with the store's
 under the scan's own live-row and repository guards; the root is never
 read. The `revisions` root has no store index (§1) and a relation's rows
 are already in memory: those are scanned, in collection order. A member
-read costs what `.name` costs; `_views["name"]` produces one view.
+read costs what `.name` costs; `_views["name"]` produces one view, and
+`_data["name"]` the views of that name.
 
 **The planner** never translates a key lookup (§1 "Key lookup"); **unknown
 names** judge the key as the name (§1.5, tier 6); a template literal alone
@@ -1639,8 +1724,9 @@ parse error (`filter_invalid`).
 
 Pinned by `key-lookup.json` (§6): a hyphenated frontmatter key (projected,
 named by its key, in `where` beside a pushed conjunct, in `order by`), a
-nested map by key and by its dotted key, the three source handles, an
-authored list, a hyphenated view through `_views[…]` and through the row
+nested map by key and by its dotted key, the three source handles
+(`_data[…]` reading a hyphenated view, a collision merged, and leaving a
+broken sibling unread), an authored list, a hyphenated view through `_views[…]` and through the row
 (its rows, their identity, absent elsewhere), the collision read through
 the bracket and taken apart by the handles, a sibling view that does not
 parse left unread, a view whose body reads a key, a root row by id (as a
@@ -2530,7 +2616,8 @@ necessary.
 - **`views.json`** (6.9, §1.6): a query suite — the case shape and the
   planned/in-memory differential below — over **its own corpus**, authored
   in the fixture (a sales package declaring `leads`, a dashboard of views of
-  every shape, broken views, two cycles, a nine-deep chain), not the alchemy
+  every shape, broken views, two cycles, a nine-deep chain, and two documents
+  whose views read their own document's `_data` and `_views`), not the alchemy
   repository: adding documents to the shared corpus would move every other
   suite's expectations. Regeneration leaves its `corpus` as authored.
 - **`named-blocks.json`** (6.12, §1.6, §1.2 `_name` / `_source`): a query
@@ -3453,6 +3540,40 @@ both and runs both harnesses.
 
 ## Decisions
 
+- 2026-12-01, surface 6.13: **views are part of `_data`** (§1.2, §1.6).
+  `_data` is the document's data, whatever produced it: `_data.<k>` reads
+  what the bare `<k>` reads from authored values and views — authored values
+  first (frontmatter, then inline), then each view of that name in document
+  order, by the collision rule. A named fence that is not a view is a
+  definition, not data: it is no part of `_data`, so `_data.<k>` ≡ `<k>`
+  except for a name such a fence carries, where the bare name additionally
+  holds the block row. `entries(_data)` and a projected `_data` list
+  authored keys and view names together in key order, each with its merged
+  value. `_frontmatter`, `_inline`, `_views` and `_named_blocks` are
+  unchanged. In the implementation: **a keyed read produces the views of
+  that name alone and the whole bag produces every view of the document**,
+  the whole bag being every `_data` that is not the receiver of a `.name` or
+  a string key — the reference's handle is a marker and its runner rewrites
+  the whole read to a record-producing call before the run; the Rust engine,
+  whose values are plain data, hands out the whole record and rewrites
+  `<row>._data.<name>` / `<row>._data["<name>"]` to a one-name read in the
+  query the in-memory engine runs, after planning (same results, pinned by
+  `views::data-handle-reads-one-view` and
+  `::data-handle-as-a-value-reads-every-view`); **a view that projects a
+  handle of its own document is the cycle** — the value a view yields holds
+  records, never an unproduced handle; **the planner declines** a `_data`
+  read of a declared fence name as it does the bare name, and the whole
+  `_data` in a repository that declares any named fence; **a declared view
+  name is known under `_data`** to the unknown-names pass and is a candidate
+  of its hint; a projected `_frontmatter` / `_inline` is the record of that
+  source's keys in both engines. Fixtures: `views.json` (two documents
+  added to its corpus; `collision-data-handle-is-authored-alone` replaced,
+  `correlated-equality-on-a-view-name` and the `docs count` of
+  `two-views-of-one-name` moved), `named-blocks.json`
+  (`data-is-authored-only` replaced, `authored-then-view-then-block` moved),
+  `key-lookup.json`. A behavior change of `_data.<k>` for a name a view
+  carries, and of `entries(_data)` on a document that declares a view: a
+  minor.
 - 2026-12-01, surface 6.12 (`spec/graph` 3.2): **named fenced code blocks**
   (§1.6, §1.2). A fence `<language> #<name>` or `<language> <role> #<name>`
   is an addressable block of its document: a bare name merges the authored
@@ -3530,10 +3651,9 @@ both and runs both harnesses.
   frontmatter/inline collision rule; the `_views` handle; cycles and a
   nesting bound of 8 as eval errors naming the chain; the planner and the
   store index stand aside for declared view names; a declared view name is
-  known to the unknown-names pass. Decided in the implementation: **`_data.<k>`
-  stays the authored read** (so `_data.<k>` ≡ `<k>` only where no view is
-  named `<k>`) — the three handles take a collision apart, and the pushed
-  `_data.<k>` SQL stays correct; **`_views.<name>` produces that view alone**
+  known to the unknown-names pass. Decided in the implementation: `_data.<k>`
+  stayed the authored read through 6.12 (since 6.13 views are part of
+  `_data`, above); **`_views.<name>` produces that view alone**
   while the handle as a whole is the record of all of them (the reference
   hands out a record of lazy members; the Rust engine, whose values are plain
   data, rewrites `<row>._views.<name>` to a one-view read before the run —

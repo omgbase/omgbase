@@ -18,7 +18,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use crate::context::VIEW_METHOD;
+use crate::context::{DATA_METHOD, VIEW_METHOD};
 use oqx::ast::{Expr, Query};
 use oqx::{Node, Value, VisitContext, Visitor, visit};
 use rusqlite::Connection;
@@ -33,6 +33,10 @@ pub const NAMED_FENCE_KIND: &str = "md:named_fence";
 /// The handle that reads a document's views alone (§1.2): `_views.<name>`,
 /// `entries(_views)`.
 pub const VIEWS_HANDLE: &str = "_views";
+
+/// The handle that reads a document's data (§1.2, 6.13): the authored values
+/// merged with its views — `_data.<name>`, `entries(_data)`.
+pub const DATA_HANDLE: &str = "_data";
 
 /// The handle that reads a document's named fences as blocks (§1.2, §1.6):
 /// `_named_blocks.<name>`, `entries(_named_blocks)` — a view's fence
@@ -133,10 +137,40 @@ pub fn declared_fence_names(conn: &Connection, repo_id: &str) -> rusqlite::Resul
 struct ReadsView<'n> {
     names: &'n HashSet<String>,
     found: bool,
+    /// Every `_data` the tree names, and those that are the receiver of a
+    /// `.name` or a string key: the difference is `_data` read WHOLE
+    /// (`entries(_data)`, a projected `_data`, `_data != null`), which holds
+    /// every view of its document (6.13). Counted, since the traversal meets
+    /// a handle and the member over it as two nodes.
+    handles: usize,
+    keyed: usize,
+}
+
+fn is_data_handle(e: &Expr) -> bool {
+    matches!(
+        e,
+        Expr::Ident { name, .. } | Expr::Outer { name, .. } | Expr::Member { name, .. }
+            if name == DATA_HANDLE
+    )
 }
 
 impl Visitor<'_> for ReadsView<'_> {
     fn enter(&mut self, node: Node<'_>, _ctx: &VisitContext<'_>) -> bool {
+        if let Node::Expr(e) = node {
+            if is_data_handle(e) {
+                self.handles += 1;
+            }
+            if let Expr::Member { recv, .. } | Expr::Lookup { recv, .. } = e
+                && is_data_handle(recv)
+            {
+                self.keyed += 1;
+            }
+            // `_data.<name>` as the runner rewrote it (`crate::query`).
+            if matches!(e, Expr::Call { name, .. } if name == DATA_METHOD) {
+                self.handles += 1;
+                self.keyed += 1;
+            }
+        }
         match node {
             // A string key (`$it["open-leads"]`, `_views["open-leads"]`; oqx
             // 0.32) names a member as `.name` does.
@@ -162,20 +196,25 @@ impl Visitor<'_> for ReadsView<'_> {
 /// Does the query read a name a named fence may answer — the `_views` or
 /// `_named_blocks` handle, or any declared fence name (a view's or any other
 /// named fence's), as a bare name, a `^` name, a member or a string key
-/// (`leads`, `^leads`, `_doc.leads`, `_data.leads`, `$it["open-leads"]`)?
-/// Judged over every name in the tree, at any depth and whatever row it is
-/// read from: conservative (a block attribute that happens to share a fence's
-/// name counts), never wrong. The pushdown planner declines such a query
-/// whole ([`crate::planner`]): the properties table cannot answer a named
-/// fence, and a view read may raise.
+/// (`leads`, `^leads`, `_doc.leads`, `_data.leads`, `$it["open-leads"]`) — or,
+/// in a repository that declares any named fence, the WHOLE `_data` handle
+/// (`entries(_data)`, a projected `_data`), which holds its document's views
+/// (6.13)? Judged over every name in the tree, at any depth and whatever row
+/// it is read from: conservative (a block attribute that happens to share a
+/// fence's name counts; a fence that is not a view counts for the whole
+/// `_data`), never wrong. The pushdown planner declines such a query whole
+/// ([`crate::planner`]): the properties table cannot answer a named fence,
+/// and a view read may raise.
 #[must_use]
 pub fn reads_view_name(q: &Query, names: &HashSet<String>) -> bool {
     let mut v = ReadsView {
         names,
         found: false,
+        handles: 0,
+        keyed: 0,
     };
     visit(Node::Query(q), &mut v);
-    v.found
+    v.found || (!names.is_empty() && v.handles > v.keyed)
 }
 
 #[cfg(test)]
@@ -199,6 +238,14 @@ mod tests {
             "docs { order by leads count }",
             "docs { select x: $it[\"leads\"] }",
             "docs { select x: _views[\"other\"] }",
+            // the whole `_data` holds the views (6.13)
+            "docs { select d: _data }",
+            "docs { select e: entries(_data) }",
+            "docs { _data != null and type == \"contact\" }",
+            "blocks { select d: _doc._data }",
+            "docs { select n: _blocks count { ^_data != null } }",
+            "docs { select d: _data, t: _data.type }",
+            "docs { select x: _data[\"leads\"] }",
         ] {
             let q = oqx::parse_string(src).unwrap();
             assert!(reads_view_name(&q, &names()), "{src}");
@@ -206,10 +253,17 @@ mod tests {
         for src in [
             "docs { type == \"contact\" }",
             "docs { select lead, stage where _title == \"leads\" }",
+            // a key of `_data` that no fence carries is the authored read
+            "docs { _data.type == \"contact\" }",
+            "docs { select t: _data[\"type\"], o: _doc._data.owner }",
+            "docs { select f: _frontmatter, i: entries(_inline) }",
         ] {
             let q = oqx::parse_string(src).unwrap();
             assert!(!reads_view_name(&q, &names()), "{src}");
         }
+        // …and with no named fence anywhere the whole `_data` is authored.
+        let q = oqx::parse_string("docs { select d: _data }").unwrap();
+        assert!(!reads_view_name(&q, &HashSet::new()));
     }
 
     #[test]

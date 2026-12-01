@@ -752,7 +752,7 @@
     },
     {
       "name": "hyphenated-collision-with-an-authored-key",
-      "notes": "A hyphenated name an authored key also defines: the row's key reads one flat list, authored values first, then the block; `_data[…]` the authored value alone, `_named_blocks[…]` the block alone.",
+      "notes": "A hyphenated name an authored key also defines: the row's key reads one flat list, authored values first, then the block; `_data[…]` the authored value alone (a plain fence is no part of `_data`), `_named_blocks[…]` the block alone.",
       "query": "docs { select row: $it[\"open-items\"], n: $it[\"open-items\"] count, data: _data[\"open-items\"], block: _named_blocks[\"open-items\"]._source where _path == \"/sales/collisions.md\" }",
       "expect": {
         "hits": [
@@ -1020,7 +1020,7 @@
     },
     {
       "name": "authored-list-then-block",
-      "notes": "A name an authored key also defines: one flat list, the authored values first, then the fence's block.",
+      "notes": "A name an authored key also defines: one flat list, the authored values first, then the fence's block. A plain fence is no part of `_data`, which stays the authored list.",
       "query": "docs { select packages, n: packages count, data: _data.packages, block: _named_blocks.packages._source where _path == \"/sales/collisions.md\" }",
       "expect": {
         "hits": [
@@ -1050,7 +1050,7 @@
     },
     {
       "name": "authored-then-view-then-block",
-      "notes": "Authored scalar, a view and an ordinary fence of one name: authored first, then the fences in document order — the view's rows spliced in, the block one element.",
+      "notes": "Authored scalar, a view and an ordinary fence of one name: authored first, then the fences in document order — the view's rows spliced in, the block one element. `_data` holds the authored value and the view's rows, not the block.",
       "query": "docs { select status, views: _views.status, data: _data.status, blocks: _named_blocks.status { _id, lang: _attrs.lang } where _path == \"/sales/collisions.md\" }",
       "expect": {
         "hits": [
@@ -1070,7 +1070,11 @@
               "Ada",
               "Ben"
             ],
-            "data": "draft",
+            "data": [
+              "draft",
+              "Ada",
+              "Ben"
+            ],
             "blocks": [
               {
                 "_id": "b_9",
@@ -1162,8 +1166,8 @@
       }
     },
     {
-      "name": "data-is-authored-only",
-      "notes": "`_data` stays the authored keys: no fence name joins it.",
+      "name": "data-lists-authored-keys-and-views",
+      "notes": "`_data` is the authored keys and the views: `mixed` and `status` are views; `dup`, `dup-items` and the plain `packages` / `open-items` fences are definitions, not data, and join it only where an authored key carries the name.",
       "query": "docs { select keys: entries(_data) { $key values } where _path == \"/sales/collisions.md\" }",
       "expect": {
         "hits": [
@@ -1171,11 +1175,185 @@
             "_id": "d_4",
             "_path": "/sales/collisions.md",
             "keys": [
+              "mixed",
               "open-items",
               "packages",
               "status",
               "type"
             ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-excludes-a-plain-fence",
+      "notes": "A named fence that is not a view is not part of `_data`: the bare name additionally holds the block; `_data.<k>` the authored value alone.",
+      "query": "docs { select row: packages, data: _data.packages, same: _data.packages count == packages count where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "row": [
+              "gold",
+              "silver",
+              {
+                "_id": "b_8",
+                "_path": "/sales/collisions.md"
+              }
+            ],
+            "data": [
+              "gold",
+              "silver"
+            ],
+            "same": false
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-excludes-a-fence-only-name",
+      "notes": "A name only plain fences carry is absent under `_data` — by name and by key — while the bare name reads the blocks.",
+      "query": "docs { select data: _data.dup, n: dup count, key: _data[\"dup-items\"], m: $it[\"dup-items\"] count where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "n": 3,
+            "m": 2
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `dup` (`_data.dup`)",
+          "no document in this repository carries a property `dup-items` (`_data.dup-items`)"
+        ]
+      }
+    },
+    {
+      "name": "data-takes-the-view-and-leaves-the-block",
+      "notes": "An authored scalar, a view and a plain fence of one name: `_data` is the authored value then the view's rows; the block is the bare name's alone.",
+      "query": "docs { select data: _data.status, row: status where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "data": [
+              "draft",
+              "Ada",
+              "Ben"
+            ],
+            "row": [
+              "draft",
+              "Ada",
+              "Ben",
+              {
+                "_id": "b_10",
+                "_path": "/sales/collisions.md"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-view-beside-a-plain-fence",
+      "notes": "A plain fence and a view of one name, no authored key: `_data` is the view's value itself.",
+      "query": "docs { select data: _data.mixed, row: mixed where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "data": 2,
+            "row": [
+              {
+                "_id": "b_16",
+                "_path": "/sales/collisions.md"
+              },
+              2
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-as-a-value-holds-no-block",
+      "notes": "A projected `_data`: authored keys and views, no block row anywhere in it.",
+      "query": "docs { select d: _data where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "d": {
+              "mixed": 2,
+              "open-items": [
+                "a",
+                "b"
+              ],
+              "packages": [
+                "gold",
+                "silver"
+              ],
+              "status": [
+                "draft",
+                "Ada",
+                "Ben"
+              ],
+              "type": "collisions"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-plain-fence-name-is-not-known",
+      "notes": "A name only a plain fence declares is not a known name under `_data`: the hint, as for any name no document authors.",
+      "query": "docs { select x: _data.totals where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `totals` (`_data.totals`)"
+        ]
+      }
+    },
+    {
+      "name": "data-read-of-a-plain-fence-name-in-where",
+      "notes": "A `_data` read of a name a plain fence declares is the authored value; planned and in memory agree.",
+      "query": "docs { select _path where _data.packages == \"gold\" or \"gold\" in _data.packages }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md"
           }
         ],
         "truncated": false,

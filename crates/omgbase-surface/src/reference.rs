@@ -135,12 +135,13 @@ never an entry read. There is NO self alias (the 4.x `doc`/`block`/`section`):
 `$it` is the self, and `_doc`/`_block`/`_dst` reach ANOTHER row. So `_path` is the
 engine's /-rooted location and `path` your `path:` key; `_tags` is your tags ∪ the
 body #hashtags and `tags` the authored list alone; `_title` the computed title (the
-first H1) and `title` your `title:`; `_data.<k>` ≡ `<k>` (the merged authored view —
-kept for `entries(_data)` and to reach an authored key that itself starts with
-`_`), `_frontmatter.<k>` / `_inline.<k>` one source each, `_views.<k>` a view the
-document declares, `_named_blocks.<k>` a named code fence as a block (docs: named
-fences, views — where a fence is named `<k>` the bare `<k>` is the authored value AND
-the fence, and `_data.<k>` the authored value alone). Same value, same name
+first H1) and `title` your `title:`; `_data.<k>` ≡ `<k>` (the document's DATA: the
+authored values merged with its views — kept for `entries(_data)` and to reach an
+authored key that itself starts with `_`), `_frontmatter.<k>` / `_inline.<k>` one
+authored source each, `_views.<k>` a view the document declares,
+`_named_blocks.<k>` a named code fence as a block (docs: named fences, views — a
+VIEW named `<k>` is part of `_data`; a named fence that is not a view is a
+definition, not data: the bare `<k>` holds its block too, `_data.<k>` does not). Same value, same name
 everywhere: a hit's `_id` is docs_read's `_id` and the `_id` argument of blocks_read.
 
   Engine names per kind (attributes | handles | relations):
@@ -170,10 +171,15 @@ docs:
                        reserved: `title`, `tags`, `path`, `id` are your keys. A
                        key no identifier spells (`my-key`, `from`) is read with
                        a string key: `$it["my-key"]`, `meta["created-by"]`.
-  - source handles   = _data.<k> (the merged authored view — the same read as the
-                       bare key) / _frontmatter.<k> / _inline.<k>; the whole bag
-                       as a collection via entries(_data) / entries(_frontmatter)
-                       / entries(_inline) (see entries()).
+  - source handles   = _data.<k> (the document's data: frontmatter, then inline,
+                       then the views named <k> — the same read as the bare key,
+                       but for a named fence that is not a view) / _frontmatter.<k>
+                       / _inline.<k> (one authored source); the whole bag as a
+                       collection via entries(_data) / entries(_frontmatter) /
+                       entries(_inline) (see entries()). entries(_data) and a
+                       projected _data list authored keys AND view names, in key
+                       order, and produce every view of the document; _data.<k>
+                       produces the views named <k> alone.
   - named fences     = a code fence whose info string is `<language> #<name>` or
                        `<language> <role> #<name>` is a NAMED FENCE, an
                        addressable block of its document (`liquid #packages`,
@@ -191,7 +197,9 @@ docs:
                        authored key ALSO defines reads as ONE flat list: the
                        authored values first, then each fence of that name in
                        document order — a view's rows, any other fence's block.
-                       entries(_named_blocks) is every named fence of the
+                       A fence that is not a view is a definition, not data:
+                       `_data.<name>` holds the authored values and the views,
+                       never a block. entries(_named_blocks) is every named fence of the
                        document as ($key the name, $it the block). A name with
                        a hyphen is no bare OQX name and is read through a
                        string key — `_named_blocks["open-items"]` the block
@@ -214,10 +222,13 @@ docs:
                        first/single a record or null. A name an authored key
                        ALSO defines reads as ONE flat list: the authored values
                        first, then the view's rows (two views of one name in
-                       document order). `_views.<name>` is the view alone,
-                       `_data.<name>` the authored value alone; entries(_views)
-                       is every view of the document as ($key the name, $it the
-                       value). The name is `[A-Za-z_][A-Za-z0-9_-]*`: one with a
+                       document order). A view is part of its document's
+                       `_data`: `_data.<name>` reads what the bare name reads
+                       (authored values, then the view) and entries(_data)
+                       lists it. `_views.<name>` is the view alone,
+                       `_frontmatter.<name>` the authored value alone;
+                       entries(_views) is every view of the document as ($key
+                       the name, $it the value). The name is `[A-Za-z_][A-Za-z0-9_-]*`: one with a
                        hyphen is no bare OQX name and is read through a string
                        key — `_views["open-leads"]` the view alone,
                        `$it["open-leads"]` what the bare name would read. A

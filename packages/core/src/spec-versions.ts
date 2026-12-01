@@ -20,7 +20,7 @@ export const SPEC_VERSIONS = {
   search: "3.0",
   mutate: "4.5",
   sync: "4.6",
-  surface: "6.12",
+  surface: "6.13",
   cli: "5.7",
 } as const;
 

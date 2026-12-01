@@ -56,6 +56,16 @@ describe("named views", () => {
     for (const q of ['docs { type == "contact" }', 'docs { select lead, stage where _title == "leads" }']) {
       expect(readsViewName(parse(q), names), q).toBe(false);
     }
+    // 6.13: the whole `_data` holds its document's views, so in a repository
+    // that declares a fence it counts; `_data.<k>` for a name no fence carries
+    // is the authored read.
+    for (const q of ['docs { select d: _data }', 'docs { select e: entries(_data) }', 'docs { _data != null and type == "contact" }', 'blocks { select d: _doc._data }', 'docs { select n: _blocks count { ^_data != null } }', 'docs { select d: _data, t: _data.type }', 'docs { select x: _data["leads"] }']) {
+      expect(readsViewName(parse(q), names), q).toBe(true);
+    }
+    for (const q of ['docs { _data.type == "contact" }', 'docs { select t: _data["type"], o: _doc._data.owner }', 'docs { select f: _frontmatter, i: entries(_inline) }']) {
+      expect(readsViewName(parse(q), names), q).toBe(false);
+    }
+    expect(readsViewName(parse("docs { select d: _data }"), new Set())).toBe(false);
   });
 
   it("the planner declines a query that reads a view name, and plans the same shape over any other name", () => {
@@ -63,6 +73,24 @@ describe("named views", () => {
     expect(planner.plan(parse('docs { where type == "board" }'), [])).not.toBeNull();
     expect(planner.plan(parse('docs { where type == "board" and leads count > 0 }'), [])).toBeNull();
     expect(planner.plan(parse('docs { select n: _views.leads count where type == "board" }'), [])).toBeNull();
+    // 6.13: views are part of `_data` — a `_data` read of a view name and the
+    // whole bag decline; a `_data` read of any other name is still pushed.
+    expect(planner.plan(parse('docs { where type == "board" and _data.leads count > 0 }'), [])).toBeNull();
+    expect(planner.plan(parse('docs { select n: _data["leads"] count where type == "board" }'), [])).toBeNull();
+    expect(planner.plan(parse('docs { select d: _data where type == "board" }'), [])).toBeNull();
+    expect(planner.plan(parse('docs { select e: entries(_data) where type == "board" }'), [])).toBeNull();
+    expect(planner.plan(parse('docs { where _data.type == "board" }'), [])).not.toBeNull();
+    expect(planner.plan(parse('docs { select s: _data.stage where _data.type == "contact" }'), [])).not.toBeNull();
+  });
+
+  it("`_data.<name>` produces the views of that name alone; the whole `_data` produces them all", () => {
+    const one = oqxRun(store, repoId, 'docs { select n: _data.leads count, t: _data.type, k: _data["leads"] { select _path values } where _path == "/board.md" }');
+    expect(one.hits).toEqual([{ _id: expect.any(String), _path: "/board.md", n: 1, t: "board", k: ["/contacts/ada.md"] }]);
+    // the broken sibling is read by the whole bag only
+    expect(() => oqxRun(store, repoId, 'docs { select d: _data where _path == "/board.md" }')).toThrow(/view \/board\.md#broken: /);
+    expect(() => oqxRun(store, repoId, 'docs { select e: entries(_data) where _path == "/board.md" }')).toThrow(/view \/board\.md#broken: /);
+    // a document without views: the authored keys, as before
+    expect(oqxRun(store, repoId, 'docs { select d: _data where _path == "/contacts/ada.md" }').hits[0]!.d).toEqual({ stage: "lead", type: "contact" });
   });
 
   it("the store index answers a property probe, and offers none for a view name", () => {
@@ -71,6 +99,9 @@ describe("named views", () => {
     expect(ctx.indexFor!(docs, ["stage"])).toBeDefined();
     expect(ctx.indexFor!(docs, ["leads"])).toBeUndefined();
     expect(ctx.indexFor!(docs, ["_path"])).toBeDefined();
+    // …nor for a path through `_data`, whatever the name (6.13: `_data.leads` is the view too).
+    expect(ctx.indexFor!(docs, ["_data", "leads"])).toBeUndefined();
+    expect(ctx.indexFor!(docs, ["_data", "stage"])).toBeUndefined();
   });
 
   it("a view nobody reads is never evaluated: no statement reads a view's node", () => {

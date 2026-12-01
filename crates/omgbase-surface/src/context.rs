@@ -58,9 +58,9 @@ use crate::names::{UnknownNames, VocabularyCache, check_names};
 use crate::paths::{reference_path, storage_path};
 use crate::planner;
 use crate::views::{
-    NAMED_BLOCKS_HANDLE, NAMED_FENCE_KIND, VIEW_DEPTH_LIMIT, VIEW_KIND, VIEWS_HANDLE, ViewFrame,
-    ViewRuntime, ViewValue, circular_view_message, declared_fence_names, view_depth_message,
-    view_error_message, view_label,
+    DATA_HANDLE, NAMED_BLOCKS_HANDLE, NAMED_FENCE_KIND, VIEW_DEPTH_LIMIT, VIEW_KIND, VIEWS_HANDLE,
+    ViewFrame, ViewRuntime, ViewValue, circular_view_message, declared_fence_names,
+    view_depth_message, view_error_message, view_label,
 };
 
 /// The hidden column tagging a store row with its target.
@@ -259,8 +259,9 @@ pub fn attributes(t: Target) -> &'static [&'static str] {
 pub(crate) const REVISION_COLS: &str = "r.rev_id, r.doc_id, r.seq, r.rendered_hash, r.path, r.commit_id, c.ts, c.origin, c.actor, c.reason, (d.head = r.rev_id) AS is_current, (r.archive IS NOT NULL) AS archived";
 pub(crate) const REVISION_FROM: &str =
     "revisions r JOIN docs d ON d.doc_id = r.doc_id JOIN commits c ON c.commit_id = r.commit_id";
-/// The source handles of a document (§1.2): `_data` is the merged authored
-/// view (frontmatter + inline), the other two one source each.
+/// The source handles of a document (§1.2): `_data` is the document's data —
+/// the authored values (frontmatter + inline) merged with its views (6.13) —
+/// the other two one authored source each.
 pub const SOURCE_HANDLES: [&str; 3] = ["_data", "_frontmatter", "_inline"];
 
 /// The `properties.source` a handle narrows a read to: `_data` → both
@@ -316,6 +317,15 @@ pub const ABSENT_KEY: &str = "__oqx_absent";
 /// view, by name — while a `_views` not followed by a name stays the handle,
 /// the whole record.
 pub const VIEW_METHOD: &str = "__oqx_view";
+
+/// `_data.<name>` as a row method (§1.2, 6.13): `_data` on its own is the
+/// whole bag — every authored key and every view of the document, produced
+/// when it is read — so the runner rewrites the navigation
+/// `<row>._data.<name>` (and `<row>._data["<name>"]`) to
+/// `<row>.__oqx_data("<name>")` ([`crate::query::data_members`]) and this
+/// context answers the call: the authored value of that name merged with the
+/// views of that name alone.
+pub const DATA_METHOD: &str = "__oqx_data";
 
 /// The collision rule (§1.6), the one frontmatter and inline already follow:
 /// one contributor is its value as it is; more than one is ONE FLAT LIST —
@@ -1272,7 +1282,11 @@ impl<'a> StoreContext<'a> {
             )
             .map_err(surface)?;
         }
-        let parsed = crate::query::rewrite_query(&oqx::resolve_aliases(&raw)?, self.now_ms);
+        // A view exists, so `_data.<name>` is the one-name read (§1.2).
+        let parsed = crate::query::data_members(&crate::query::rewrite_query(
+            &oqx::resolve_aliases(&raw)?,
+            self.now_ms,
+        ));
         Ok(InMemoryEngine::new(Borrowed(self))
             .run(&parsed, &[])?
             .into_value())
@@ -1692,12 +1706,10 @@ impl<'a> StoreContext<'a> {
         Ok(Value::Object(out))
     }
 
-    /// The `_data` / `_frontmatter` / `_inline` bag as a plain object: one
-    /// entry per top-level key in key order, each valued by [`Self::doc_prop`].
-    /// `_data` (`None`) is frontmatter ∪ inline — the keys deduped, each
-    /// valued by the merged read.
-    fn doc_prop_bag(&self, doc_id: &str, source: Option<&str>) -> oqx::Result<Value> {
-        let keys = match source {
+    /// The authored keys of a document — of one source, or (`None`) of
+    /// frontmatter ∪ inline, deduped — in key order (bytewise).
+    fn authored_keys(&self, doc_id: &str, source: Option<&str>) -> oqx::Result<Vec<String>> {
+        let rows = match source {
             Some(s) => self.all(
                 "SELECT DISTINCT key FROM properties WHERE doc_id = ?1 AND source = ?2 ORDER BY key",
                 &[SqlValue::Text(doc_id.to_owned()), SqlValue::Text(s.to_owned())],
@@ -1707,14 +1719,110 @@ impl<'a> StoreContext<'a> {
                 &[SqlValue::Text(doc_id.to_owned())],
             )?,
         };
+        Ok(rows
+            .iter()
+            .map(|k| {
+                k.get("key")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned()
+            })
+            .collect())
+    }
+
+    /// The authored bag of a source handle as a plain object: one entry per
+    /// top-level key in key order, each valued by [`Self::doc_prop`]. `None`
+    /// is frontmatter ∪ inline — the keys deduped, each valued by the merged
+    /// read: the authored half of `_data`.
+    fn doc_prop_bag(&self, doc_id: &str, source: Option<&str>) -> oqx::Result<Value> {
         let mut out = Object::new();
-        for k in keys {
-            let key = k.get("key").and_then(Value::as_str).unwrap_or("");
+        for key in self.authored_keys(doc_id, source)? {
             let top = key.split('.').next().unwrap_or("");
             if !out.contains_key(top) {
                 let v = self.doc_prop(doc_id, top, source)?;
                 out.insert(top, v);
             }
+        }
+        Ok(Value::Object(out))
+    }
+
+    /// The authored value `_data` holds under `key`: what the authored bag
+    /// ([`Self::doc_prop_bag`]) reads there — one top-level key's merged
+    /// value — without building the bag for an ordinary key.
+    fn doc_data_authored(&self, doc_id: &str, key: &str) -> oqx::Result<Value> {
+        // A `_`-prefixed key may also be a computed row (`_title`, `_tags`),
+        // and a dotted one is no top-level key: both are answered by the bag,
+        // which lists the authored top-level keys alone.
+        if key.starts_with('_') || key.contains('.') {
+            let bag = self.doc_prop_bag(doc_id, None)?;
+            return Ok(oqx::DefaultContext::read(&bag, key));
+        }
+        self.doc_prop(doc_id, key, None)
+    }
+
+    /// `_data.<name>` (§1.2, 6.13): what the bare `<name>` reads FROM
+    /// AUTHORED VALUES AND VIEWS — the authored value (frontmatter, then
+    /// inline), then each view of that name in document order, by the
+    /// collision rule. A named fence that is not a view is a definition, not
+    /// data: it is no part of `_data` (the bare name additionally holds its
+    /// block). Only the views of THIS name are produced.
+    fn doc_data_read(&self, doc_id: &str, path: &str, key: &str) -> oqx::Result<Value> {
+        let authored = self.doc_data_authored(doc_id, key)?;
+        if !self.fence_names()?.contains(key) {
+            return Ok(authored);
+        }
+        Ok(merge_views(
+            authored,
+            self.doc_view_values(doc_id, path, key)?,
+        ))
+    }
+
+    /// The whole `_data` bag (§1.2, 6.13) as a plain object — what
+    /// `entries(_data)` lists and a projected `_data` renders: the authored
+    /// top-level keys and the view names together, in key order (bytewise,
+    /// the properties table's — a view name takes the place an authored key
+    /// of that spelling would), each once, valued by the authored value
+    /// merged with the views of that name. Every view the document declares
+    /// is produced.
+    fn doc_data_bag(&self, doc_id: &str, path: &str) -> oqx::Result<Value> {
+        if self.fence_names()?.is_empty() {
+            return self.doc_prop_bag(doc_id, None);
+        }
+        let view_names: BTreeSet<String> = self
+            .doc_view_nodes(doc_id, path, None)?
+            .iter()
+            .filter_map(|n| n.get("name").and_then(Value::as_str).map(str::to_owned))
+            .collect();
+        if view_names.is_empty() {
+            return self.doc_prop_bag(doc_id, None);
+        }
+        let authored = self.authored_keys(doc_id, None)?;
+        let authored_tops: HashSet<&str> = authored
+            .iter()
+            .map(|k| k.split('.').next().unwrap_or(""))
+            .collect();
+        let keys: BTreeSet<&str> = authored
+            .iter()
+            .map(String::as_str)
+            .chain(view_names.iter().map(String::as_str))
+            .collect();
+        let mut out = Object::new();
+        for key in keys {
+            let top = key.split('.').next().unwrap_or("");
+            if out.contains_key(top) {
+                continue;
+            }
+            let value = if authored_tops.contains(top) {
+                self.doc_prop(doc_id, top, None)?
+            } else {
+                Value::Undefined
+            };
+            let value = if view_names.contains(top) {
+                merge_views(value, self.doc_view_values(doc_id, path, top)?)
+            } else {
+                value
+            };
+            out.insert(top, value);
         }
         Ok(Value::Object(out))
     }
@@ -2747,10 +2855,15 @@ impl DataContext for StoreContext<'_> {
             if let Some(v) = self.relation(row, t, key)? {
                 return Ok(v);
             }
-            // The source handles of a document: `_data` is the merged authored
-            // view (frontmatter + inline), the other two one source each;
-            // `_data.<k>` is the bare `<k>`, and the one way to an authored key
-            // spelled `_x`.
+            // The source handles of a document: `_data` is the document's
+            // data — the authored values (frontmatter + inline) merged with
+            // its views (6.13), every view produced — the other two one
+            // authored source each. (`_data.<name>` never gets here in a
+            // repository that declares a fence: the runner rewrites it to the
+            // one-name read, [`DATA_METHOD`].)
+            if t == Target::Docs && key == DATA_HANDLE {
+                return self.doc_data_bag(&col_str(row, "doc_id"), &col_str(row, "path"));
+            }
             if t == Target::Docs && SOURCE_HANDLES.contains(&key) {
                 return self.doc_prop_bag(&col_str(row, "doc_id"), handle_source(key));
             }
@@ -2889,6 +3002,20 @@ impl DataContext for StoreContext<'_> {
     fn call_method(&self, name: &str, recv: &Value, args: &[Value]) -> Option<oqx::Result<Value>> {
         // `_views.<name>` (§1.6), as the runner rewrote it: that view alone
         // on a document row; on anything else, the plain navigation it was.
+        // `_data.<name>` (§1.2), as the runner rewrote it: the authored value
+        // and the views of that name on a document row; on anything else,
+        // the plain navigation it was.
+        if name == DATA_METHOD {
+            let Some(Value::Str(key)) = args.first() else {
+                return Some(Ok(Value::Undefined));
+            };
+            return Some(if target_of(recv) == Some(Target::Docs) {
+                self.doc_data_read(&col_str(recv, "doc_id"), &col_str(recv, "path"), key)
+            } else {
+                self.get(recv, DATA_HANDLE)
+                    .and_then(|handle| self.get(&handle, key))
+            });
+        }
         if name == VIEW_METHOD {
             let Some(Value::Str(key)) = args.first() else {
                 return Some(Ok(Value::Undefined));

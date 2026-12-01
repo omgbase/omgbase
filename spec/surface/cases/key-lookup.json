@@ -176,7 +176,7 @@
     },
     {
       "name": "key-on-the-source-handles",
-      "notes": "The source handles take a key as they take a name: the authored value alone.",
+      "notes": "The source handles take a key as they take a name: here the authored value, no view carrying the name.",
       "query": "docs { select f: _frontmatter[\"my-key\"], d: _data[\"my-key\"], i: _inline[\"my-key\"] where _path == \"/notes/alpha.md\" }",
       "expect": {
         "hits": [
@@ -333,6 +333,57 @@
         "truncated": false,
         "cursor": null,
         "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-key-reads-what-the-row-reads",
+      "notes": "`_data[\"<name>\"]` reads what the row reads from authored values and views: a hyphenated view, and a collision merged.",
+      "query": "docs { select ws: _data[\"active-workstreams\"] { select _title values }, items: _data[\"open-items\"], same: _data[\"open-items\"] count == $it[\"open-items\"] count where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "ws": [
+              "One"
+            ],
+            "items": [
+              "draft",
+              "One"
+            ],
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-key-reads-one-view",
+      "notes": "…and produces the views of that name alone: the broken sibling is not read.",
+      "query": "docs { select n: _data[\"active-workstreams\"] count, k: _data[\"my-key\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "n": 1,
+            "k": "hello"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-key-broken-view",
+      "notes": "Reading the broken one raises, by its label.",
+      "query": "docs { select v: _data[\"broken-view\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "view /notes/alpha.md#broken-view: unexpected '}' — expected a value (at offset 13)"
       }
     },
     {
