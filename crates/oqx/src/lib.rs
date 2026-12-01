@@ -46,12 +46,12 @@ pub use ast::{
 };
 /// The OQX language version this crate conforms to (`spec/oqx/VERSION`). It is
 /// also this crate's `major.minor`: the patch digit is the crate's own.
-pub const LANGUAGE_VERSION: &str = "0.30";
+pub const LANGUAGE_VERSION: &str = "0.31";
 
 /// This crate's own version (`Cargo.toml`).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-pub use context::{DataContext, DefaultContext};
+pub use context::{DataContext, DefaultContext, Resolver};
 pub use engine::{Engine, InMemoryEngine, OqxResult};
 pub use errors::{OqxError, Result, Stage};
 #[cfg(feature = "json")]
@@ -60,7 +60,8 @@ pub use lexer::{TokType, Token, lex_string, lex_template, raw_source};
 pub use optimize::{BlockPlan, Correlation, DEFAULT_RULES, HashIndex, RowIndex, Rule, RuleContext};
 pub use parser::{parse_string, parse_template};
 pub use plan::{
-    Equality, ROWS_ROOT, as_equality, const_value, is_const, partition_pushable, residual_query,
+    Equality, ROWS_ROOT, as_equality, const_value, has_deref, is_const, partition_pushable,
+    residual_query,
 };
 pub use planner::{Plan, PlannedEngine, QueryPlanner};
 pub use print::{Template, print, print_query, print_template};
@@ -75,14 +76,49 @@ pub use walk::{Clause, Node, VisitContext, Visitor, strip_spans, transform, visi
 /// `runQuery`; an `Engine::run` evaluates the query as given, so this is where
 /// `where` aliases are substituted (exactly once).
 pub fn run_query(query: &Query, bindings: &[Value], roots: Object) -> Result<OqxResult> {
+    run_query_with(query, bindings, DefaultContext::new(roots))
+}
+
+/// [`run_query`] over a data context of the caller's: resolve the query's
+/// `select` aliases and run it in-memory under `context`. This is where the
+/// options of a context are passed — a [`DefaultContext`] with a resolver for
+/// the dereference operator `@` (SEMANTICS §26; without one `@` is an eval
+/// error):
+///
+/// ```
+/// use oqx::{DefaultContext, Object, Value, execute_with};
+///
+/// let mut roots = Object::new();
+/// roots.insert("r".to_string(), Value::Array(vec![Value::Object(Object::new())]));
+/// let context = DefaultContext::new(roots).with_resolver(|address| {
+///     Ok(match address {
+///         Value::Str(s) if s == "/a.md" => Value::Str("the document".into()),
+///         _ => Value::Undefined, // nothing at that address
+///     })
+/// });
+/// let out = execute_with(r#"r { @"/a.md" values }"#, context).unwrap();
+/// assert_eq!(out, Value::Array(vec![Value::Str("the document".into())]));
+/// ```
+pub fn run_query_with(
+    query: &Query,
+    bindings: &[Value],
+    context: impl DataContext,
+) -> Result<OqxResult> {
     let resolved = resolve_aliases(query)?;
-    InMemoryEngine::new(DefaultContext::new(roots)).run(&resolved, bindings)
+    InMemoryEngine::new(context).run(&resolved, bindings)
 }
 
 /// Parse and run a query string against plain-value named roots (so
 /// `from people` resolves), returning the consumer-shaped result. The Rust
 /// counterpart of the reference's `execute(source, roots)`.
 pub fn execute(source: &str, roots: Object) -> Result<Value> {
+    execute_with(source, DefaultContext::new(roots))
+}
+
+/// [`execute`] over a data context of the caller's (see [`run_query_with`]):
+/// `execute_with(source, DefaultContext::new(roots).with_resolver(…))` runs a
+/// query whose `@` dereferences resolve through the given function.
+pub fn execute_with(source: &str, context: impl DataContext) -> Result<Value> {
     let query = parser::parse_string(source)?;
-    Ok(run_query(&query, &[], roots)?.into_value())
+    Ok(run_query_with(&query, &[], context)?.into_value())
 }

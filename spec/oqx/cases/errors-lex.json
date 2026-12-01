@@ -38,18 +38,6 @@
       }
     },
     {
-      "name": "at sign",
-      "query": "from r where @a",
-      "expect": {
-        "error": {
-          "stage": "lex",
-          "includes": [
-            "unexpected character"
-          ]
-        }
-      }
-    },
-    {
       "name": "hash is not a comment",
       "query": "from r # comment",
       "expect": {

@@ -15,7 +15,7 @@ whitespace may — between any two tokens, inside a block, inside a template's
 `${ … }` interpolation — and neither is recognised inside a string literal or a
 template's text. An unterminated `/*` is the lex error `unterminated comment at
 <offset>`. A single `/` is the division operator. `#` is not a comment: it is a
-lex error, as are `=`, `&`, `|`, `@`, `;`, `\` [`comments`, `errors-lex`].
+lex error, as are `=`, `&`, `|`, `;`, `\` [`comments`, `errors-lex`].
 The tree records no trivia (AST.md §2), so the canonical printer drops comments.
 
 Tokens:
@@ -31,10 +31,12 @@ Tokens:
 | range | `..` (inclusive) and `...` (exclusive high end), scanned before `.` |
 | operator | `==` `!=` `<=` `>=` `<` `>` `&&` `\|\|` `!` `?` `+` `-` `*` `/` `%` and the regex operators `~` `~*` `!~` `!~*` (since 0.22, §4) — scanned **longest first**, so each is one token: `!=` is one token, so `a! == b` (a required value compared) needs the space (`a!==b` lexes as `a`, `!=`, `=`); `!~` and `!~*` win over `!`, so `name!~"B"` is `name !~ "B"` and not a required `name!` (write `name! ~ "B"` for that); `~*` wins over `~`, so `x~*y` is `x ~* y`, while `*` alone is still multiplication (`x*y`) [`regex-operators`]. `?` (since 0.30) competes with nothing — it was a lex error through 0.29, so no existing text changes meaning |
 | binding | a `${…}` interpolation of the tagged-template form; index `n` names the n-th bound value |
+| dereference sigil | `@` (since 0.31, §4) — one token, **affixed** to the operand it resolves: no whitespace and no comment may stand between `@` and the token after it (`@customer`, `@"/a.md"`, `@(a.b)`; `@ x` is a parse error). It was a lex error through 0.30, so no existing text changes meaning; inside a string or a template's text it is an ordinary character |
 
-Any other character (`=`, `&`, `\|`, `@`, `;`, `#`, …) is a lex error
+Any other character (`=`, `&`, `\|`, `;`, `#`, …) is a lex error
 `unexpected character …` [`errors-lex`]. (The backtick is no longer one since
-0.21: it opens a template literal.)
+0.21: it opens a template literal; `@` is no longer one since 0.31: it is the
+dereference sigil.)
 
 Keywords and identifiers are **case-sensitive**; `FROM` is an identifier
 [`clause-order`].
@@ -137,7 +139,8 @@ the closing brace** (`unexpected 'order' after the top-level directive`), and
 nothing follows a whole-query bare consumer (`people count > 1` is the same
 error: the `count { … } <relop> N` comparison is a `where` test, §3). The receiver is a §5 receiver — a bare name, a
 dotted navigation (`cfg.items { … }`), a free-function call (`entries(cfg) { …
-}`), a binding, a tuple — or a postfix chain headed by one (`modules[id == "x"]
+}`), a binding, a tuple, a dereference (`@"/sales/x.md".leads { where … }`,
+since 0.31) — or a postfix chain headed by one (`modules[id == "x"]
 { name }` reads the one row the lookup yields). A literal cannot head a body
 (`"abc" { }` is `` `"abc"` is a literal, not a collection ``).
 
@@ -224,7 +227,11 @@ from where frontier depth follow flatten group by having order by limit offset`.
   a call (free or method), a literal, a binding, a parenthesized expression, a
   postfix `!` or a bracket chain, a consumer test (`jobs exists { }`) — anything
   that is **not** a bare name, a dotted navigation (`a.b.c`), or a `^`-lift
-  (`^name`, `^name: expr`). A bare name stays a projection
+  (`^name`, `^name: expr`). A **dereference of a navigation** counts as the
+  navigation it resolves (since 0.31): `{ @customer }`, `{ @customer.name }` and
+  `{ @(meta.owner) }` are projections, keyed as §3 `select` says, while a
+  dereference of anything else (`{ @"/a.md" }`, `{ @(a, b) }`) is a predicate
+  like the literal or tuple it holds. A bare name stays a projection
   (`jobs collect { employer }` is unchanged; the bare-field filter is
   `docs { is active }`), and so does the single item of a `values` projection
   whatever its shape (`{ n * 2 values }`, `{ true values }`). Projection plus
@@ -263,7 +270,12 @@ scoperef   = "^" { "^" }                                  ; relative: one scope 
 
 - An unaliased item must be a plain navigation (`name`, `meta.slug`, `$it`),
   optionally required (`name!`, `jobs[0].employer`, §4); its key is the **last
-  segment** of the navigation. (An unaliased item that *begins* with a scope
+  segment** of the navigation. A **dereference** (since 0.31, §4) is keyed by
+  the navigation it resolves — `@customer` is `customer`, `@(meta.owner)` is
+  `owner`, `@customer.name` is `name` as any navigation is — and the same rule
+  names a `group by` key and a `flatten` (`flatten @jobs` binds `jobs`); a
+  dereference of a literal, a template, a binding or a tuple has no key and
+  needs an alias. (An unaliased item that *begins* with a scope
   reference is a lift, below — `x: ^name` / `x: 0^name` is how an outer
   reference is projected.) Any other unaliased expression (a call,
   arithmetic, a comparison, a bare bracket lookup `jobs[0]`) is a parse error
@@ -398,7 +410,7 @@ destination    = receiver                                                   ; a 
 ```
 
 `follow` is a clause when an identifier, a binding, a scope reference (`^`,
-`0^`) or a tuple's `(` follows the word; otherwise it is a field name (`select
+`0^`), a tuple's `(` or a dereference's `@` (since 0.31) follows the word; otherwise it is a field name (`select
 follow from r`). After `follow`, **`distinct` is a keyword**: `follow distinct
 <relation>` sets the flag, and `follow distinct {` or `follow distinct` at the
 end of the input is a parse error `` expected a relation after `follow
@@ -407,8 +419,9 @@ distinct` ``. A relation literally named `distinct` is therefore not supported.
 **Destinations** (since 0.14) are one or more, comma-separated; the walk is
 their union (SEMANTICS §20). A **plain destination** is a relation **of the
 current row** — a receiver (§5): a dotted name, a free-function call
-(`entries(kids)`), a binding, or a tuple `(before, after)` (one destination over
-the union of its elements, §4). An outer reference with no block (`follow ^rel`,
+(`entries(kids)`), a binding, a tuple `(before, after)` (one destination over
+the union of its elements, §4), or a dereference (`follow @next` walks to what
+each row's `next` refers to, since 0.31). An outer reference with no block (`follow ^rel`,
 `follow children, ^others`) is a parse error — `` `follow` takes a relation of
 the current row (`follow <relation>`); an outer reference walks a root
 collection only as a destination block — `follow ^docs { where … }` or `follow
@@ -586,7 +599,7 @@ grammar; the collection before a body is a receiver (§5), not a value. Preceden
 | mul | `* / %` | left-assoc |
 | unary | `!` `-` `is` `not` | prefix, right-assoc (`--5`); `!` has this same precedence in `where` (§3). `is x` ≡ `!!x`, `not x` ≡ `!x` — pure sugar, desugared in the parser (since 0.17) |
 | postfix | `.name` `.name(args)` `name(args)` `x!` `x?` `x[…]` `x <consumer> { … }` `x { … }` `x distinct { … }` | navigation, method call, free-function call (a **reduction** call when the name is one of `count sum min max avg collect first last any all` — ordinary calls since 0.29, below), the required operator, the **present** operator (`x?`, since 0.30, below), a bracket lookup, a value-position directive (`collect`/`first`/`single`, and since 0.24 `count`; the bare brace is the implicit `collect`, since 0.20 in every value position) — left to right, tightest of all: `refs(c)[0]!.name` requires the lookup, `refs(c)[0].name!` the name |
-| primary | literal, template literal, identifier, `^…name`, `N^name`, binding, `( expr )`, `( expr, expr, … )` | `N^name` is the absolute spelling of an outer reference (below; since 0.18); two or more comma-separated expressions in parentheses are a **tuple** (below; since 0.20), one is grouping; a template literal `` `…${expr}…` `` is a string value (below; since 0.21) |
+| primary | literal, template literal, identifier, `^…name`, `N^name`, binding, `( expr )`, `( expr, expr, … )`, `@operand` | `@operand` is a **dereference** (below; since 0.31): the sigil binds to the primary it is affixed to, tighter than every suffix; `N^name` is the absolute spelling of an outer reference (below; since 0.18); two or more comma-separated expressions in parentheses are a **tuple** (below; since 0.20), one is grouping; a template literal `` `…${expr}…` `` is a string value (below; since 0.21) |
 
 ```
 expr     = or
@@ -621,6 +634,12 @@ primary  = number | string | "true" | "false" | "null"
          | binding
          | "(" expr ")"                              ; grouping — no node
          | "(" expr "," expr { "," expr } ")"        ; a tuple (0.20)
+         | deref                                     ; a dereference (0.31)
+deref    = "@" operand                               ; AFFIXED: no whitespace or comment between them
+operand  = string | template | ident | scoperef ident | binding
+         | "(" expr ")"                              ; any expression, grouped — no node
+         | "(" expr "," expr { "," expr } ")"        ; a tuple
+         | deref                                     ; `@@x` resolves twice
 args     = [ expr { "," expr } ]
 template = "`" { text | "${" expr "}" } "`"          ; text: any run of characters other than "`" and "${",
                                                      ; with the string escapes decoded (§1)
@@ -678,6 +697,56 @@ reduction, that is judged**: the same text written directly in `where` is
 accepted, because written there it means the per-row thing and says so. Silently
 answering `1` for every row is worse than a refusal; writing it out is not.
 Evaluation: SEMANTICS §24. [`group-by`]
+
+### Dereference: `@` (since 0.31)
+
+`@operand` hands the **value** of its operand to the host, which finds and
+returns what that value refers to (SEMANTICS §26). One mechanism, two uses:
+pointing at a specific object by its address, and traversing the named
+references data holds.
+
+```
+@"/sales/sales-package-one.md"              the object at that address
+@"/sales/sales-package-one.md".leads        resolve, then read a member of the result
+@customer                                   resolve the value of the row's `customer` property
+@customer.name                              (@customer).name
+@(customer.path)                            resolve a nested property's value
+@jobs { @employer values }                  a block over the resolved jobs; each row resolves its employer
+docs { select name, employers: @jobs { @employer values } }
+```
+
+**The sigil is affixed.** No whitespace and no comment may stand between `@`
+and its operand: `@ x` is the parse error `` `@` is affixed to its operand … ``,
+and an `@` with nothing after it is `` expected an operand after `@` ``.
+
+**The operand is a primary** — a string, a template literal, a bare name, an
+outer reference (`@^owner`, `@0^owner`), a binding, a parenthesized expression,
+a tuple, or another dereference (`@@x` resolves twice). A number and the
+literal words are not operands (`@5`, `@true`, `@null`: `` `@` takes a string,
+a template literal, a name, an outer reference, a binding, a parenthesized
+expression or a tuple ``), and neither is a keyword. A call is a head, not a
+primary, so `@` never reaches across a call's parentheses: `@name(args)` is the
+parse error `` `@` binds to the name alone … write `@(name(args))` ``.
+
+**Binding strength.** `@` binds to the primary it is affixed to — tighter than
+member access, than every other postfix suffix, and than a block. So a
+dereference is itself a primary and every suffix applies **after** it:
+`@"/a.md".leads` is `(@"/a.md").leads`, `@customer.name` is `(@customer).name`,
+`@x!` requires the resolved value, `@x?` keeps the present members of a
+resolved list, `@jobs[0]` is the first of the resolved jobs, `@jobs count` their
+number and `@jobs { … }` a block whose receiver is the resolved jobs. Resolving
+anything that is not a primary is written with parentheses: `@(customer.path)`,
+`@(a or b)`, `@(first(refs))`. Prefix operators apply to the whole chain as
+they do to any postfix chain: `!@x` negates, `-@x.n` negates the member.
+
+A dereference stands wherever a value does, and it is a **receiver** (§5): the
+head of a block or a consumer test (`where @jobs exists { pay > 2 }`), a
+`follow` destination, and the collection that heads a whole query
+(`@"/sales/x.md".leads { where status == "open" }`). In naming positions it is
+keyed by the navigation it resolves (§3 `select`): `@customer` projects as
+`customer`. The AST node is `deref` (AST.md); `print` writes `@` and the
+operand, with parentheses exactly when the operand is not one of the primary
+forms above. [`deref`]
 
 ### Template literals (since 0.21)
 
@@ -852,12 +921,14 @@ is deliberately narrower than an expression:
 receiver = binding
          | [ scoperef ] ident [ "(" args ")" ] { "." ident }
          | "(" expr "," expr { "," expr } ")"                  ; a tuple (0.20)
+         | deref { "." ident }                                 ; a dereference, navigated (0.31)
 ```
 
 That is: a binding; a dotted navigation whose head is a bare name, an outer
 reference (`^people`, `^^root.rel`, `0^people`, `0^$it.docs`), or a
-free-function call (`entries(prefs)`); or a tuple (`(mom, dad) { name }`, §4).
-Method calls, operators, and the literal words `true`/`false`/`null` are not
+free-function call (`entries(prefs)`); a tuple (`(mom, dad) { name }`, §4); or
+a dereference, optionally navigated (`@jobs { … }`, `@"/a.md".leads count { … }`,
+`follow @next`, §4; since 0.31). Method calls, operators, and the literal words `true`/`false`/`null` are not
 receivers. A directive is recognized when the receiver is immediately followed
 by `{`, `distinct {`, or a consumer word — with `{` / `distinct {` after it, or
 alone (since 0.26 the omitted block is the empty block: `jobs first`, `jobs
@@ -892,7 +963,9 @@ Every failure is an `OqxError` with a `stage`:
   a pre-group clause (§4 "Reductions" — the staging error), `count()` with no
   collection, a wrong reduction arity; and (since 0.25) the `flatten` errors of
   §3: an expression with no `as`, a duplicate name, a reserved, literal or
-  `$`-name after `as`. **Retired in 0.29** with the aggregate category: a bare
+  `$`-name after `as`; and (since 0.31) the dereference errors of §4: a
+  detached `@`, an `@` with no operand, a number, literal word or keyword as
+  its operand, `@name(args)`. **Retired in 0.29** with the aggregate category: a bare
   row field at the group scope (now its per-row list), an aggregate outside the
   post-group clauses or in an ungrouped body, a nested aggregate, `distinct` on
   `any`/`all`, and an aggregate in a `flatten`.
@@ -902,7 +975,8 @@ Every failure is an `OqxError` with a `stage`:
   collection or an object ``, SEMANTICS §3), a list, record or range interpolated
   into a template literal (`cannot interpolate …`, SEMANTICS §7b; since 0.21),
   `sum`/`avg` over a present non-number (`cannot sum …`, SEMANTICS §24; since
-  0.24).
+  0.24), a dereference `@` under a data context that offers no resolver
+  (SEMANTICS §26; since 0.31).
 
 Messages carry a `(at offset N)` suffix for lex/parse errors; `N` counts
 Unicode code points over the raw source, the unit of every AST span (AST.md

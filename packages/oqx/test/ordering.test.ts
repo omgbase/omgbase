@@ -58,10 +58,32 @@ test("order by on an alias of a nested block runs the block once per row for the
   assert.deepEqual(r.rows, expected);
 });
 
-test("order by keys are still evaluated lazily: a later key raises only when an earlier key ties", async () => {
+// SEMANTICS §17 (since 0.31): every key of every row that reaches the sort is
+// evaluated before any comparison — row by row, key by key within a row.
+test("order by keys are evaluated eagerly: a later key raises even when no earlier key ties", async () => {
   const { parse, InMemoryEngine, DefaultContext, OqxError } = await import("../src/index.ts");
+  const isUnknown = (e: unknown): boolean => e instanceof OqxError && e.stage === "eval" && e.message.includes("unknown function");
   const distinct = new InMemoryEngine(new DefaultContext({ rows: [{ a: 2 }, { a: 1 }, { a: 3 }] }));
-  assert.deepEqual((distinct.run(parse("rows { select a values order by a, boom(a) }"), []) as { rows: unknown[] }).rows, [1, 2, 3]);
+  assert.throws(() => distinct.run(parse("rows { select a values order by a, boom(a) }"), []), isUnknown);
   const tied = new InMemoryEngine(new DefaultContext({ rows: [{ a: 1 }, { a: 1 }] }));
-  assert.throws(() => tied.run(parse("rows { select a values order by a, boom(a) }"), []), (e: unknown) => e instanceof OqxError);
+  assert.throws(() => tied.run(parse("rows { select a values order by a, boom(a) }"), []), isUnknown);
+  const single = new InMemoryEngine(new DefaultContext({ rows: [{ a: 1 }] }));
+  assert.throws(() => single.run(parse("rows { select a values order by boom(a) }"), []), isUnknown);
+  const none = new InMemoryEngine(new DefaultContext({ rows: [] }));
+  assert.deepEqual((none.run(parse("rows { select a values order by boom(a) }"), []) as { rows: unknown[] }).rows, []);
+});
+
+test("order by evaluates the keys row by row in input order, key by key within a row", async () => {
+  const { parse, InMemoryEngine, DefaultContext } = await import("../src/index.ts");
+  const seen: string[] = [];
+  class Spy extends DefaultContext {
+    override get(row: unknown, key: string): unknown {
+      if (key === "a" || key === "b") seen.push(`${(row as { id: number }).id}.${key}`);
+      return super.get(row, key);
+    }
+  }
+  const engine = new InMemoryEngine(new Spy({ rows: [{ id: 1, a: 2, b: 0 }, { id: 2, a: 1, b: 0 }, { id: 3, a: 3, b: 0 }] }));
+  const r = engine.run(parse("rows { select id values order by a, b }"), []) as { rows: unknown[] };
+  assert.deepEqual(r.rows, [2, 1, 3]);
+  assert.deepEqual(seen, ["1.a", "1.b", "2.a", "2.b", "3.a", "3.b"]);
 });

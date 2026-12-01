@@ -272,6 +272,9 @@ fn expr_may_raise(e: &Expr, target: Target, root: bool) -> bool {
         // `x?` (oqx 0.30) is total — it never raises itself, only through what
         // it wraps.
         Expr::Present { expr, .. } => again(expr),
+        // `@x` (oqx 0.31) asks the data context's resolver, and raises when the
+        // context offers none: never pushed down.
+        Expr::Deref { .. } => true,
         Expr::Op(op) => op_may_raise(op, target, root),
         // A regex operator (oqx 0.22) is a `matches` call: an invalid pattern
         // raises, exactly as the call would.

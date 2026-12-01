@@ -13,12 +13,44 @@
 //! row by row here.)
 
 use crate::Result;
+use std::fmt;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::optimize::hash_index::RowIndex;
 use crate::regex_dialect::RegexDialect;
 use crate::semantics::{builtin_function, builtin_method_with, coerce_collection};
 use crate::value::{Object, Value};
+
+/// The RESOLVER behind the dereference operator `@` (SEMANTICS §26, since
+/// 0.31): what a [`DataContext`] hands out from [`DataContext::resolver`] when
+/// it knows what an address refers to.
+///
+/// [`Resolver::resolve`] is given ONE present, non-list value — an address a
+/// query wrote (`@"/sales/x.md"`) or a reference held in data (`@customer`) —
+/// and returns what it refers to: `Ok(value)`, `Ok(Value::Undefined)` when it
+/// refers to nothing (`Null` is read as nothing too), or `Err` (an eval-stage
+/// [`crate::OqxError`]) for a target the host considers ambiguous or malformed
+/// — a MISSING target is `Ok(Value::Undefined)`, never an error. The engine
+/// owns everything else: it evaluates the operand, never asks for an absent
+/// value, and lifts a list pointwise (one call per present member, in order,
+/// duplicates included; an inner list arrives here as one value). The
+/// contract: a value that is already an object this context would resolve to
+/// comes back unchanged (pass-through), and a context with no richer notion
+/// returns any non-list object unchanged; the result may be any value, a
+/// collection included (in row position it is coerced like any other value, so
+/// a lazy handle is fine).
+///
+/// Any `Fn(&Value) -> Result<Value>` is a resolver.
+pub trait Resolver {
+    fn resolve(&self, value: &Value) -> Result<Value>;
+}
+
+impl<F: Fn(&Value) -> Result<Value>> Resolver for F {
+    fn resolve(&self, value: &Value) -> Result<Value> {
+        self(value)
+    }
+}
 
 pub trait DataContext {
     /// Resolve a named root (the `from <name>` source / directive receiver).
@@ -135,6 +167,31 @@ pub trait DataContext {
         let _ = (collection, path);
         None
     }
+
+    /// Optional: the [`Resolver`] the dereference operator `@` asks (SEMANTICS
+    /// §26, since 0.31). `None` (the default) means this context OFFERS NO
+    /// RESOLVER: every `@` is then an eval error, even over an absent operand,
+    /// so a query that depends on resolution never reads strings as objects.
+    /// `Some(resolver)` is asked once per present, non-list value; "resolved to
+    /// nothing" is the resolver's `Ok(Value::Undefined)`, which is how the two
+    /// are told apart, and a failure is its `Err`. A context that resolves
+    /// addresses itself implements [`Resolver`] and returns `Some(self)`.
+    fn resolver(&self) -> Option<&dyn Resolver> {
+        None
+    }
+}
+
+/// The function a [`DefaultContext`] resolves addresses with
+/// ([`DefaultContext::with_resolver`]).
+#[derive(Clone)]
+struct ResolverFn(Arc<ResolveFn>);
+
+type ResolveFn = dyn Fn(&Value) -> Result<Value> + Send + Sync;
+
+impl fmt::Debug for ResolverFn {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ResolverFn(..)")
+    }
 }
 
 /// The default context: plain [`Value`]s. Named roots come from an [`Object`]
@@ -146,6 +203,8 @@ pub trait DataContext {
 pub struct DefaultContext {
     roots: Object,
     regex_dialect: RegexDialect,
+    /// The resolver behind `@`; `None` = this context offers none.
+    resolver: Option<ResolverFn>,
 }
 
 impl DefaultContext {
@@ -153,7 +212,24 @@ impl DefaultContext {
         Self {
             roots,
             regex_dialect: RegexDialect::Oqx,
+            resolver: None,
         }
+    }
+
+    /// Install the resolver the dereference operator `@` asks (see
+    /// [`DataContext::resolver`], [`Resolver`]): given one present value that is
+    /// not a non-list object, return what it refers to, or
+    /// `Ok(Value::Undefined)` for nothing. The context applies the pass-through
+    /// rule itself — a [`Value::Object`] is returned unchanged without calling
+    /// the function — so it sees addresses (strings, numbers, …) and inner
+    /// lists only. Without this the context offers no resolver and `@` is an
+    /// eval error.
+    pub fn with_resolver(
+        mut self,
+        resolve: impl Fn(&Value) -> Result<Value> + Send + Sync + 'static,
+    ) -> Self {
+        self.resolver = Some(ResolverFn(Arc::new(resolve)));
+        self
     }
 
     /// Opt `matches()` into a regex dialect (see [`DataContext::regex_dialect`]).
@@ -229,5 +305,20 @@ impl DataContext for DefaultContext {
 
     fn regex_dialect(&self) -> RegexDialect {
         self.regex_dialect
+    }
+
+    fn resolver(&self) -> Option<&dyn Resolver> {
+        self.resolver.as_ref().map(|r| r as &dyn Resolver)
+    }
+}
+
+// Pass-through (SEMANTICS §26 rule 6): an object that is not a list is already
+// what an address would resolve to; everything else goes to the function.
+impl Resolver for ResolverFn {
+    fn resolve(&self, value: &Value) -> Result<Value> {
+        match value {
+            Value::Object(_) => Ok(value.clone()),
+            other => (self.0)(other),
+        }
     }
 }

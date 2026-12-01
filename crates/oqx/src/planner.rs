@@ -185,6 +185,10 @@ impl DataContext for Overlay<'_> {
     ) -> Option<std::rc::Rc<dyn crate::optimize::RowIndex + '_>> {
         self.inner.index_for(collection, path)
     }
+
+    fn resolver(&self) -> Option<&dyn crate::context::Resolver> {
+        self.inner.resolver()
+    }
 }
 
 #[cfg(test)]

@@ -2170,6 +2170,43 @@ impl<'e, C: DataContext> Exec<'e, C> {
                     Value::Array(present)
                 })
             }
+            // `@x` — the dereference (SEMANTICS §26, since 0.31). The operand is a
+            // VALUE (its own errors first); then a context with no resolver
+            // raises — even over an absent operand, so the outcome never depends
+            // on the data; an absent operand is absent without asking the host;
+            // a list lifts pointwise (same length and order, duplicates asked
+            // again, an absent in the position of a missing member, an inner
+            // list handed over whole, a collection-valued answer kept as one
+            // member); anything else is asked once. The answer is returned as
+            // the context gave it, so in row position a lazy handle still
+            // reaches `to_rows`.
+            Expr::Deref { expr, .. } => {
+                let v = self.eval_expr(expr, scope)?;
+                let Some(resolver) = self.ctx.resolver() else {
+                    return Err(OqxError::eval(format!(
+                        "`@` cannot dereference `{}`: this data context has no resolver — a host says what an address refers to through `DataContext::resolver`",
+                        describe(expr)
+                    )));
+                };
+                let one = |x: &Value| -> Result<Value> {
+                    if x.is_absent() {
+                        return Ok(Value::Undefined);
+                    }
+                    let found = resolver.resolve(x)?;
+                    Ok(if found.is_absent() {
+                        Value::Undefined
+                    } else {
+                        found
+                    })
+                };
+                match &v {
+                    v if v.is_absent() => Ok(Value::Undefined),
+                    Value::Array(xs) => Ok(Value::Array(
+                        xs.iter().map(one).collect::<Result<Vec<Value>>>()?,
+                    )),
+                    other => one(other),
+                }
+            }
             // A value-position directive (`jobs first { … }.pay`, the desugared `x[…]`).
             Expr::Op(op) => self.eval_collect_value(op, scope),
             Expr::Binary {
@@ -2582,9 +2619,10 @@ fn expr_has_recur(e: &Expr) -> bool {
         Expr::Call { recv, args, .. } => {
             recv.as_deref().is_some_and(expr_has_recur) || args.iter().any(expr_has_recur)
         }
-        Expr::Unary { expr, .. } | Expr::Required { expr, .. } | Expr::Present { expr, .. } => {
-            expr_has_recur(expr)
-        }
+        Expr::Unary { expr, .. }
+        | Expr::Required { expr, .. }
+        | Expr::Present { expr, .. }
+        | Expr::Deref { expr, .. } => expr_has_recur(expr),
         Expr::Op(_) => false,
         Expr::Binary { left, right, .. }
         | Expr::Logical { left, right, .. }

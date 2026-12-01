@@ -45,6 +45,7 @@ guess the default of.
 | `unary` | `!x`, `-x` (also what `is x` ≡ `!!x` and `not x` ≡ `!x` parse to) | expressions |
 | `required` | `x!` — the value, or an eval error when absent (since 0.17) | expressions |
 | `present` | `x?` — the present elements of an array (absent if none survive), unchanged otherwise (since 0.30) | expressions |
+| `deref` | `@x` — what the host resolves the value of the operand to (since 0.31) | expressions |
 | `binary` | arithmetic, comparison, identity (`is`, `is not`), or a regex match (`~`, `~*`, `!~`, `!~*` — since 0.22), `op` the source operator | expressions |
 | `logical` | `&&`, `||` in value position | expressions |
 | `in` | membership | expressions |
@@ -116,6 +117,7 @@ as their source words (`"=="`, `"&&"`, `"collect"`).
 | `unary` | `op: "!" \| "-"`; `expr: Expr` |
 | `required` | `expr: Expr` |
 | `present` | `expr: Expr` |
+| `deref` | `expr: Expr` — the operand. A parenthesized operand keeps no grouping node (`@(a.b)` holds the `member`), and `@@x` is a `deref` whose operand is a `deref` |
 | `binary` | `op: "==" \| "!=" \| "<" \| "<=" \| ">" \| ">=" \| "is" \| "is not" \| "~" \| "~*" \| "!~" \| "!~*" \| "+" \| "-" \| "*" \| "/" \| "%"`; `left: Expr`; `right: Expr`. The four regex operators (since 0.22) are sugar over `matches` (SEMANTICS §11) but are **not desugared in the tree**: the node carries the operator as written, so `print` writes `a ~ b` back and a tool sees what the user wrote; evaluation is `a.matches(b)` / `a.matches(b, "i")` and the negations |
 | `logical` | `op: "&&" \| "\|\|"`; `left: Expr`; `right: Expr` |
 | `in` | `left: Expr`; `right: Expr` |
@@ -150,7 +152,7 @@ Shape rules the parser guarantees (and `cases/ast.json`, `cases/group-by.json` p
   produced it (`boss: ^people[id == ^manager]`); one that navigates or operates
   on a directive (`jobs[0].pay`) is a `field` whose expression contains the
   `op`. An unaliased `field` keys by the last segment of the navigation under
-  any `required` or `present` (`name!` → `name`, `name?` → `name`, `jobs[0].pay` → `pay`). Parentheses around
+  any `required`, `present` or `deref` (`name!` → `name`, `name?` → `name`, `jobs[0].pay` → `pay`, `@customer` → `customer`, `@(meta.owner)` → `owner`; since 0.31). Parentheses around
   one expression leave no node; around two or more they are a `tuple`.
 - Flatten (0.25): `flatten tags` and `flatten tags as tags` are one tree (the
   `flatten` node's `name` is always filled); `flatten tags { where p } as t` is a
@@ -210,6 +212,12 @@ last:
   `order`: the expression through `asc`/`desc`;
 - `and`/`or`: the first part to the last; `not`: the `!` through its operand;
   `scalar`: its expression; `required`: its operand through the `!`;
+- `deref` (0.31): the `@` through the end of its operand — the closing
+  parenthesis of a parenthesized or tuple operand included (`@customer` at 9
+  spans `[9, 18]`, `@(a.b)` at 0 `[0, 6]` with its `member` spanning the
+  parentheses `[1, 6]`); a suffix after it belongs to the enclosing node
+  (`@customer.name` is a `member` over `[0, 14]` whose `recv` is the `deref`
+  `[0, 9]`);
 - a **desugared node spans the sugar as written**: the `op` of `x[p]` runs from
   `x` through `]` (through the `!` for `x[p]!`'s `single`, with the `required`
   spanning the same range), its `subquery` is the brackets inclusive; both
@@ -259,6 +267,8 @@ a number, not a node); for `op` — `receiver`, `sub`; for `follow` —
 `expr`; then the obvious
 slots of the smaller nodes (`expr`, `parts`,
 `recv`, `args`, `left`/`right`, `lo`/`hi`, `items`; `required` — `expr`;
+`deref` — `expr`, its operand, visited in the clause and at the depth of the
+`deref` itself (since 0.31);
 `template` — `parts`, visiting the interpolated expressions in order and
 skipping the text strings, which are not nodes). A reduction is traversed as a
 `call` (through `args`); the 0.28 `aggregate` slot `arg` is gone.
@@ -359,6 +369,14 @@ What is a reference:
   references `target`; `has(stage)`, `size(jobs)` reference `stage`, `jobs`);
   the operands of every operator, `in`, a range, a tuple's elements, a
   template's interpolations;
+- the operand of a **dereference** (since 0.31): a `deref` reads exactly what
+  its operand reads, in the same clause and scope — `@customer` references
+  `customer`, `@(meta.owner)` references `meta.owner`, `@^owner` is the outer
+  reference `owner` — and nothing more: what the host resolves the value to is
+  not a row of any scope, so in `@customer.name` the trailing `.name` is not
+  part of the reference (the rule of every chain whose head is not a name), and
+  a block over a dereference (`@jobs { employer }`) reads its names in a scope
+  whose step is the `deref` expression (`"@jobs"`);
 - a name read at the **root scope** — the head of the top-level `source`
   (`from people`, clause `source`), an outer reference with as many carets as
   there are enclosing scopes (`^docs` from a top-level row) — reported with
@@ -461,11 +479,18 @@ parenthesized below postfix level (`(a + 1)!`); `x is y` / `x is not y` print
 as written, and so do the regex operators `x ~ y` / `x ~* y` / `x !~ y` /
 `x !~* y` (since 0.22) — they are sugar over `matches` in evaluation only, not
 in the tree, and sit at comparison level (a nested comparison on either side is
-parenthesized: `(a ~ b) == true`).
+parenthesized: `(a ~ b) == true`). A **dereference** (since 0.31) prints as
+`@` followed by its operand with nothing between them, the operand written
+bare when it is one of the primary operand forms — a string literal, a
+template literal, a bare name, an outer reference, a binding (in
+`printTemplate`), a tuple (which carries its own parentheses) or another
+`deref` — and **in parentheses otherwise** (`@(a.b)`, `@(f(x))`, `@(a or b)`,
+`@(x!)`, `@(5)`, `@(jobs first)`); a `deref` is a primary, so a suffix follows
+it bare (`@customer.name`, `@jobs { name: name }`, `@x!`).
 
 Form: every query whose source can head a block — a bare name, an outer
-reference, a binding, a tuple, or a postfix chain headed by a name, an outer
-reference, a binding or a free call (navigation, calls, `!`, a directive: the
+reference, a binding, a tuple, a dereference (0.31), or a postfix chain headed
+by a name, an outer reference, a binding, a dereference or a free call (navigation, calls, `!`, a directive: the
 receivers of GRAMMAR §5 and §4) — prints collection-scoped, `S [<consumer>]
 [distinct] { … }` (since 0.26). A source that cannot head a block — a literal,
 a template, a range, an arithmetic, logical or `in` expression, a unary (each an
@@ -524,4 +549,5 @@ document says which `major.minor` produced it.
 | 0.27 | No node or field added, renamed or removed. A `select` alias is now visible to every clause that reads the body's rows and, through `^name`, to the nested blocks (SEMANTICS §14); the tree still keeps the surface form (the alias stays an `ident` / `outer`), so a reader of an older minor sees the same shapes — only `resolveAliases` and the `references` pass changed what they substitute and skip. Through 0.26 a block alias inside an expression, and a forward reference through a nested block, parsed differently (an error, or a row read). |
 | 0.26 | No node or field added, renamed or removed. The canonical print changed form: a query prints **collection-scoped** (`S [<consumer>] [distinct] { … }`, GRAMMAR §2) and `collect` as the bare brace (`x { … }`, `x distinct { … }`); `query.source` is the collection either way and the JSON is unchanged. A `references` step for a `collect` destination block therefore prints `follow kids { … }`. Two sugars desugar in the parser: a consumer word with no block is the op over an empty `subquery` (empty span at the end of the word; printed without the block, `jobs count`), and a projection-only block over a `collect`/`first`/`single` op whose block projects nothing merges into that op (`jobs[0] { name }` is one `first` op — the one tree shape of 0.25 that no longer parses as two ops). |
 | 0.24 | Added (minor): the `groupBy` and `key` nodes; `query.groupBy`, `query.having`, `subquery.groupBy`, `subquery.having` (materialized as `null`); the `aggregate` expression node (a free call by an aggregate name parses to it, never to a `call`); the traversal clauses `groupBy` and `having`; a `groupBy` node as a `references` step; `count` as a value-position directive (an `op` with `op: "count"` in a `collect` item or an operand). Nothing renamed or removed. A reader of an older minor meets the two new fields on every body and the new kinds. |
+| 0.31 | Added (minor): the `deref` expression node (`expr`, the operand of `@`), traversed through `expr`, read by `references` as its operand, substituted into by `resolveAliases` like any expression, printed as `@operand`. `@` was a lex error through 0.30. Nothing renamed or removed; a reader of an older minor may meet the new kind. |
 | 0.29 | **Removed (major): the `aggregate` node.** A reduction is an ordinary `call` (`count($rows)`, `sum(e)`), so `name`/`arg`/`distinct` are gone and a reduction traverses and prints through `args`. The group scope gained the per-row list read for a non-key bare name, and `rows` became the intrinsic **`$rows`**, total (`[$it]` when ungrouped). A consumer of a 0.24–0.28 tree maps `aggregate` → `call` as the field table says. |

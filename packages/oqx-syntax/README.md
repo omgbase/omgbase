@@ -129,6 +129,7 @@ The grammar follows `spec/oqx/GRAMMAR.md` §1. It distinguishes:
 | bindings | `variable.other.binding.oqx` | `variable.binding` | `${0}` (the tagged-template form) |
 | intrinsics | `variable.language.oqx` | `variable.predefined` | `$it` `$key` `$depth` `$stop` — any `$name` (OQX's own; omgbase's engine names `_id`/`_path`/`_title`/… are plain identifiers — surface 5.0's `_` prefix is part of the identifier, not a sigil) |
 | lift / outer reference | `keyword.operator.lift.oqx` | `operator.lift` | `^budget` `^name:` |
+| dereference sigil | `keyword.operator.dereference.oqx` | `operator.deref` | the `@` of `@customer` `@"/a.md"` `@(a.b)` (0.31; what follows it is highlighted as itself) |
 | aliases | `variable.other.alias.oqx` | `identifier.alias` | `label:` |
 | builtin functions / methods | `support.function.builtin.oqx`, `support.function.method.oqx` | `predefined.function`, `predefined.method` | `size(…)` `entries(…)` `.lower()` `.matches(…)` |
 | omgbase row functions | `support.function.omgbase.oqx` | `predefined.function.omgbase` | `text("…")` `semantic("…")` `under(…)` |
@@ -139,7 +140,7 @@ The grammar follows `spec/oqx/GRAMMAR.md` §1. It distinguishes:
 | word operators | `keyword.operator.word.oqx` | `keyword.operator.word` | `is` `not` `and` `or` (0.17; reserved words) |
 | punctuation | `punctuation.*.oqx` | `delimiter.*` | `{ } ( ) [ ] , : .` — `[ ]` is the bracket lookup (0.17) |
 | comments | `comment.line.double-slash.oqx`, `comment.block.oqx` (the delimiters also `punctuation.definition.comment.*.oqx`) | `comment.line`, `comment.block` | `// to the end of the line`, `/* across lines */` (0.28) |
-| lex errors | `invalid.illegal.oqx` | `invalid` | `=` `&` `\|` `@` `;` `#` — `#` is not a comment (the backtick is no longer an error: it opens a template literal) |
+| lex errors | `invalid.illegal.oqx` | `invalid` | `=` `&` `\|` `;` `#` — `#` is not a comment (the backtick is no longer an error: it opens a template literal; nor is `@`: it is the dereference sigil) |
 
 **Contextual words are colored only in position.** `count` is a consumer before
 `{`, `limit` a clause before a number, `in` an operator before a value, `asc` a

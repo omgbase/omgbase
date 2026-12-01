@@ -445,9 +445,10 @@ pub fn expr_reads_scope_in(e: &Expr, at: usize, up_to: usize) -> bool {
                 .is_some_and(|r| expr_reads_scope_in(r, at, up_to))
                 || args.iter().any(|a| expr_reads_scope_in(a, at, up_to))
         }
-        Expr::Unary { expr, .. } | Expr::Required { expr, .. } | Expr::Present { expr, .. } => {
-            expr_reads_scope_in(expr, at, up_to)
-        }
+        Expr::Unary { expr, .. }
+        | Expr::Required { expr, .. }
+        | Expr::Present { expr, .. }
+        | Expr::Deref { expr, .. } => expr_reads_scope_in(expr, at, up_to),
         Expr::Op(op) => op_reads_scope_in(op, at, up_to),
         Expr::Binary { left, right, .. }
         | Expr::Logical { left, right, .. }
@@ -566,6 +567,10 @@ pub fn expr_raise_free(e: &Expr, ctx: &RuleContext) -> bool {
         Expr::Call { .. } => false,
         Expr::Required { .. } => false, // raises when absent
         Expr::Present { expr, .. } => expr_raise_free(expr, ctx), // total — never raises itself (SEMANTICS §5c)
+        // A dereference (0.31) asks the host: a context with no resolver raises
+        // (§26 rule 2) and a resolver may raise for a target it rejects. Never
+        // raise-free — and so never hoisted, reordered or answered by a probe.
+        Expr::Deref { .. } => false,
         Expr::Op(op) => op_raise_free(op, ctx), // a value-position directive projects: never raise-free
         Expr::Member { recv, .. } => expr_raise_free(recv, ctx),
         Expr::Unary { expr, .. } => expr_raise_free(expr, ctx),

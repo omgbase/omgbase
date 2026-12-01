@@ -79,6 +79,11 @@
 // depth (`parseTemplateLiteral`); the lexer balances the braces, so an
 // interpolation may hold a `{ … }` block or another template literal.
 //
+// The dereference (0.31): `@operand` is a `deref` node — a PRIMARY whose sigil is
+// affixed to one primary operand (`parseDeref`), so every suffix applies after
+// it (`@customer.name` is `(@customer).name`); it is also a receiver, optionally
+// navigated (`parseDerefReceiver`: `@jobs { … }`, `follow @next`).
+//
 // Principle of least surprise, applied to the grammar: a rule a careful user
 // would not predict is a bug. Hence `!` binds tighter than comparison in every
 // position (`!a == b` is `(!a) == b`, as in C); parentheses in `where` group a
@@ -290,7 +295,7 @@ class Parser {
     // (`people[age > 40]` ≡ `people first { where age > 40 }`). Read
     // speculatively: anything else (a parse error, a longer expression) is the
     // body form's business.
-    if (this.at("ident") || this.at("caret") || this.at("binding")) {
+    if (this.at("ident") || this.at("caret") || this.at("binding") || this.at("at")) {
       const save = this.pos;
       try {
         const e = this.parsePostfix();
@@ -713,7 +718,7 @@ class Parser {
         if (e.recv) this.checkGroupExpr(e.recv, valid, where, inCall);
         for (const a of e.args) this.checkGroupExpr(a, valid, where, e.recv === null ? e.name : inCall);
         return;
-      case "unary": case "required": case "present": this.checkGroupExpr(e.expr, valid, where, inCall); return;
+      case "unary": case "required": case "present": case "deref": this.checkGroupExpr(e.expr, valid, where, inCall); return;
       case "binary": case "logical": case "in":
         this.checkGroupExpr(e.left, valid, where, inCall);
         this.checkGroupExpr(e.right, valid, where, inCall);
@@ -877,13 +882,13 @@ class Parser {
   private atFollow(): boolean {
     if (!this.at("ident", "follow")) return false;
     const nx = this.peekAt(1);
-    return !!nx && (nx.type === "ident" || nx.type === "binding" || nx.type === "lparen" || this.atScopeRefAt(1));
+    return !!nx && (nx.type === "ident" || nx.type === "binding" || nx.type === "lparen" || nx.type === "at" || this.atScopeRefAt(1));
   }
 
   // Whether the cursor is at something that can begin a `follow` destination:
   // a name, a binding, a scope reference, or a tuple's `(`.
   private atDestinationStart(): boolean {
-    return this.at("ident") || this.at("binding") || this.at("lparen") || this.atScopeRefAt(0);
+    return this.at("ident") || this.at("binding") || this.at("lparen") || this.at("at") || this.atScopeRefAt(0);
   }
 
   // ---- follow ---------------------------------------------------------------
@@ -949,6 +954,7 @@ class Parser {
       if (t) return t;
       this.fail("expected a collection navigation (a property/relation name) or a tuple `(a, b)`");
     }
+    if (this.at("at")) return this.parseDerefReceiver();
     const start = this.start();
     const levels = this.parseScopeRef();
     if (!this.at("ident")) this.fail("expected a collection navigation (a property/relation name)");
@@ -1273,6 +1279,10 @@ class Parser {
       }
       if (!this.at("ident")) { this.pos = start; return null; }
       receiver = this.parseNavFrom(this.next(), levels, startPos).expr;
+    } else if (this.at("at")) {
+      // A dereference, optionally navigated (`@jobs { … }`, `@"/a.md".leads
+      // count`): a receiver since 0.31 (GRAMMAR §5).
+      receiver = this.parseDerefReceiver();
     } else return null;
 
     const op = this.atBlock();
@@ -1547,7 +1557,7 @@ class Parser {
     if (t.type === "ident") return !CLAUSE_WORDS.has(t.value);
     if (t.type === "kw") return t.value === "is" || t.value === "not"; // the prefix operators
     if (t.type === "number" || t.type === "string" || t.type === "tmpl_start" ||
-        t.type === "binding" || t.type === "lparen" || t.type === "caret") return true;
+        t.type === "binding" || t.type === "lparen" || t.type === "caret" || t.type === "at") return true;
     return t.type === "op" && (t.value === "-" || t.value === "!");
   }
 
@@ -1668,6 +1678,7 @@ class Parser {
     if (t.type === "string") { this.next(); return { kind: "lit", span: [t.pos, t.end], value: t.value }; }
     if (t.type === "tmpl_start") return this.parseTemplateLiteral();
     if (t.type === "binding") { this.next(); return this.bindingNode(t); }
+    if (t.type === "at") return this.parseDeref();
     if (t.type === "lparen") {
       this.next();
       const e = this.parseValueExpr();
@@ -1692,6 +1703,52 @@ class Parser {
       return { kind: "ident", span, name: t.value };
     }
     this.fail(`unexpected ${this.tokDesc()} — expected a value`);
+  }
+
+  // A dereference `@operand` (GRAMMAR §4, since 0.31): the cursor is at the `@`.
+  // The sigil is AFFIXED — its operand's first token starts where the `@` ends,
+  // so whitespace or a comment between them is an error — and it binds to ONE
+  // primary: a string, a template literal, a bare name, an outer reference, a
+  // binding, a parenthesized expression or tuple, or another dereference. A
+  // number and the literal words are not operands, and a call is a head, not a
+  // primary: `@name(args)` is refused with the parenthesized spelling. Every
+  // suffix (`.name`, `!`, `[…]`, a block) is read by the caller, AFTER the node.
+  private parseDeref(): Expr {
+    const at = this.next(); // '@'
+    const t = this.peek();
+    const takes = "`@` takes a string, a template literal, a name, an outer reference, a binding, a parenthesized expression or a tuple (`@\"/a.md\"`, `@customer`, `@^owner`, `@(customer.path)`)";
+    if (t.type === "eof") this.failAt(at.pos, `expected an operand after \`@\` — ${takes}`);
+    if (t.pos !== at.end) {
+      this.failAt(at.pos, "`@` is affixed to its operand: no whitespace or comment may stand between `@` and what it dereferences (`@customer`, `@\"/a.md\"`, `@(customer.path)`)");
+    }
+    let operand: Expr;
+    if (t.type === "at") operand = this.parseDeref();
+    else if (t.type === "ident") {
+      if (LITERAL_WORDS.has(t.value)) this.failAt(at.pos, `\`${t.value}\` is a literal, not something to dereference — ${takes}`);
+      if (this.peekAt(1)?.type === "lparen") {
+        this.failAt(at.pos, `\`@${t.value}(…)\`: \`@\` binds to the name alone and never reaches across a call's parentheses — write \`@(${t.value}(…))\` to dereference the call's result`);
+      }
+      this.next();
+      operand = { kind: "ident", span: [t.pos, t.end], name: t.value };
+    } else if (t.type === "string" || t.type === "tmpl_start" || t.type === "binding" || t.type === "lparen" || t.type === "caret" || this.atAbsoluteRef()) {
+      operand = this.parsePrimary();
+    } else {
+      this.failAt(at.pos, `${this.tokDesc()} cannot follow \`@\` — ${takes}`);
+    }
+    return { kind: "deref", span: [at.pos, operand.span[1]], expr: operand };
+  }
+
+  // A dereference in receiver position (GRAMMAR §5): `deref { "." ident }`.
+  private parseDerefReceiver(): Expr {
+    let expr = this.parseDeref();
+    const start = expr.span[0];
+    while (this.at("dot")) {
+      this.next();
+      if (!this.at("ident")) this.fail("expected a property name after '.'");
+      const name = this.next().value;
+      expr = { kind: "member", span: this.sp(start), recv: expr, name };
+    }
+    return expr;
   }
 
   // A template literal (GRAMMAR §4, since 0.21): the cursor is at the opening
@@ -1775,7 +1832,7 @@ function exprReadsRows(e: Expr): boolean {
     case "lit": case "outer": case "binding": return false;
     case "member": return exprReadsRows(e.recv);
     case "call": return (e.recv ? exprReadsRows(e.recv) : false) || e.args.some(exprReadsRows);
-    case "unary": case "required": case "present": return exprReadsRows(e.expr);
+    case "unary": case "required": case "present": case "deref": return exprReadsRows(e.expr);
     case "binary": case "logical": case "in": return exprReadsRows(e.left) || exprReadsRows(e.right);
     case "range": return (e.lo !== null && exprReadsRows(e.lo)) || (e.hi !== null && exprReadsRows(e.hi));
     case "tuple": return e.items.some(exprReadsRows);
@@ -1792,7 +1849,7 @@ function whereIdents(w: Where, out: Expr[]): void {
       case "lit": case "outer": case "binding": return;
       case "member": walk(e.recv); return;
       case "call": if (e.recv) walk(e.recv); e.args.forEach(walk); return;
-      case "unary": case "required": case "present": walk(e.expr); return;
+      case "unary": case "required": case "present": case "deref": walk(e.expr); return;
       case "binary": case "logical": case "in": walk(e.left); walk(e.right); return;
       case "range": if (e.lo) walk(e.lo); if (e.hi) walk(e.hi); return;
       case "tuple": e.items.forEach(walk); return;
@@ -1816,6 +1873,9 @@ function navKey(e: Expr): string | null {
     case "outer": return e.name;
     case "member": return e.name;
     case "required": case "present": return navKey(e.expr);
+    // A dereference names itself by the navigation it resolves (0.31):
+    // `@customer` → "customer", `@(meta.owner)` → "owner".
+    case "deref": return navKey(e.expr);
     default: return null;
   }
 }
@@ -1833,6 +1893,8 @@ function isNavigation(e: Expr): boolean {
   switch (e.kind) {
     case "ident": case "outer": return true;
     case "member": return isNavigation(e.recv);
+    // A dereference of a navigation counts as the navigation it resolves (0.31).
+    case "deref": return isNavigation(e.expr);
     default: return false;
   }
 }

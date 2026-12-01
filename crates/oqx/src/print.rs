@@ -137,7 +137,8 @@ fn prec(e: &Expr) -> u8 {
         | Expr::Outer { .. }
         | Expr::Binding { .. }
         | Expr::Tuple { .. }
-        | Expr::Template { .. } => PRIMARY,
+        | Expr::Template { .. }
+        | Expr::Deref { .. } => PRIMARY,
         Expr::Member { .. }
         | Expr::Call { .. }
         | Expr::Required { .. }
@@ -255,7 +256,11 @@ fn query(q: &Query) -> Out {
 /// `a..b`, `a in b`, `a or b`) or an aggregate cannot head a receiver.
 fn can_head_block(e: &Expr) -> bool {
     match e {
-        Expr::Ident { .. } | Expr::Outer { .. } | Expr::Binding { .. } | Expr::Tuple { .. } => true,
+        Expr::Ident { .. }
+        | Expr::Outer { .. }
+        | Expr::Binding { .. }
+        | Expr::Tuple { .. }
+        | Expr::Deref { .. } => true,
         Expr::Call { recv, .. } => recv.as_deref().is_none_or(chain_head),
         Expr::Member { recv, .. } => chain_head(recv),
         Expr::Required { expr, .. } | Expr::Present { expr, .. } => chain_head(expr),
@@ -543,6 +548,9 @@ fn expr(e: &Expr) -> Out {
         // Postfix, tightest: anything below postfix level is grouped (`(a + 1)!`).
         Expr::Required { expr: x, .. } => cat(vec![operand(x, POSTFIX), text("!")]),
         Expr::Present { expr: x, .. } => cat(vec![operand(x, POSTFIX), text("?")]),
+        // `@operand` (0.31): the operand bare when it is one of the primary
+        // operand forms of GRAMMAR §4, in parentheses otherwise (`@(a.b)`, `@(5)`).
+        Expr::Deref { expr: x, .. } => cat(vec![text("@"), paren(expr(x), !is_deref_operand(x))]),
         Expr::Op(op) => op_node(op),
         Expr::Binary {
             op, left, right, ..
@@ -610,6 +618,25 @@ fn expr(e: &Expr) -> Out {
 }
 
 // A child expression, parenthesized when its level is below `min`.
+// Whether `e` may stand bare after `@` (GRAMMAR §4 `operand`): a string
+// literal, a template literal, a bare name, an outer reference, a binding, a
+// tuple (self-delimiting) or another dereference. Everything else — a number
+// or a literal word included — is written in parentheses.
+fn is_deref_operand(e: &Expr) -> bool {
+    matches!(
+        e,
+        Expr::Lit {
+            value: Value::Str(_),
+            ..
+        } | Expr::Ident { .. }
+            | Expr::Outer { .. }
+            | Expr::Binding { .. }
+            | Expr::Tuple { .. }
+            | Expr::Template { .. }
+            | Expr::Deref { .. }
+    )
+}
+
 fn operand(e: &Expr, min: u8) -> Out {
     paren(expr(e), prec(e) < min)
 }

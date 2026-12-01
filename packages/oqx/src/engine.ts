@@ -979,30 +979,25 @@ export class InMemoryEngine implements Engine {
 
   // ---- ordering -------------------------------------------------------------
 
-  // A row's sort key is evaluated at most ONCE per key expression, the first
-  // time a comparison needs it, and remembered for the rest of the sort. The
-  // comparator used to evaluate both sides on every comparison — about
-  // 2·n·log n evaluations per key — which is invisible for a field read and
-  // ruinous for a key that is itself a nested query (`order by latest`, with
-  // `latest` a `^docs first { … }` item: each comparison re-ran two scans).
-  // Lazy, not eager: the keys are evaluated in exactly the order the
-  // comparator first asks for them, and a later key only for rows an earlier
-  // key ties, so the first error raised (and whether one is) is unchanged.
+  // Every key expression is evaluated exactly ONCE for every row that reaches
+  // the sort, BEFORE any comparison: row by row in input order, key by key
+  // within a row (SEMANTICS §17, since 0.31). So a key that raises raises
+  // whatever the data — a second key with no ties on the first, a key over a
+  // single row — and the error is the first row's first raising key. The
+  // comparator then only reads the values, so a key that is itself a nested
+  // query (`order by latest`, with `latest` a `^docs first { … }` item) runs
+  // once per row rather than once per comparison.
   private sortScopes(scopes: Scope[], orderBy: OrderSpec[] | null): void {
     if (!orderBy || orderBy.length === 0) return;
-    const memo = orderBy.map(() => new Map<Scope, unknown>());
-    const keyOf = (k: number, s: Scope): unknown => {
-      const seen = memo[k]!;
-      if (seen.has(s)) return seen.get(s);
-      const v = this.evalExpr(orderBy[k]!.expr, s);
-      seen.set(s, v);
-      return v;
-    };
+    const keys = new Map<Scope, unknown[]>();
+    for (const s of scopes) keys.set(s, orderBy.map((spec) => this.evalExpr(spec.expr, s)));
     scopes.sort((a, b) => {
+      const ak = keys.get(a)!;
+      const bk = keys.get(b)!;
       for (let k = 0; k < orderBy.length; k++) {
         const spec = orderBy[k]!;
-        const av = keyOf(k, a);
-        const bv = keyOf(k, b);
+        const av = ak[k];
+        const bv = bk[k];
         // Absent (null/undefined) sorts LAST regardless of direction: `desc`
         // reverses the ordering of PRESENT values only, and must not hoist rows
         // that lack the sort key to the top. (Negating the direction over
@@ -1076,6 +1071,25 @@ export class InMemoryEngine implements Engine {
         if (!Array.isArray(v)) return v;
         const present = v.filter((x: unknown) => x != null);
         return present.length > 0 ? present : undefined;
+      }
+      // `@x` — the dereference (SEMANTICS §26, since 0.31). The operand is a
+      // VALUE (its own errors first); then a context with no resolver raises —
+      // even over an absent operand, so the outcome never depends on the data;
+      // an absent operand is absent without asking the host; a list lifts
+      // pointwise (same length and order, duplicates asked again, an absent in
+      // the position of a missing member, an inner list handed over whole, a
+      // collection-valued answer kept as one member); anything else is asked
+      // once. The answer is returned as the context gave it, so in row position
+      // a lazy handle still reaches `toRows`.
+      case "deref": {
+        const v = this.evalExpr(e.expr, scope);
+        const ctx = this.ctx;
+        if (typeof ctx.resolve !== "function") {
+          throw new OqxError(`\`@\` cannot dereference \`${describe(e.expr)}\`: this data context has no resolver — a host says what an address refers to through \`DataContext.resolve\``, "eval");
+        }
+        const one = (x: unknown): unknown => (x == null ? undefined : ctx.resolve!(x) ?? undefined);
+        if (v == null) return undefined;
+        return Array.isArray(v) ? v.map(one) : one(v);
       }
       // A value-position directive (`jobs first { … }.pay`, the desugared `x[…]`).
       case "op": return this.evalCollectValue(e, scope);
@@ -1359,7 +1373,7 @@ function exprHasRecur(e: Expr): boolean {
     case "ident": return RECUR.has(e.name);
     case "member": return exprHasRecur(e.recv);
     case "call": return (e.recv ? exprHasRecur(e.recv) : false) || e.args.some(exprHasRecur);
-    case "unary": case "required": case "present": return exprHasRecur(e.expr);
+    case "unary": case "required": case "present": case "deref": return exprHasRecur(e.expr);
     case "binary": case "logical": case "in": return exprHasRecur(e.left) || exprHasRecur(e.right);
     case "range": return (e.lo != null && exprHasRecur(e.lo)) || (e.hi != null && exprHasRecur(e.hi));
     case "tuple": return e.items.some(exprHasRecur);

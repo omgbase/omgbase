@@ -5,7 +5,7 @@
   "fileTypes": [
     "oqx"
   ],
-  "version": "0.30",
+  "version": "0.31",
   "patterns": [
     {
       "include": "#expression"
@@ -288,12 +288,12 @@
     },
     "having": {
       "comment": "having",
-      "match": "having(?![A-Za-z0-9_$])(?:(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^(\"'0-9!\\-]|\\.\\.))|(?=[ \\t]+(?:collect|count|first|last|all|any|avg|max|min|sum)[ \\t]*\\())",
+      "match": "having(?![A-Za-z0-9_$])(?:(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^@(\"'0-9!\\-]|\\.\\.))|(?=[ \\t]+(?:collect|count|first|last|all|any|avg|max|min|sum)[ \\t]*\\())",
       "name": "keyword.control.clause.oqx"
     },
     "flatten": {
       "comment": "flatten",
-      "match": "flatten(?![A-Za-z0-9_$])(?:(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^(\"'0-9!\\-]|\\.\\.))|(?=[ \\t]+(?:collect|count|first|last|all|any|avg|max|min|sum)[ \\t]*\\())",
+      "match": "flatten(?![A-Za-z0-9_$])(?:(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^@(\"'0-9!\\-]|\\.\\.))|(?=[ \\t]+(?:collect|count|first|last|all|any|avg|max|min|sum)[ \\t]*\\())",
       "name": "keyword.control.clause.oqx"
     },
     "flatten-as": {
@@ -318,7 +318,7 @@
     },
     "follow": {
       "comment": "follow",
-      "match": "follow(?![A-Za-z0-9_$])(?=[ \\t]+[A-Za-z_$^])",
+      "match": "follow(?![A-Za-z0-9_$])(?=[ \\t]+[A-Za-z_$^@])",
       "name": "keyword.control.clause.oqx"
     },
     "bound": {
@@ -328,7 +328,7 @@
     },
     "follow-option": {
       "comment": "follow-option",
-      "match": "(?:frontier|depth)(?![A-Za-z0-9_$])(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^(\"'0-9!\\-]|\\.\\.))",
+      "match": "(?:frontier|depth)(?![A-Za-z0-9_$])(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^@(\"'0-9!\\-]|\\.\\.))",
       "name": "keyword.control.follow.oqx"
     },
     "order-direction": {
@@ -348,7 +348,7 @@
     },
     "membership": {
       "comment": "membership",
-      "match": "in(?![A-Za-z0-9_$])(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^(\"'0-9!\\-]|\\.\\.))",
+      "match": "in(?![A-Za-z0-9_$])(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^@(\"'0-9!\\-]|\\.\\.))",
       "name": "keyword.operator.membership.oqx"
     },
     "literal": {
@@ -395,6 +395,11 @@
       "comment": "lift",
       "match": "\\^",
       "name": "keyword.operator.lift.oqx"
+    },
+    "deref": {
+      "comment": "deref",
+      "match": "@",
+      "name": "keyword.operator.dereference.oqx"
     },
     "comma": {
       "comment": "comma",
@@ -568,6 +573,9 @@
         },
         {
           "include": "#lift"
+        },
+        {
+          "include": "#deref"
         },
         {
           "include": "#comma"

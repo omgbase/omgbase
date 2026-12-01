@@ -31,7 +31,10 @@ may use the items to its left. Since 0.18 the root scope
 is a row (`^$it` from a top-level row is the host's root object) and `N^name` is
 an absolute outer reference (`0^people`). Since 0.20 a brace after any follow
 destination is that destination's block with the implicit `collect` (`follow
-children { depth 2 }`, `follow ^docs { where … }`). The TypeScript README's tutorial (§10 "Sugar") and `spec/oqx`
+children { depth 2 }`, `follow ^docs { where … }`). Since 0.31 `@x` is the
+**dereference**: the value of `x` handed to the host, which returns what it
+refers to — `@"/sales/x.md".leads`, `@customer.name`, `@(customer.path)`,
+`@jobs { @employer values }` (below). The TypeScript README's tutorial (§10 "Sugar") and `spec/oqx`
 (`GRAMMAR.md` §4, `SEMANTICS.md`) are the full account; both implementations
 run the same fixtures.
 
@@ -109,7 +112,9 @@ Mirrors the reference so the two can be read side by side:
   `build::field`, `build::ident`, `build::lit`, …) producing `Span::EMPTY`
   nodes that print like parsed ones.
 - `engine` — the in-memory engine over a `DataContext` (the seam that binds the
-  language to a data model; the default context is plain `Value`s).
+  language to a data model; the default context is plain `Value`s). Every
+  `order by` key is evaluated once per row, row by row and key by key, before
+  any comparison (SEMANTICS §17).
 - `optimize` — the nested-block optimizer (below).
 - `planner` — the seam for pushing work into a store and finishing the residual
   in memory.
@@ -173,6 +178,70 @@ TypeScript package has the same optional `materialize` hook.
 `InMemoryEngine::with_rules(&[])` is the naive engine;
 `tests/spec.rs` proves optimized ≡ naive (result, or error stage and message)
 over every spec fixture, and `tests/optimize.rs` covers the rules.
+
+## Dereference: `@` and the resolver
+
+`@x` (since 0.31, GRAMMAR §4, SEMANTICS §26) evaluates `x` and hands its value
+to the host, which finds and returns what it refers to: an object named by its
+address (`@"/sales/x.md"`), or a reference held in data (`@customer`). The sigil
+is affixed to one primary and binds tighter than every suffix —
+`@customer.name` is `(@customer).name`, `@jobs { … }` a block over the resolved
+jobs, `@(customer.path)` resolves a nested property's value. An absent operand
+is absent, a target the host does not find is absent (`@x!` requires it), and a
+list lifts pointwise: same length, same order, an absent in the position of a
+missing member, nothing flattened.
+
+The host's side is one optional member of the seam, `DataContext::resolver`,
+returning an `Option<&dyn Resolver>`:
+
+```rust
+use oqx::{DataContext, DefaultContext, Object, Resolver, Result, Value, execute_with};
+
+// The default context takes a function: one present, non-list value in, what
+// it refers to out — `Ok(Value::Undefined)` for nothing, `Err` for a target the
+// host considers ambiguous or malformed.
+let mut roots = Object::new();
+roots.insert("r".to_string(), Value::Array(vec![Value::Object(Object::new())]));
+let ctx = DefaultContext::new(roots).with_resolver(|address| {
+    Ok(match address {
+        Value::Str(s) if s == "/co/acme.md" => Value::Str("Acme".into()),
+        _ => Value::Undefined,
+    })
+});
+assert_eq!(
+    execute_with(r#"r { @"/co/acme.md" values }"#, ctx)?,
+    Value::Array(vec![Value::Str("Acme".into())])
+);
+
+// A context of your own implements `Resolver` and hands itself out.
+struct Store;
+impl Resolver for Store {
+    fn resolve(&self, value: &Value) -> Result<Value> {
+        Ok(match value {
+            Value::Object(_) => value.clone(), // already a row: pass it through
+            _ => Value::Undefined,             // look the address up here
+        })
+    }
+}
+impl DataContext for Store {
+    fn root(&self, _name: &str) -> Value { Value::Undefined }
+    fn get(&self, row: &Value, key: &str) -> Result<Value> { Ok(DefaultContext::read(row, key)) }
+    fn to_rows(&self, value: &Value) -> Vec<Value> { DefaultContext::default().to_rows(value) }
+    fn resolver(&self) -> Option<&dyn Resolver> { Some(self) }
+}
+```
+
+`resolver()` returning `None` — the default — means the context **offers no
+resolver**, which is different from resolving to nothing: every `@` under it is
+an eval error, even over an absent operand, so a query that depends on
+resolution never reads strings as objects. The engine never asks about an
+absent value and calls the resolver once per present member of a list, in
+order; a value that is already an object the context would resolve to comes
+back unchanged (`DefaultContext` applies that pass-through itself, so its
+function sees only addresses). `run_query_with` / `execute_with` are
+`run_query` / `execute` over a context you built. The planners decline a query
+that holds a dereference (`plan::has_deref`), so it is always answered in memory
+under the fallback context, which has the resolver.
 
 ## The AST as a contract
 

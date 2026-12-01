@@ -19,6 +19,8 @@ interface SpecCase {
   tags?: string[];
   notes?: string;
   roots?: Record<string, unknown>;
+  /** Address → value, for `@` (since 0.31): a case that has it runs with the standard resolver; one without runs with none. */
+  refs?: Record<string, unknown>;
   query?: string;
   template?: { strings: string[]; values: unknown[] };
   /** With `expect.ast` / `expect.references`: compare spans too (the default strips them). */
@@ -54,6 +56,7 @@ function validate(file: string, doc: unknown): string[] {
       }
     }
     if (c.roots !== undefined && !isRecord(c.roots)) problems.push(`${at}: \`roots\` must be an object`);
+    if (c.refs !== undefined && !isRecord(c.refs)) problems.push(`${at}: \`refs\` must be an object mapping address strings to values`);
     if (!isRecord(c.expect)) { problems.push(`${at}: missing \`expect\``); return; }
     const kinds = ["result", "error", "ast", "references"].filter((k) => k in (c.expect as Record<string, unknown>));
     const hasError = "error" in c.expect;
@@ -126,9 +129,20 @@ function parseCase(c: SpecCase): { query: Query; values: unknown[] } {
   return { query: parseString(c.query!), values: [] };
 }
 
+/** The standard resolver of a case's `refs` (spec/oqx/README.md): a string is
+ * looked up in `refs`, and every other value that reaches it — a number, a
+ * boolean, an inner list — resolves to nothing. (A non-list object never
+ * reaches it: `DefaultContext` passes it through.) A case without `refs` gets
+ * no resolver at all. */
+function resolverOf(c: SpecCase): ((value: unknown) => unknown) | undefined {
+  const refs = c.refs;
+  if (refs === undefined) return undefined;
+  return (value) => (typeof value === "string" && Object.hasOwn(refs, value) ? refs[value] : undefined);
+}
+
 function execute(c: SpecCase): unknown {
   const { query, values } = parseCase(c);
-  return unwrap(run(query, { values, roots: c.roots ?? {} }));
+  return unwrap(run(query, { values, roots: c.roots ?? {}, resolve: resolverOf(c) }));
 }
 
 // The round-trip law of the canonical printer (spec/oqx/AST.md §6), checked on

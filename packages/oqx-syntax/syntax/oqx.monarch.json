@@ -1,6 +1,6 @@
 {
   "languageId": "oqx",
-  "languageVersion": "0.30",
+  "languageVersion": "0.31",
   "defaultToken": "invalid",
   "tokenPostfix": ".oqx",
   "ignoreCase": false,
@@ -171,11 +171,11 @@
         ]
       ],
       [
-        "having(?![A-Za-z0-9_$])(?:(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^(\"'0-9!\\-]|\\.\\.))|(?=[ \\t]+(?:collect|count|first|last|all|any|avg|max|min|sum)[ \\t]*\\())",
+        "having(?![A-Za-z0-9_$])(?:(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^\\x40(\"'0-9!\\-]|\\.\\.))|(?=[ \\t]+(?:collect|count|first|last|all|any|avg|max|min|sum)[ \\t]*\\())",
         "keyword.clause"
       ],
       [
-        "flatten(?![A-Za-z0-9_$])(?:(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^(\"'0-9!\\-]|\\.\\.))|(?=[ \\t]+(?:collect|count|first|last|all|any|avg|max|min|sum)[ \\t]*\\())",
+        "flatten(?![A-Za-z0-9_$])(?:(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^\\x40(\"'0-9!\\-]|\\.\\.))|(?=[ \\t]+(?:collect|count|first|last|all|any|avg|max|min|sum)[ \\t]*\\())",
         "keyword.clause"
       ],
       [
@@ -195,7 +195,7 @@
         "keyword.consumer"
       ],
       [
-        "follow(?![A-Za-z0-9_$])(?=[ \\t]+[A-Za-z_$^])",
+        "follow(?![A-Za-z0-9_$])(?=[ \\t]+[A-Za-z_$^\\x40])",
         "keyword.clause"
       ],
       [
@@ -203,7 +203,7 @@
         "keyword.clause"
       ],
       [
-        "(?:frontier|depth)(?![A-Za-z0-9_$])(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^(\"'0-9!\\-]|\\.\\.))",
+        "(?:frontier|depth)(?![A-Za-z0-9_$])(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^\\x40(\"'0-9!\\-]|\\.\\.))",
         "keyword.follow"
       ],
       [
@@ -219,7 +219,7 @@
         "keyword.modifier"
       ],
       [
-        "in(?![A-Za-z0-9_$])(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^(\"'0-9!\\-]|\\.\\.))",
+        "in(?![A-Za-z0-9_$])(?![ \\t]*(?:distinct|frontier|collect|flatten|exists|follow|having|offset|select|single|values|count|depth|first|group|limit|order|where|desc|from|none|and|asc|as|by|in|or)(?![A-Za-z0-9_$]))(?=[ \\t]*(?:[A-Za-z_$^\\x40(\"'0-9!\\-]|\\.\\.))",
         "keyword.operator.membership"
       ],
       [
@@ -255,6 +255,10 @@
       [
         "\\^",
         "operator.lift"
+      ],
+      [
+        "\\x40",
+        "operator.deref"
       ],
       [
         ",",

@@ -569,6 +569,149 @@
           "😀"
         ]
       }
+    },
+    {
+      "name": "every key is evaluated before any comparison: a raising second key raises with no ties",
+      "tags": [
+        "order",
+        "eager"
+      ],
+      "notes": "SEMANTICS §17 (since 0.31): every key expression is evaluated once for every row that reaches the sort, so the second key raises although the first key never ties.",
+      "roots": {
+        "rows": [
+          {
+            "a": 2
+          },
+          {
+            "a": 1
+          }
+        ]
+      },
+      "query": "rows { a values order by a, boom(a) }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "unknown function"
+          ]
+        }
+      }
+    },
+    {
+      "name": "every key is evaluated before any comparison: a raising key over a single row raises",
+      "tags": [
+        "order",
+        "eager"
+      ],
+      "notes": "One row needs no comparison; its key is evaluated all the same.",
+      "roots": {
+        "rows": [
+          {
+            "a": 1
+          }
+        ]
+      },
+      "query": "rows { a values order by boom(a) }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "unknown function"
+          ]
+        }
+      }
+    },
+    {
+      "name": "keys are evaluated row by row: the first row's error is the one reported",
+      "tags": [
+        "order",
+        "eager"
+      ],
+      "notes": "Row by row in input order, key by key within a row: the first row's second key (an unknown function) raises before the second row's first key (`a!`, absent there) is reached.",
+      "roots": {
+        "rows": [
+          {
+            "a": 1,
+            "b": 1
+          },
+          {
+            "b": 2
+          }
+        ]
+      },
+      "query": "rows { b values order by a!, boom(b) }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "unknown function"
+          ]
+        }
+      }
+    },
+    {
+      "name": "no rows evaluate no key",
+      "tags": [
+        "order",
+        "eager"
+      ],
+      "roots": {
+        "rows": []
+      },
+      "query": "rows { a values order by boom(a) }",
+      "expect": {
+        "result": []
+      }
+    },
+    {
+      "name": "rows the where rejects do not reach the sort",
+      "tags": [
+        "order",
+        "eager"
+      ],
+      "roots": {
+        "rows": [
+          {
+            "a": 1
+          },
+          {
+            "skip": true
+          }
+        ]
+      },
+      "query": "rows { a values where !skip order by a! }",
+      "expect": {
+        "result": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "a block's order by evaluates every key too",
+      "tags": [
+        "order",
+        "eager"
+      ],
+      "roots": {
+        "docs": [
+          {
+            "kids": [
+              {
+                "a": 1
+              }
+            ]
+          }
+        ]
+      },
+      "query": "docs { ks: kids { a values order by boom(a) } }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "unknown function"
+          ]
+        }
+      }
     }
   ]
 }

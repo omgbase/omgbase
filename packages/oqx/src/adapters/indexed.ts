@@ -23,7 +23,7 @@ import type { Query } from "../ast.ts";
 import type { DataContext } from "../context.ts";
 import { DefaultContext } from "../context.ts";
 import type { Plan, QueryPlanner } from "../planner.ts";
-import { partitionPushable, residualQuery, asEquality, constValue, ROWS_ROOT } from "../plan.ts";
+import { partitionPushable, residualQuery, asEquality, constValue, hasDeref, ROWS_ROOT } from "../plan.ts";
 import type { RowIndex } from "../optimize/hash-index.ts";
 import { HashIndex, intersectPositions } from "../optimize/hash-index.ts";
 
@@ -64,6 +64,8 @@ export class IndexedCollection implements QueryPlanner {
   plan(query: Query, params: readonly unknown[]): Plan | null {
     if (query.source.kind !== "ident" || query.source.name !== this.name) return null;
     if (query.from.length > 0 || query.follow) return null;
+    // A dereference anywhere is the fallback context's to answer (SEMANTICS §26).
+    if (hasDeref(query)) return null;
 
     const { pushed, residual } = partitionPushable(query.where, (e) => {
       const eq = asEquality(e);

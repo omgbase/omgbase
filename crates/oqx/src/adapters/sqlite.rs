@@ -156,6 +156,11 @@ impl<'c> SqliteTable<'c> {
         if !query.from.is_empty() || query.follow.is_some() {
             return None;
         }
+        // A dereference anywhere is the fallback context's to answer (SEMANTICS
+        // §26): the residual runs over plain rows, with no resolver.
+        if crate::plan::has_deref(query) {
+            return None;
+        }
 
         let (pushed, residual) =
             partition_pushable(query.r#where.as_ref(), |e| self.translatable(e));

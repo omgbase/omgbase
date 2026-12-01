@@ -1,0 +1,8933 @@
+{
+  "suite": "deref",
+  "cases": [
+    {
+      "name": "a literal address is the object at that address",
+      "tags": [
+        "value"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @\"/co/acme.md\" values }",
+      "expect": {
+        "result": [
+          {
+            "name": "Acme",
+            "city": "Paris"
+          }
+        ]
+      }
+    },
+    {
+      "name": "member access after a dereference reads the resolved object",
+      "tags": [
+        "value",
+        "binding-strength"
+      ],
+      "notes": "`@\"/co/acme.md\".name` is `(@\"/co/acme.md\").name`: the sigil binds to the string, the member reads the result.",
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @\"/co/acme.md\".name values }",
+      "expect": {
+        "result": [
+          "Acme"
+        ]
+      }
+    },
+    {
+      "name": "a method call after a dereference applies to the resolved value",
+      "tags": [
+        "value",
+        "binding-strength"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @\"/co/acme.md\".name.lower() values }",
+      "expect": {
+        "result": [
+          "acme"
+        ]
+      }
+    },
+    {
+      "name": "a name operand resolves the value of the row's property",
+      "tags": [
+        "value",
+        "absent"
+      ],
+      "notes": "ann's address resolves; bob's target is missing and cy has no `employer`: both are absent, so the key is dropped.",
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, co: @employer }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "co": {
+              "name": "Acme",
+              "city": "Paris"
+            }
+          },
+          {
+            "name": "bob"
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a dereference then a member: @customer.name is (@customer).name",
+      "tags": [
+        "value",
+        "binding-strength"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, co: @employer.name }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "co": "Acme"
+          },
+          {
+            "name": "bob"
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a parenthesized operand resolves a nested property's value",
+      "tags": [
+        "value",
+        "binding-strength"
+      ],
+      "notes": "`@(meta.owner)` resolves the value of `meta.owner`; `@meta.owner` would resolve `meta` and read `owner` of the result.",
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, owner: @(meta.owner).name }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "owner": "Globex"
+          },
+          {
+            "name": "bob"
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "without the parentheses the sigil takes the first name only",
+      "tags": [
+        "value",
+        "binding-strength"
+      ],
+      "notes": "`@meta` hands the `meta` record to the host, which passes a non-list object through unchanged; `.owner` then reads the unresolved string.",
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, owner: @meta.owner }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "owner": "/co/globex.md"
+          },
+          {
+            "name": "bob"
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an outer reference operand resolves the enclosing row's property",
+      "tags": [
+        "value",
+        "outer"
+      ],
+      "roots": {
+        "orders": [
+          {
+            "id": 1,
+            "customer": "/co/acme.md",
+            "lines": [
+              {
+                "sku": "a"
+              },
+              {
+                "sku": "b"
+              }
+            ]
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "orders { id, lines: lines { sku, buyer: @^customer.name } }",
+      "expect": {
+        "result": [
+          {
+            "id": 1,
+            "lines": [
+              {
+                "sku": "a",
+                "buyer": "Acme"
+              },
+              {
+                "sku": "b",
+                "buyer": "Acme"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "an absolute scope reference operand",
+      "tags": [
+        "value",
+        "outer"
+      ],
+      "roots": {
+        "orders": [
+          {
+            "id": 1,
+            "customer": "/co/acme.md",
+            "lines": [
+              {
+                "sku": "a"
+              },
+              {
+                "sku": "b"
+              }
+            ]
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "orders { id, lines: lines { sku, buyer: @1^customer.name } }",
+      "expect": {
+        "result": [
+          {
+            "id": 1,
+            "lines": [
+              {
+                "sku": "a",
+                "buyer": "Acme"
+              },
+              {
+                "sku": "b",
+                "buyer": "Acme"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a binding operand",
+      "tags": [
+        "value",
+        "binding"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "template": {
+        "strings": [
+          "r { @",
+          ".name values }"
+        ],
+        "values": [
+          "/co/acme.md"
+        ]
+      },
+      "expect": {
+        "result": [
+          "Acme"
+        ]
+      }
+    },
+    {
+      "name": "a bound list lifts",
+      "tags": [
+        "list",
+        "binding"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "template": {
+        "strings": [
+          "r { @",
+          " values }"
+        ],
+        "values": [
+          [
+            "/co/acme.md",
+            "/nope",
+            "/co/globex.md"
+          ]
+        ]
+      },
+      "expect": {
+        "result": [
+          [
+            {
+              "name": "Acme",
+              "city": "Paris"
+            },
+            null,
+            {
+              "name": "Globex",
+              "city": "Oslo"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a bound collection heads the query through a dereference",
+      "tags": [
+        "source",
+        "binding"
+      ],
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "template": {
+        "strings": [
+          "@",
+          " { name values }"
+        ],
+        "values": [
+          [
+            "/co/globex.md",
+            "/co/acme.md"
+          ]
+        ]
+      },
+      "expect": {
+        "result": [
+          "Globex",
+          "Acme"
+        ]
+      }
+    },
+    {
+      "name": "a template-literal operand builds the address",
+      "tags": [
+        "value",
+        "template"
+      ],
+      "notes": "cy has no `slug`: the template literal is absent (SEMANTICS §7b), so the dereference is absent without asking the host.",
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "slug": "acme"
+          },
+          {
+            "name": "bob",
+            "slug": "nope"
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, co: @`/co/${slug}.md`.name }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "co": "Acme"
+          },
+          {
+            "name": "bob"
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a dereference inside a template literal's interpolation",
+      "tags": [
+        "value",
+        "template"
+      ],
+      "notes": "The `@` in the template's text is an ordinary character; the one in the interpolation is the sigil.",
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { `${name} @ ${@employer.name}` values }",
+      "expect": {
+        "result": [
+          "ann @ Acme",
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "name": "@@x resolves twice",
+      "tags": [
+        "value",
+        "nested"
+      ],
+      "notes": "`/ptr` resolves to the string `/co/acme.md`, which the outer `@` resolves again.",
+      "roots": {
+        "r": [
+          {
+            "p": "/ptr"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @@p.name values }",
+      "expect": {
+        "result": [
+          "Acme"
+        ]
+      }
+    },
+    {
+      "name": "an already-resolved object passes through unchanged",
+      "tags": [
+        "value",
+        "pass-through"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @@\"/co/acme.md\".name values }",
+      "expect": {
+        "result": [
+          "Acme"
+        ]
+      }
+    },
+    {
+      "name": "a row's own object passes through",
+      "tags": [
+        "value",
+        "pass-through"
+      ],
+      "roots": {
+        "r": [
+          {
+            "co": {
+              "name": "Inline"
+            }
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @co.name values }",
+      "expect": {
+        "result": [
+          "Inline"
+        ]
+      }
+    },
+    {
+      "name": "a dereference as a function argument",
+      "tags": [
+        "value"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, n: size(@jobs) }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "n": 2
+          },
+          {
+            "name": "bob",
+            "n": 3
+          },
+          {
+            "name": "cy",
+            "n": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "a string in a string is not a sigil",
+      "tags": [
+        "lexical"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { \"a@b\" values }",
+      "expect": {
+        "result": [
+          "a@b"
+        ]
+      }
+    },
+    {
+      "name": "an absent operand is absent: missing and null",
+      "tags": [
+        "absent"
+      ],
+      "roots": {
+        "r": [
+          {
+            "e": null
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { x: @e, y: @nope }",
+      "expect": {
+        "result": [
+          {}
+        ]
+      }
+    },
+    {
+      "name": "a missing target is absent, never the unresolved string",
+      "tags": [
+        "absent"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @\"/nope.md\" values }",
+      "expect": {
+        "result": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "navigating from a missing target is absent",
+      "tags": [
+        "absent"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @\"/nope.md\".title values }",
+      "expect": {
+        "result": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "a missing target is falsy in where",
+      "tags": [
+        "absent",
+        "where"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name where !@employer }",
+      "expect": {
+        "result": [
+          {
+            "name": "bob"
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a scalar that is not an address resolves to nothing",
+      "tags": [
+        "absent"
+      ],
+      "notes": "The standard resolver of `refs` resolves strings; a number refers to nothing.",
+      "roots": {
+        "r": [
+          {
+            "n": 5
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @n values }",
+      "expect": {
+        "result": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "postfix ! requires the resolved value",
+      "tags": [
+        "absent",
+        "required"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @\"/nope.md\"! values }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`@\"/nope.md\"!` is absent"
+          ]
+        }
+      }
+    },
+    {
+      "name": "postfix ! over a present target is the target",
+      "tags": [
+        "required"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @\"/co/acme.md\"!.name values }",
+      "expect": {
+        "result": [
+          "Acme"
+        ]
+      }
+    },
+    {
+      "name": "postfix ! on a row's missing target names the expression",
+      "tags": [
+        "absent",
+        "required"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, co: @employer!.name }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`@employer!` is absent"
+          ]
+        }
+      }
+    },
+    {
+      "name": "required member of a resolved object",
+      "tags": [
+        "absent",
+        "required"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { @employer.name! values }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`@employer.name!` is absent"
+          ]
+        }
+      }
+    },
+    {
+      "name": "no resolver: a dereference is an eval error naming the operator",
+      "tags": [
+        "no-resolver"
+      ],
+      "notes": "This case has no `refs`, so its data context offers no resolver (README).",
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { @\"/co/acme.md\" values }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`@`",
+            "no resolver"
+          ]
+        }
+      }
+    },
+    {
+      "name": "no resolver: the error holds even when the operand is absent",
+      "tags": [
+        "no-resolver",
+        "absent"
+      ],
+      "notes": "The outcome never depends on the data: an absent operand does not hide the missing resolver.",
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { @nope values }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`@`",
+            "no resolver"
+          ]
+        }
+      }
+    },
+    {
+      "name": "no resolver: a null operand raises too",
+      "tags": [
+        "no-resolver",
+        "absent"
+      ],
+      "roots": {
+        "r": [
+          {
+            "e": null
+          }
+        ]
+      },
+      "query": "r { @e values }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`@`",
+            "no resolver"
+          ]
+        }
+      }
+    },
+    {
+      "name": "no resolver: an object operand raises too",
+      "tags": [
+        "no-resolver"
+      ],
+      "notes": "Pass-through is the resolver's rule, so without one there is nothing to pass an object through.",
+      "roots": {
+        "r": [
+          {
+            "co": {
+              "name": "Inline"
+            }
+          }
+        ]
+      },
+      "query": "r { @co.name values }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`@`",
+            "no resolver"
+          ]
+        }
+      }
+    },
+    {
+      "name": "no resolver: in where",
+      "tags": [
+        "no-resolver",
+        "where"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "query": "people { name where @employer }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`@`",
+            "no resolver"
+          ]
+        }
+      }
+    },
+    {
+      "name": "no resolver: as the source of the query",
+      "tags": [
+        "no-resolver",
+        "source"
+      ],
+      "query": "@\"/sales/one.md\".leads { who }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`@`",
+            "no resolver"
+          ]
+        }
+      }
+    },
+    {
+      "name": "no resolver: as a block receiver",
+      "tags": [
+        "no-resolver",
+        "receiver"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "query": "people { name, js: @jobs { title } }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`@`",
+            "no resolver"
+          ]
+        }
+      }
+    },
+    {
+      "name": "no resolver: the operand's own error comes first",
+      "tags": [
+        "no-resolver",
+        "order"
+      ],
+      "notes": "The operand is evaluated before the resolver is asked for.",
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { @(boom(1)) values }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "unknown function"
+          ]
+        }
+      }
+    },
+    {
+      "name": "no resolver: the message names the operand",
+      "tags": [
+        "no-resolver"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { @(a.b) values }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`@`",
+            "`a.b`",
+            "no resolver"
+          ]
+        }
+      }
+    },
+    {
+      "name": "an empty refs object is a resolver that finds nothing",
+      "tags": [
+        "absent"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {},
+      "query": "r { @\"/co/acme.md\" values }",
+      "expect": {
+        "result": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "a dereference that is never evaluated never raises",
+      "tags": [
+        "no-resolver"
+      ],
+      "notes": "A dereference is evaluated where it is written; over no rows the select item is not evaluated at all.",
+      "roots": {
+        "r": []
+      },
+      "query": "r { @x values }",
+      "expect": {
+        "result": []
+      }
+    },
+    {
+      "name": "a list lifts pointwise: order, duplicates, a missing member, an object, an inner list",
+      "tags": [
+        "list"
+      ],
+      "notes": "Same length, same order. The duplicate is resolved again; the missing target, the null member, the number and the inner list (handed to the host as ONE value, which the standard resolver does not resolve) leave an absent in their positions; the object passes through.",
+      "roots": {
+        "r": [
+          {
+            "xs": [
+              "/co/acme.md",
+              "/nope",
+              "/co/acme.md",
+              {
+                "name": "inline"
+              },
+              [
+                "/co/acme.md"
+              ],
+              null,
+              5
+            ]
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @xs values }",
+      "expect": {
+        "result": [
+          [
+            {
+              "name": "Acme",
+              "city": "Paris"
+            },
+            null,
+            {
+              "name": "Acme",
+              "city": "Paris"
+            },
+            {
+              "name": "inline"
+            },
+            null,
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "name": "an empty list lifts to an empty list",
+      "tags": [
+        "list"
+      ],
+      "roots": {
+        "r": [
+          {
+            "xs": []
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @xs values }",
+      "expect": {
+        "result": [
+          []
+        ]
+      }
+    },
+    {
+      "name": "a lifted list keeps its length",
+      "tags": [
+        "list",
+        "present"
+      ],
+      "notes": "`@xs?` drops the members whose target is missing (SEMANTICS §5c).",
+      "roots": {
+        "r": [
+          {
+            "xs": [
+              "/co/acme.md",
+              "/nope",
+              "/co/acme.md",
+              {
+                "name": "inline"
+              },
+              [
+                "/co/acme.md"
+              ],
+              null,
+              5
+            ]
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { n: size(@xs), m: size(@xs?) }",
+      "expect": {
+        "result": [
+          {
+            "n": 7,
+            "m": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "a collection-valued target is the collection",
+      "tags": [
+        "list",
+        "collection"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @\"/list\" values }",
+      "expect": {
+        "result": [
+          [
+            {
+              "n": 1
+            },
+            {
+              "n": 2
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a collection-valued target is not flattened under a list lift",
+      "tags": [
+        "list",
+        "collection"
+      ],
+      "roots": {
+        "r": [
+          {
+            "xs": [
+              "/list",
+              "/co/acme.md",
+              "/list"
+            ]
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @xs values }",
+      "expect": {
+        "result": [
+          [
+            [
+              {
+                "n": 1
+              },
+              {
+                "n": 2
+              }
+            ],
+            {
+              "name": "Acme",
+              "city": "Paris"
+            },
+            [
+              {
+                "n": 1
+              },
+              {
+                "n": 2
+              }
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a tuple operand lifts over its elements",
+      "tags": [
+        "list",
+        "tuple"
+      ],
+      "roots": {
+        "r": [
+          {
+            "employer": "/co/globex.md"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @(\"/co/acme.md\", employer, \"/nope\") values }",
+      "expect": {
+        "result": [
+          [
+            {
+              "name": "Acme",
+              "city": "Paris"
+            },
+            {
+              "name": "Globex",
+              "city": "Oslo"
+            },
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "name": "no recursion into the results",
+      "tags": [
+        "list"
+      ],
+      "notes": "`/ptr` resolves to a string and `/jobs/1` to a record holding an address; neither is resolved further.",
+      "roots": {
+        "r": [
+          {
+            "xs": [
+              "/ptr",
+              "/jobs/1"
+            ]
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @xs values }",
+      "expect": {
+        "result": [
+          [
+            "/co/acme.md",
+            {
+              "title": "dev",
+              "employer": "/co/acme.md"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a dereference as a block receiver",
+      "tags": [
+        "receiver"
+      ],
+      "notes": "bob's second address is missing: the lifted list holds an absent there, which is a row like any null element of a list (SEMANTICS §3). cy has no `jobs`: absent yields no rows.",
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, titles: @jobs { title values } }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "titles": [
+              "dev",
+              "ops"
+            ]
+          },
+          {
+            "name": "bob",
+            "titles": [
+              "ops",
+              null,
+              "ops"
+            ]
+          },
+          {
+            "name": "cy",
+            "titles": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "the present members of a lifted receiver",
+      "tags": [
+        "receiver",
+        "present"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, titles: @jobs? { title values } }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "titles": [
+              "dev",
+              "ops"
+            ]
+          },
+          {
+            "name": "bob",
+            "titles": [
+              "ops",
+              "ops"
+            ]
+          },
+          {
+            "name": "cy",
+            "titles": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a block over one resolved object is one record",
+      "tags": [
+        "receiver",
+        "cardinality"
+      ],
+      "notes": "SEMANTICS §3: an object in row position is one row; a missing target yields no rows, and the in-memory context cannot tell that relation was single, so it is `[]`.",
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, co: @employer { name, city } }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "co": {
+              "name": "Acme",
+              "city": "Paris"
+            }
+          },
+          {
+            "name": "bob",
+            "co": []
+          },
+          {
+            "name": "cy",
+            "co": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a block over a scalar target is the cardinality error",
+      "tags": [
+        "receiver",
+        "cardinality"
+      ],
+      "roots": {
+        "r": [
+          {
+            "p": "/ptr"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { x: @p { name } }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "not a collection or an object"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a navigated dereference as a block receiver",
+      "tags": [
+        "receiver",
+        "cardinality"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, cities: @employer.city { $it values } }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "not a collection or an object"
+          ]
+        }
+      }
+    },
+    {
+      "name": "the nested example: each row of the resolved jobs resolves its employer",
+      "tags": [
+        "receiver",
+        "nested"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "dee",
+            "jobs": [
+              "/jobs/2"
+            ]
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { select name, employers: @jobs { @employer values } }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "employers": [
+              {
+                "name": "Acme",
+                "city": "Paris"
+              },
+              {
+                "name": "Globex",
+                "city": "Oslo"
+              }
+            ]
+          },
+          {
+            "name": "dee",
+            "employers": [
+              {
+                "name": "Globex",
+                "city": "Oslo"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a dereference heads a whole query",
+      "tags": [
+        "source"
+      ],
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "@\"/sales/one.md\".leads { who where status == \"open\" }",
+      "expect": {
+        "result": [
+          {
+            "who": "ann"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a whole query over one resolved object is one record",
+      "tags": [
+        "source",
+        "cardinality"
+      ],
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "@\"/co/acme.md\" { name }",
+      "expect": {
+        "result": {
+          "name": "Acme"
+        }
+      }
+    },
+    {
+      "name": "a whole query over a missing target has no rows",
+      "tags": [
+        "source",
+        "absent"
+      ],
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "@\"/nope.md\" { name }",
+      "expect": {
+        "result": []
+      }
+    },
+    {
+      "name": "a whole query over a missing target, navigated",
+      "tags": [
+        "source",
+        "absent"
+      ],
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "@\"/nope.md\".leads { who }",
+      "expect": {
+        "result": []
+      }
+    },
+    {
+      "name": "the clause form reads a dereference as its source",
+      "tags": [
+        "source"
+      ],
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "select who from @\"/sales/one.md\".leads",
+      "expect": {
+        "result": [
+          {
+            "who": "ann"
+          },
+          {
+            "who": "bob"
+          }
+        ]
+      }
+    },
+    {
+      "name": "count over a dereference",
+      "tags": [
+        "source",
+        "consumer"
+      ],
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "@\"/sales/one.md\".leads count",
+      "expect": {
+        "result": 2
+      }
+    },
+    {
+      "name": "count with a block over a dereference",
+      "tags": [
+        "source",
+        "consumer"
+      ],
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "@\"/sales/one.md\".leads count { where status == \"won\" }",
+      "expect": {
+        "result": 1
+      }
+    },
+    {
+      "name": "first over a dereference",
+      "tags": [
+        "source",
+        "consumer"
+      ],
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "@\"/sales/one.md\".leads first { who }",
+      "expect": {
+        "result": {
+          "who": "ann"
+        }
+      }
+    },
+    {
+      "name": "exists over a dereference",
+      "tags": [
+        "source",
+        "consumer"
+      ],
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "@\"/sales/one.md\".leads exists { status == \"lost\" }",
+      "expect": {
+        "result": false
+      }
+    },
+    {
+      "name": "none over a missing target",
+      "tags": [
+        "source",
+        "consumer",
+        "absent"
+      ],
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "@\"/nope.md\" none",
+      "expect": {
+        "result": true
+      }
+    },
+    {
+      "name": "a bracket lookup over a dereference",
+      "tags": [
+        "receiver",
+        "bracket"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, t: @jobs[0].title }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "t": "dev"
+          },
+          {
+            "name": "bob",
+            "t": "ops"
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a predicate bracket over a dereferenced source",
+      "tags": [
+        "source",
+        "bracket"
+      ],
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "@\"/sales/one.md\".leads[status == \"won\"]",
+      "expect": {
+        "result": {
+          "who": "bob",
+          "status": "won"
+        }
+      }
+    },
+    {
+      "name": "a consumer test over a dereference in where",
+      "tags": [
+        "where",
+        "consumer"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name where @jobs exists { title == \"dev\" } }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a count test over a dereference in where",
+      "tags": [
+        "where",
+        "consumer"
+      ],
+      "notes": "bob's lifted list has three members, one of them absent; a null element is a row.",
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name where @jobs count > 2 }",
+      "expect": {
+        "result": [
+          {
+            "name": "bob"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a value-position count over a dereference",
+      "tags": [
+        "receiver",
+        "consumer"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, n: @jobs count { where title == \"ops\" } }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "n": 1
+          },
+          {
+            "name": "bob",
+            "n": 2
+          },
+          {
+            "name": "cy",
+            "n": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "a re-projection through a dereference",
+      "tags": [
+        "from"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { title values from @jobs? }",
+      "expect": {
+        "result": [
+          "dev",
+          "ops",
+          "ops",
+          "ops"
+        ]
+      }
+    },
+    {
+      "name": "a dereference in where",
+      "tags": [
+        "where"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name where @employer.city == \"Paris\" }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a leading dereference of a name is a projection, keyed by the name",
+      "tags": [
+        "select",
+        "naming"
+      ],
+      "notes": "GRAMMAR §2/§3: a dereference of a navigation counts as the navigation; its key is the last segment of what it resolves.",
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { @employer }",
+      "expect": {
+        "result": [
+          {
+            "employer": {
+              "name": "Acme",
+              "city": "Paris"
+            }
+          },
+          {},
+          {}
+        ]
+      }
+    },
+    {
+      "name": "a leading dereferenced navigation is a projection, keyed by its last segment",
+      "tags": [
+        "select",
+        "naming"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { @employer.name }",
+      "expect": {
+        "result": [
+          {
+            "name": "Acme"
+          },
+          {},
+          {}
+        ]
+      }
+    },
+    {
+      "name": "a parenthesized navigation operand keys by its last segment",
+      "tags": [
+        "select",
+        "naming"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, @(meta.owner) }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "owner": {
+              "name": "Globex",
+              "city": "Oslo"
+            }
+          },
+          {
+            "name": "bob"
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a leading dereference of a literal is a predicate",
+      "tags": [
+        "where",
+        "naming"
+      ],
+      "notes": "A where-first body: the resolved object is truthy for every row.",
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { @\"/co/acme.md\" }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an unaliased dereference of a literal needs an alias",
+      "tags": [
+        "select",
+        "naming"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, @\"/co/acme.md\" }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "needs an alias"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a dereference in order by",
+      "tags": [
+        "order"
+      ],
+      "roots": {
+        "emp": [
+          {
+            "n": "a",
+            "co": "/co/globex.md"
+          },
+          {
+            "n": "b",
+            "co": "/co/acme.md"
+          },
+          {
+            "n": "c",
+            "co": "/co/acme.md"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "emp { n values order by @co.name, n desc }",
+      "expect": {
+        "result": [
+          "c",
+          "b",
+          "a"
+        ]
+      }
+    },
+    {
+      "name": "order by a missing target sorts last",
+      "tags": [
+        "order",
+        "absent"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name values order by @employer.name desc }",
+      "expect": {
+        "result": [
+          "ann",
+          "bob",
+          "cy"
+        ]
+      }
+    },
+    {
+      "name": "a dereference in a group by key",
+      "tags": [
+        "group"
+      ],
+      "roots": {
+        "emp": [
+          {
+            "n": "a",
+            "co": "/co/globex.md"
+          },
+          {
+            "n": "b",
+            "co": "/co/acme.md"
+          },
+          {
+            "n": "c",
+            "co": "/co/acme.md"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "emp { group by city: @co.city }",
+      "expect": {
+        "result": [
+          {
+            "city": "Oslo",
+            "count": 1
+          },
+          {
+            "city": "Paris",
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "an unaliased dereference key is named by what it resolves",
+      "tags": [
+        "group",
+        "naming",
+        "identity"
+      ],
+      "notes": "Two rows whose addresses resolve to one object fall in one group: key values compare as identities (SEMANTICS §16, §24).",
+      "roots": {
+        "emp": [
+          {
+            "n": "a",
+            "co": "/co/globex.md"
+          },
+          {
+            "n": "b",
+            "co": "/co/acme.md"
+          },
+          {
+            "n": "c",
+            "co": "/co/acme.md"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "emp { select co, ns: n group by @co }",
+      "expect": {
+        "result": [
+          {
+            "co": {
+              "name": "Globex",
+              "city": "Oslo"
+            },
+            "ns": [
+              "a"
+            ]
+          },
+          {
+            "co": {
+              "name": "Acme",
+              "city": "Paris"
+            },
+            "ns": [
+              "b",
+              "c"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a dereference in flatten binds the name it resolves",
+      "tags": [
+        "flatten",
+        "naming"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, t: jobs.title flatten @jobs }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "t": "dev"
+          },
+          {
+            "name": "ann",
+            "t": "ops"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a dereference in flatten with a name",
+      "tags": [
+        "flatten"
+      ],
+      "notes": "SEMANTICS §25: one row per element — bob's missing target is an element whose value is absent — and an absent value is one row with the name absent.",
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, t: j.title flatten @jobs as j }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "t": "dev"
+          },
+          {
+            "name": "ann",
+            "t": "ops"
+          },
+          {
+            "name": "bob",
+            "t": "ops"
+          },
+          {
+            "name": "bob"
+          },
+          {
+            "name": "bob",
+            "t": "ops"
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "distinct over resolved values keeps one per identity",
+      "tags": [
+        "distinct",
+        "identity"
+      ],
+      "roots": {
+        "emp": [
+          {
+            "n": "a",
+            "co": "/co/globex.md"
+          },
+          {
+            "n": "b",
+            "co": "/co/acme.md"
+          },
+          {
+            "n": "c",
+            "co": "/co/acme.md"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "emp distinct { @co values }",
+      "expect": {
+        "result": [
+          {
+            "name": "Globex",
+            "city": "Oslo"
+          },
+          {
+            "name": "Acme",
+            "city": "Paris"
+          }
+        ]
+      }
+    },
+    {
+      "name": "distinct over the rows of a lifted list",
+      "tags": [
+        "distinct",
+        "identity"
+      ],
+      "roots": {
+        "r": [
+          {
+            "xs": [
+              "/co/acme.md",
+              "/co/globex.md",
+              "/co/acme.md"
+            ]
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @xs distinct { } values }",
+      "expect": {
+        "result": [
+          [
+            {
+              "name": "Acme",
+              "city": "Paris"
+            },
+            {
+              "name": "Globex",
+              "city": "Oslo"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "name": "is compares resolved values",
+      "tags": [
+        "identity"
+      ],
+      "roots": {
+        "r": [
+          {
+            "a": "/co/acme.md",
+            "b": "/co/acme.md",
+            "c": "/co/globex.md"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { same: @a is @b, other: @a is @c, self: @a is \"/co/acme.md\" }",
+      "expect": {
+        "result": [
+          {
+            "same": true,
+            "other": false,
+            "self": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "equality over resolved scalars",
+      "tags": [
+        "equality"
+      ],
+      "roots": {
+        "r": [
+          {
+            "p": "/ptr"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @p == \"/co/acme.md\" values }",
+      "expect": {
+        "result": [
+          true
+        ]
+      }
+    },
+    {
+      "name": "membership in a resolved list",
+      "tags": [
+        "value"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { 2 in @\"/list\" { n values } values }",
+      "expect": {
+        "result": [
+          true
+        ]
+      }
+    },
+    {
+      "name": "a dereference as a follow destination",
+      "tags": [
+        "follow"
+      ],
+      "notes": "Each frontier row's `next` is resolved; `/n/c` has none, so the walk ends.",
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "@\"/n/a\" { id values follow @next }",
+      "expect": {
+        "result": [
+          "a",
+          "b",
+          "c"
+        ]
+      }
+    },
+    {
+      "name": "a dereference as a follow destination block",
+      "tags": [
+        "follow"
+      ],
+      "roots": {
+        "start": [
+          {
+            "id": "a",
+            "next": "/n/b"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "start { id, d: $depth follow @next { depth 2 } }",
+      "expect": {
+        "result": [
+          {
+            "id": "a",
+            "d": 1
+          },
+          {
+            "id": "b",
+            "d": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "a lifted list as a follow destination",
+      "tags": [
+        "follow",
+        "list"
+      ],
+      "notes": "The walk visits b (which leads to c) and then c; without `distinct` an occurrence is per path.",
+      "roots": {
+        "start": [
+          {
+            "id": "root",
+            "kids": [
+              "/k/b",
+              "/k/c"
+            ]
+          }
+        ]
+      },
+      "refs": {
+        "/k/b": {
+          "id": "b",
+          "kids": [
+            "/k/c"
+          ]
+        },
+        "/k/c": {
+          "id": "c"
+        }
+      },
+      "query": "start { id values follow @kids }",
+      "expect": {
+        "result": [
+          "root",
+          "b",
+          "c",
+          "c"
+        ]
+      }
+    },
+    {
+      "name": "a select alias inside an operand is substituted",
+      "tags": [
+        "alias"
+      ],
+      "notes": "SEMANTICS §14: `addr` in the item to its right is the alias, so `@addr` resolves the row's `employer`.",
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { addr: employer, co: @addr.name }",
+      "expect": {
+        "result": [
+          {
+            "addr": "/co/acme.md",
+            "co": "Acme"
+          },
+          {
+            "addr": "/co/nope.md"
+          },
+          {}
+        ]
+      }
+    },
+    {
+      "name": "where reads an alias whose value is a dereference",
+      "tags": [
+        "alias",
+        "where"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "ann",
+            "employer": "/co/acme.md",
+            "jobs": [
+              "/jobs/1",
+              "/jobs/2"
+            ],
+            "meta": {
+              "owner": "/co/globex.md"
+            }
+          },
+          {
+            "name": "bob",
+            "employer": "/co/nope.md",
+            "jobs": [
+              "/jobs/2",
+              "/jobs/404",
+              "/jobs/2"
+            ]
+          },
+          {
+            "name": "cy"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "people { name, co: @employer where co.city == \"Paris\" }",
+      "expect": {
+        "result": [
+          {
+            "name": "ann",
+            "co": {
+              "name": "Acme",
+              "city": "Paris"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a correlated equality whose outer side is a dereference",
+      "tags": [
+        "optimizer"
+      ],
+      "notes": "`/ptr` resolves to the address `/co/acme.md`. A dereference may raise, so no engine may answer this equality by hoisting its outer side; planned and naive agree.",
+      "roots": {
+        "orders": [
+          {
+            "id": 1,
+            "ptr": "/ptr"
+          },
+          {
+            "id": 2,
+            "ptr": "/zip"
+          }
+        ],
+        "cos": [
+          {
+            "addr": "/co/globex.md",
+            "name": "Globex"
+          },
+          {
+            "addr": "/co/acme.md",
+            "name": "Acme"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "orders { id, co: ^cos first { name where addr == @^ptr } }",
+      "expect": {
+        "result": [
+          {
+            "id": 1,
+            "co": {
+              "name": "Acme"
+            }
+          },
+          {
+            "id": 2,
+            "co": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a correlated equality whose local side is a dereference",
+      "tags": [
+        "optimizer"
+      ],
+      "roots": {
+        "orders": [
+          {
+            "id": 1,
+            "city": "Oslo"
+          },
+          {
+            "id": 2,
+            "city": "Rome"
+          }
+        ],
+        "cos": [
+          {
+            "addr": "/co/globex.md",
+            "name": "Globex"
+          },
+          {
+            "addr": "/co/acme.md",
+            "name": "Acme"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "orders { id, n: ^cos count { where @addr.city == ^city } }",
+      "expect": {
+        "result": [
+          {
+            "id": 1,
+            "n": 1
+          },
+          {
+            "id": 2,
+            "n": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "no resolver: a dereference in a block over no rows is never evaluated",
+      "tags": [
+        "no-resolver",
+        "optimizer"
+      ],
+      "notes": "The block has no rows, so its `where` — and the dereference in it — is never evaluated: nothing may evaluate the outer side ahead of the rows.",
+      "roots": {
+        "orders": [
+          {
+            "id": 1,
+            "ptr": "/ptr"
+          }
+        ],
+        "cos": []
+      },
+      "query": "orders { id, n: ^cos count { where addr == @^ptr } }",
+      "expect": {
+        "result": [
+          {
+            "id": 1,
+            "n": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "no resolver: a dereference in a block that has rows raises",
+      "tags": [
+        "no-resolver",
+        "optimizer"
+      ],
+      "roots": {
+        "orders": [
+          {
+            "id": 1,
+            "ptr": "/ptr"
+          }
+        ],
+        "cos": [
+          {
+            "addr": "/co/globex.md",
+            "name": "Globex"
+          },
+          {
+            "addr": "/co/acme.md",
+            "name": "Acme"
+          }
+        ]
+      },
+      "query": "orders { id, n: ^cos count { where addr == @^ptr } }",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`@`",
+            "no resolver"
+          ]
+        }
+      }
+    },
+    {
+      "name": "the sigil is affixed: whitespace after @ is a parse error",
+      "tags": [
+        "parse"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @ x values }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "`@`",
+            "affixed"
+          ]
+        }
+      }
+    },
+    {
+      "name": "the sigil is affixed: before a string",
+      "tags": [
+        "parse"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @ \"/a.md\" values }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "`@`",
+            "affixed"
+          ]
+        }
+      }
+    },
+    {
+      "name": "the sigil is affixed: a comment between is a parse error",
+      "tags": [
+        "parse"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @/* c */x values }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "`@`",
+            "affixed"
+          ]
+        }
+      }
+    },
+    {
+      "name": "the sigil is affixed: a newline between is a parse error",
+      "tags": [
+        "parse"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @\nx values }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "`@`",
+            "affixed"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a number is not an operand",
+      "tags": [
+        "parse"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @5 values }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "`@` takes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "true is not an operand",
+      "tags": [
+        "parse"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @true values }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "`@` takes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "false is not an operand",
+      "tags": [
+        "parse"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @false values }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "`@` takes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "null is not an operand",
+      "tags": [
+        "parse"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @null values }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "`@` takes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a keyword is not an operand",
+      "tags": [
+        "parse"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @where values }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "`@` takes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "an operator is not an operand",
+      "tags": [
+        "parse"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @-x values }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "`@` takes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a call is not an operand: @f(x) names the parenthesized form",
+      "tags": [
+        "parse"
+      ],
+      "notes": "A call is a head, not a primary: `@` never reaches across a call's parentheses.",
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @f(x) values }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "`@`",
+            "@(f("
+          ]
+        }
+      }
+    },
+    {
+      "name": "a lone @ needs an operand",
+      "tags": [
+        "parse"
+      ],
+      "query": "@",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "operand",
+            "`@`"
+          ]
+        }
+      }
+    },
+    {
+      "name": "an @ at the end of a body needs an operand",
+      "tags": [
+        "parse"
+      ],
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { x: @ }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "`@`"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a parenthesized call is an operand",
+      "tags": [
+        "value",
+        "binding-strength"
+      ],
+      "roots": {
+        "r": [
+          {
+            "xs": [
+              "/co/acme.md",
+              "/co/globex.md"
+            ]
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @(first(xs)).name values }",
+      "expect": {
+        "result": [
+          "Acme"
+        ]
+      }
+    },
+    {
+      "name": "a parenthesized expression is an operand",
+      "tags": [
+        "value",
+        "binding-strength"
+      ],
+      "roots": {
+        "r": [
+          {
+            "b": "/co/globex.md"
+          }
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { @(a or b).name values }",
+      "expect": {
+        "result": [
+          "Globex"
+        ]
+      }
+    },
+    {
+      "name": "prefix operators apply to the whole chain",
+      "tags": [
+        "value",
+        "binding-strength"
+      ],
+      "roots": {
+        "r": [
+          {
+            "a": "/one"
+          }
+        ]
+      },
+      "refs": {
+        "/one": {
+          "n": 1
+        }
+      },
+      "query": "r { -@a.n values }",
+      "expect": {
+        "result": [
+          -1
+        ]
+      }
+    },
+    {
+      "name": "a bound is not a dereference",
+      "tags": [
+        "parse"
+      ],
+      "notes": "GRAMMAR §3: a bound is a number literal, a binding or an outer reference.",
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "refs": {
+        "/co/acme.md": {
+          "name": "Acme",
+          "city": "Paris"
+        },
+        "/co/globex.md": {
+          "name": "Globex",
+          "city": "Oslo"
+        },
+        "/sales/one.md": {
+          "title": "One",
+          "leads": [
+            {
+              "who": "ann",
+              "status": "open"
+            },
+            {
+              "who": "bob",
+              "status": "won"
+            }
+          ]
+        },
+        "/jobs/1": {
+          "title": "dev",
+          "employer": "/co/acme.md"
+        },
+        "/jobs/2": {
+          "title": "ops",
+          "employer": "/co/globex.md"
+        },
+        "/list": [
+          {
+            "n": 1
+          },
+          {
+            "n": 2
+          }
+        ],
+        "/ptr": "/co/acme.md",
+        "/n/a": {
+          "id": "a",
+          "next": "/n/b"
+        },
+        "/n/b": {
+          "id": "b",
+          "next": "/n/c"
+        },
+        "/n/c": {
+          "id": "c"
+        }
+      },
+      "query": "r { name limit @n }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "limit"
+          ]
+        }
+      }
+    },
+    {
+      "name": "ast: a dereference is a deref node over its operand",
+      "tags": [
+        "ast"
+      ],
+      "query": "r { x: @a }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "x",
+              "expr": {
+                "kind": "deref",
+                "expr": {
+                  "kind": "ident",
+                  "name": "a"
+                }
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a suffix applies after the dereference; a parenthesized operand keeps no grouping node",
+      "tags": [
+        "ast",
+        "binding-strength"
+      ],
+      "query": "r { @(a.b).c values }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "c",
+              "expr": {
+                "kind": "member",
+                "recv": {
+                  "kind": "deref",
+                  "expr": {
+                    "kind": "member",
+                    "recv": {
+                      "kind": "ident",
+                      "name": "a"
+                    },
+                    "name": "b"
+                  }
+                },
+                "name": "c"
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": true,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: @@x! is required over a deref over a deref",
+      "tags": [
+        "ast",
+        "binding-strength"
+      ],
+      "query": "r { @@x! values }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "x",
+              "expr": {
+                "kind": "required",
+                "expr": {
+                  "kind": "deref",
+                  "expr": {
+                    "kind": "deref",
+                    "expr": {
+                      "kind": "ident",
+                      "name": "x"
+                    }
+                  }
+                }
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": true,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a navigated dereference is the source of a whole query",
+      "tags": [
+        "ast",
+        "source"
+      ],
+      "query": "@\"/a.md\".leads count",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "member",
+            "recv": {
+              "kind": "deref",
+              "expr": {
+                "kind": "lit",
+                "value": "/a.md"
+              }
+            },
+            "name": "leads"
+          },
+          "from": [],
+          "where": null,
+          "select": [],
+          "orderBy": null,
+          "consumer": "count",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a block over a dereference is an op whose receiver is the deref",
+      "tags": [
+        "ast",
+        "receiver"
+      ],
+      "query": "people { employers: @jobs { @employer values } }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "people"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "collect",
+              "name": "employers",
+              "op": {
+                "kind": "op",
+                "receiver": {
+                  "kind": "deref",
+                  "expr": {
+                    "kind": "ident",
+                    "name": "jobs"
+                  }
+                },
+                "op": "collect",
+                "countCmp": null,
+                "distinct": false,
+                "sub": {
+                  "kind": "subquery",
+                  "from": [],
+                  "where": null,
+                  "select": [
+                    {
+                      "kind": "field",
+                      "name": "employer",
+                      "expr": {
+                        "kind": "deref",
+                        "expr": {
+                          "kind": "ident",
+                          "name": "employer"
+                        }
+                      },
+                      "lift": 0
+                    }
+                  ],
+                  "orderBy": null,
+                  "follow": null,
+                  "frontier": null,
+                  "depth": null,
+                  "flatten": [],
+                  "groupBy": null,
+                  "having": null,
+                  "values": true,
+                  "limit": null,
+                  "offset": null
+                }
+              }
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: an outer reference and a tuple as operands",
+      "tags": [
+        "ast"
+      ],
+      "query": "r { ks: kids { @^owner values }, both: @(a, b) }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "collect",
+              "name": "ks",
+              "op": {
+                "kind": "op",
+                "receiver": {
+                  "kind": "ident",
+                  "name": "kids"
+                },
+                "op": "collect",
+                "countCmp": null,
+                "distinct": false,
+                "sub": {
+                  "kind": "subquery",
+                  "from": [],
+                  "where": null,
+                  "select": [
+                    {
+                      "kind": "field",
+                      "name": "owner",
+                      "expr": {
+                        "kind": "deref",
+                        "expr": {
+                          "kind": "outer",
+                          "levels": 1,
+                          "name": "owner"
+                        }
+                      },
+                      "lift": 0
+                    }
+                  ],
+                  "orderBy": null,
+                  "follow": null,
+                  "frontier": null,
+                  "depth": null,
+                  "flatten": [],
+                  "groupBy": null,
+                  "having": null,
+                  "values": true,
+                  "limit": null,
+                  "offset": null
+                }
+              }
+            },
+            {
+              "kind": "field",
+              "name": "both",
+              "expr": {
+                "kind": "deref",
+                "expr": {
+                  "kind": "tuple",
+                  "items": [
+                    {
+                      "kind": "ident",
+                      "name": "a"
+                    },
+                    {
+                      "kind": "ident",
+                      "name": "b"
+                    }
+                  ]
+                }
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a binding operand",
+      "tags": [
+        "ast",
+        "binding"
+      ],
+      "template": {
+        "strings": [
+          "r { x: @",
+          " }"
+        ],
+        "values": [
+          "/a.md"
+        ]
+      },
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "x",
+              "expr": {
+                "kind": "deref",
+                "expr": {
+                  "kind": "binding",
+                  "index": 0
+                }
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a dereference as a follow destination",
+      "tags": [
+        "ast",
+        "follow"
+      ],
+      "query": "t { id follow @next }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "t"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "id",
+              "expr": {
+                "kind": "ident",
+                "name": "id"
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": {
+            "kind": "follow",
+            "destinations": [
+              {
+                "kind": "deref",
+                "expr": {
+                  "kind": "ident",
+                  "name": "next"
+                }
+              }
+            ],
+            "distinct": false
+          },
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: spans run from the @ to the end of the operand",
+      "tags": [
+        "ast",
+        "spans"
+      ],
+      "notes": "The `deref` spans `@(a.b)`; its operand takes the span of its parentheses; the `.c` belongs to the enclosing `member`.",
+      "query": "x { @(a.b).c values }",
+      "spans": true,
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "span": [
+            0,
+            21
+          ],
+          "source": {
+            "kind": "ident",
+            "span": [
+              0,
+              1
+            ],
+            "name": "x"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "span": [
+                4,
+                12
+              ],
+              "name": "c",
+              "lift": 0,
+              "expr": {
+                "kind": "member",
+                "span": [
+                  4,
+                  12
+                ],
+                "name": "c",
+                "recv": {
+                  "kind": "deref",
+                  "span": [
+                    4,
+                    10
+                  ],
+                  "expr": {
+                    "kind": "member",
+                    "span": [
+                      5,
+                      10
+                    ],
+                    "recv": {
+                      "kind": "ident",
+                      "span": [
+                        6,
+                        7
+                      ],
+                      "name": "a"
+                    },
+                    "name": "b"
+                  }
+                }
+              }
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": true,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "references: a dereference reads exactly what its operand reads",
+      "tags": [
+        "references"
+      ],
+      "notes": "`@employer.name` references `employer` only — the resolved object is not a row of any scope, so `.name` is not part of the name; `@(meta.owner)` references the navigation it resolves.",
+      "query": "people { name, co: @employer.name, o: @(meta.owner) where @boss.active }",
+      "expect": {
+        "references": [
+          {
+            "name": "name",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "people",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "employer",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "people",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "meta.owner",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "people",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "people",
+            "clause": "source",
+            "scope": {
+              "depth": 0,
+              "steps": []
+            }
+          },
+          {
+            "name": "boss",
+            "clause": "where",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "people",
+                  "depth": 1
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "references: a block over a dereference scopes its names to the deref step",
+      "tags": [
+        "references",
+        "receiver"
+      ],
+      "query": "people { es: @jobs { employer, up: @^manager } }",
+      "expect": {
+        "references": [
+          {
+            "name": "jobs",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "people",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "employer",
+            "clause": "select",
+            "scope": {
+              "depth": 2,
+              "steps": [
+                {
+                  "expr": "people",
+                  "depth": 1
+                },
+                {
+                  "expr": "@jobs",
+                  "depth": 2
+                }
+              ]
+            }
+          },
+          {
+            "name": "manager",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "people",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "people",
+            "clause": "source",
+            "scope": {
+              "depth": 0,
+              "steps": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "references: a literal address at the source reads no name",
+      "tags": [
+        "references",
+        "source"
+      ],
+      "query": "@\"/x.md\".leads { who }",
+      "expect": {
+        "references": [
+          {
+            "name": "who",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "@\"/x.md\".leads",
+                  "depth": 1
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "references: a dereferenced root name at the source",
+      "tags": [
+        "references",
+        "source"
+      ],
+      "notes": "`@roots` reads the root name `roots`; `.people` navigates what it resolved to.",
+      "query": "@roots.people { name }",
+      "expect": {
+        "references": [
+          {
+            "name": "name",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "@roots.people",
+                  "depth": 1
+                }
+              ]
+            }
+          },
+          {
+            "name": "roots",
+            "clause": "source",
+            "scope": {
+              "depth": 0,
+              "steps": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "references: spans are the operand's",
+      "tags": [
+        "references",
+        "spans"
+      ],
+      "query": "people { co: @employer.name where @(meta.owner) }",
+      "spans": true,
+      "expect": {
+        "references": [
+          {
+            "name": "employer",
+            "clause": "select",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "people",
+                  "depth": 1
+                }
+              ]
+            },
+            "span": [
+              14,
+              22
+            ]
+          },
+          {
+            "name": "people",
+            "clause": "source",
+            "scope": {
+              "depth": 0,
+              "steps": []
+            },
+            "span": [
+              0,
+              6
+            ]
+          },
+          {
+            "name": "meta.owner",
+            "clause": "where",
+            "scope": {
+              "depth": 1,
+              "steps": [
+                {
+                  "expr": "people",
+                  "depth": 1
+                }
+              ]
+            },
+            "span": [
+              35,
+              47
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

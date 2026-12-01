@@ -42,6 +42,7 @@ export type TokType =
   | "comma"
   | "colon"
   | "caret" // ^ — one-scope lift marker
+  | "at" // @ — the dereference sigil (since 0.31), affixed to the operand after it
   | "dot"
   | "range" // `..` (inclusive) or `...` (exclusive end) — a Ruby-style range operator (value carries which)
   | "op" // == != <= >= < > && || ! + - * / % ~ ~* !~ !~*  (value carries the operator)
@@ -211,6 +212,10 @@ function lexFragment(src: string, base: number, out: Token[]): void {
     if (c === ",") { push("comma", c, i, i + 1); i++; continue; }
     if (c === ":") { push("colon", c, i, i + 1); i++; continue; }
     if (c === "^") { push("caret", c, i, i + 1); i++; continue; }
+    // The dereference sigil (0.31). The parser checks that its operand is
+    // AFFIXED (the next token starts where this one ends), so whitespace or a
+    // comment between them is a parse error rather than a silent reading.
+    if (c === "@") { push("at", c, i, i + 1); i++; continue; }
 
     // range operator — `...` (exclusive end) or `..` (inclusive), longest first.
     // Scanned before the dot rule so `a..b` never looks like member navigation,

@@ -108,6 +108,7 @@ export const CHILDREN: { readonly [K in AstKind]: readonly ChildKey[] } = {
   unary: [{ key: "expr" }],
   required: [{ key: "expr" }],
   present: [{ key: "expr" }],
+  deref: [{ key: "expr" }],
   binary: [{ key: "left" }, { key: "right" }],
   logical: [{ key: "left" }, { key: "right" }],
   in: [{ key: "left" }, { key: "right" }],

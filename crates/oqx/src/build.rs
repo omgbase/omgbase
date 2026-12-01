@@ -72,6 +72,13 @@ pub fn present(expr: Expr) -> Expr {
         span: Span::EMPTY,
     }
 }
+/// `@expr` — the dereference (SEMANTICS §26): the host resolves the operand's value.
+pub fn deref(expr: Expr) -> Expr {
+    Expr::Deref {
+        expr: Box::new(expr),
+        span: Span::EMPTY,
+    }
+}
 
 pub fn unary(op: UnaryOp, expr: Expr) -> Expr {
     Expr::Unary {

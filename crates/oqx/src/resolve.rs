@@ -625,6 +625,10 @@ where
             expr: go(expr)?,
             span,
         },
+        Expr::Deref { expr, span } => Expr::Deref {
+            expr: go(expr)?,
+            span,
+        },
         Expr::Binary {
             op,
             left,
@@ -736,9 +740,10 @@ fn alias_refs(it: &SelectItem, index: &HashMap<&str, usize>) -> Vec<String> {
                 }
                 args.iter().for_each(|a| visit(a, own, index, out));
             }
-            Expr::Unary { expr, .. } | Expr::Required { expr, .. } | Expr::Present { expr, .. } => {
-                visit(expr, own, index, out)
-            }
+            Expr::Unary { expr, .. }
+            | Expr::Required { expr, .. }
+            | Expr::Present { expr, .. }
+            | Expr::Deref { expr, .. } => visit(expr, own, index, out),
             Expr::Binary { left, right, .. }
             | Expr::Logical { left, right, .. }
             | Expr::In { left, right, .. } => {

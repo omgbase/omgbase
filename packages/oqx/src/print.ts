@@ -68,7 +68,7 @@ const OR = 1, AND = 2, CMP = 3, RANGE = 4, ADD = 5, MUL = 6, UNARY = 7, POSTFIX 
 
 function prec(e: Expr): number {
   switch (e.kind) {
-    case "lit": case "ident": case "outer": case "binding": case "tuple": case "template": return PRIMARY;
+    case "lit": case "ident": case "outer": case "binding": case "tuple": case "template": case "deref": return PRIMARY;
     case "member": case "call": case "required": case "present": case "op": return POSTFIX;
     case "unary": return UNARY;
     // Comparison, identity and the regex operators (0.22) share the cmp level.
@@ -131,7 +131,7 @@ function query(q: Query): Out {
 // `a in b`, `a or b`) or an aggregate cannot head a receiver.
 function canHeadBlock(e: Expr): boolean {
   switch (e.kind) {
-    case "ident": case "outer": case "binding": case "tuple": return true;
+    case "ident": case "outer": case "binding": case "tuple": case "deref": return true;
     case "call": return e.recv === null || chainHead(e.recv);
     case "member": return chainHead(e.recv);
     case "required": case "present": return chainHead(e.expr);
@@ -291,6 +291,9 @@ function expr(e: Expr): Out {
     // Postfix, tightest: anything below postfix level is grouped (`(a + 1)!`).
     case "required": return cat(operand(e.expr, POSTFIX), "!");
     case "present": return cat(operand(e.expr, POSTFIX), "?");
+    // `@operand` (0.31): the operand bare when it is one of the primary operand
+    // forms of GRAMMAR §4, in parentheses otherwise (`@(a.b)`, `@(5)`).
+    case "deref": return cat("@", paren(expr(e.expr), !isDerefOperand(e.expr)));
     case "op": return op(e);
     case "binary": {
       const p = prec(e);
@@ -312,6 +315,18 @@ function expr(e: Expr): Out {
     // (`` \` ``, `\\`, `\$` before a `{`, and the control characters), each
     // interpolation as `${…}` around the full expression.
     case "template": return cat("`", ...e.parts.map((p) => (typeof p === "string" ? templateText(p) : cat("${", expr(p), "}"))), "`");
+  }
+}
+
+// Whether `e` may stand bare after `@` (GRAMMAR §4 `operand`): a string
+// literal, a template literal, a bare name, an outer reference, a binding, a
+// tuple (self-delimiting) or another dereference. Everything else — a number
+// or a literal word included — is written in parentheses.
+function isDerefOperand(e: Expr): boolean {
+  switch (e.kind) {
+    case "lit": return typeof e.value === "string";
+    case "ident": case "outer": case "binding": case "tuple": case "template": case "deref": return true;
+    default: return false;
   }
 }
 

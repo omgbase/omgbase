@@ -130,6 +130,7 @@ const CASES_DIR = join(import.meta.dirname, "../../../spec/oqx/cases");
 interface SpecCase {
   name: string;
   roots?: Record<string, unknown>;
+  refs?: Record<string, unknown>;
   query?: string;
   template?: { strings: string[]; values: unknown[] };
 }
@@ -172,7 +173,10 @@ function outcomeOf(c: SpecCase, optimized: boolean, trace?: (e: TraceEvent) => v
     } else {
       query = parseString(c.query!);
     }
-    const engine = new InMemoryEngine(new DefaultContext(c.roots ?? {}), optimized ? { trace } : { rules: [] });
+    // The standard resolver of a case's `refs` (spec/oqx/README.md); none without it.
+    const refs = c.refs;
+    const resolve = refs === undefined ? undefined : (v: unknown): unknown => (typeof v === "string" && Object.hasOwn(refs, v) ? refs[v] : undefined);
+    const engine = new InMemoryEngine(new DefaultContext(c.roots ?? {}, { resolve }), optimized ? { trace } : { rules: [] });
     return { ok: true, value: canonical(unwrap(engine.run(resolveAliases(query), values))) };
   } catch (e) {
     if (e instanceof OqxError) return { ok: false, stage: e.stage, message: e.message };

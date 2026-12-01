@@ -513,7 +513,7 @@ impl Parser {
         // speculatively: anything else is the body form's business.
         if matches!(
             self.peek().kind,
-            TokType::Ident | TokType::Caret | TokType::Binding
+            TokType::Ident | TokType::Caret | TokType::Binding | TokType::At
         ) {
             let save = self.pos;
             match self.parse_postfix(None) {
@@ -1222,9 +1222,10 @@ impl Parser {
                 args.iter()
                     .try_for_each(|a| self.check_group_expr(a, valid, clause, inner))
             }
-            Expr::Unary { expr, .. } | Expr::Required { expr, .. } | Expr::Present { expr, .. } => {
-                again(expr)
-            }
+            Expr::Unary { expr, .. }
+            | Expr::Required { expr, .. }
+            | Expr::Present { expr, .. }
+            | Expr::Deref { expr, .. } => again(expr),
             Expr::Binary { left, right, .. }
             | Expr::Logical { left, right, .. }
             | Expr::In { left, right, .. } => {
@@ -1520,7 +1521,7 @@ impl Parser {
     fn at_destination_start(&self) -> bool {
         matches!(
             self.peek().kind,
-            TokType::Ident | TokType::Binding | TokType::LParen
+            TokType::Ident | TokType::Binding | TokType::LParen | TokType::At
         ) || self.at_scope_ref_at(0)
     }
 
@@ -1536,7 +1537,10 @@ impl Parser {
     fn at_follow(&self) -> bool {
         self.at_word(TokType::Ident, "follow")
             && (self.peek_at(1).is_some_and(|nx| {
-                matches!(nx.kind, TokType::Ident | TokType::Binding | TokType::LParen)
+                matches!(
+                    nx.kind,
+                    TokType::Ident | TokType::Binding | TokType::LParen | TokType::At
+                )
             }) || self.at_scope_ref_at(1))
     }
 
@@ -1622,6 +1626,9 @@ impl Parser {
             return self.fail(
                 "expected a collection navigation (a property/relation name) or a tuple `(a, b)`",
             );
+        }
+        if self.at(TokType::At) {
+            return self.parse_deref_receiver();
         }
         let start = self.start();
         let levels = self.parse_scope_ref()?;
@@ -2203,6 +2210,10 @@ impl Parser {
             }
             let head = self.next();
             self.parse_nav_from(head, levels, start_pos)?.0
+        } else if self.at(TokType::At) {
+            // A dereference, optionally navigated (`@jobs { … }`,
+            // `@"/a.md".leads count`): a receiver since 0.31 (GRAMMAR §5).
+            self.parse_deref_receiver()?
         } else {
             return Ok(None);
         };
@@ -2946,6 +2957,93 @@ impl Parser {
         Ok(args)
     }
 
+    // A dereference `@operand` (GRAMMAR §4, since 0.31): the cursor is at the
+    // `@`. The sigil is AFFIXED — its operand's first token starts where the `@`
+    // ends, so whitespace or a comment between them is an error — and it binds
+    // to ONE primary: a string, a template literal, a bare name, an outer
+    // reference, a binding, a parenthesized expression or tuple, or another
+    // dereference. A number and the literal words are not operands, and a call
+    // is a head, not a primary: `@name(args)` is refused with the parenthesized
+    // spelling. Every suffix (`.name`, `!`, `[…]`, a block) is read by the
+    // caller, AFTER the node.
+    fn parse_deref(&mut self) -> Result<Expr> {
+        const TAKES: &str = "`@` takes a string, a template literal, a name, an outer reference, a binding, a parenthesized expression or a tuple (`@\"/a.md\"`, `@customer`, `@^owner`, `@(customer.path)`)";
+        let at = self.next(); // '@'
+        let t = self.peek().clone();
+        if t.kind == TokType::Eof {
+            return self.fail_at(at.pos, format!("expected an operand after `@` — {TAKES}"));
+        }
+        if t.pos != at.end {
+            return self.fail_at(
+                at.pos,
+                "`@` is affixed to its operand: no whitespace or comment may stand between `@` and what it dereferences (`@customer`, `@\"/a.md\"`, `@(customer.path)`)",
+            );
+        }
+        let operand = match t.kind {
+            TokType::At => self.parse_deref()?,
+            TokType::Ident => {
+                if LITERAL_WORDS.contains(&t.value.as_str()) {
+                    return self.fail_at(
+                        at.pos,
+                        format!(
+                            "`{}` is a literal, not something to dereference — {TAKES}",
+                            t.value
+                        ),
+                    );
+                }
+                if self.peek_at(1).is_some_and(|nx| nx.kind == TokType::LParen) {
+                    return self.fail_at(
+                        at.pos,
+                        format!(
+                            "`@{0}(…)`: `@` binds to the name alone and never reaches across a call's parentheses — write `@({0}(…))` to dereference the call's result",
+                            t.value
+                        ),
+                    );
+                }
+                self.next();
+                Expr::Ident {
+                    name: t.value,
+                    span: Span::new(t.pos, t.end),
+                }
+            }
+            TokType::Str
+            | TokType::TmplStart
+            | TokType::Binding
+            | TokType::LParen
+            | TokType::Caret => self.parse_primary()?,
+            TokType::Number if self.at_absolute_ref() => self.parse_primary()?,
+            _ => {
+                return self.fail_at(
+                    at.pos,
+                    format!("{} cannot follow `@` — {TAKES}", self.tok_desc()),
+                );
+            }
+        };
+        Ok(Expr::Deref {
+            span: Span::new(at.pos, operand.span().end),
+            expr: Box::new(operand),
+        })
+    }
+
+    // A dereference in receiver position (GRAMMAR §5): `deref { "." ident }`.
+    fn parse_deref_receiver(&mut self) -> Result<Expr> {
+        let mut expr = self.parse_deref()?;
+        let start = expr.span().start;
+        while self.at(TokType::Dot) {
+            self.next();
+            if !self.at(TokType::Ident) {
+                return self.fail("expected a property name after '.'");
+            }
+            let name = self.next().value;
+            expr = Expr::Member {
+                recv: Box::new(expr),
+                name,
+                span: self.sp(start),
+            };
+        }
+        Ok(expr)
+    }
+
     fn parse_primary(&mut self) -> Result<Expr> {
         let t = self.peek().clone();
         match t.kind {
@@ -2986,6 +3084,7 @@ impl Parser {
                 Ok(binding_node(&t))
             }
             TokType::TmplStart => self.parse_template_literal(),
+            TokType::At => self.parse_deref(),
             TokType::LParen => {
                 self.next();
                 let e = self.parse_value_expr()?;
@@ -3048,6 +3147,7 @@ fn starts_value(t: &Token) -> bool {
         | TokType::Binding
         | TokType::LParen
         | TokType::Caret
+        | TokType::At
         | TokType::TmplStart => true,
         TokType::Op => t.value == "-" || t.value == "!",
         _ => false,
@@ -3122,9 +3222,10 @@ fn expr_reads_rows(e: &Expr) -> bool {
         Expr::Call { recv, args, .. } => {
             recv.as_deref().is_some_and(expr_reads_rows) || args.iter().any(expr_reads_rows)
         }
-        Expr::Unary { expr, .. } | Expr::Required { expr, .. } | Expr::Present { expr, .. } => {
-            expr_reads_rows(expr)
-        }
+        Expr::Unary { expr, .. }
+        | Expr::Required { expr, .. }
+        | Expr::Present { expr, .. }
+        | Expr::Deref { expr, .. } => expr_reads_rows(expr),
         Expr::Binary { left, right, .. }
         | Expr::Logical { left, right, .. }
         | Expr::In { left, right, .. } => expr_reads_rows(left) || expr_reads_rows(right),
@@ -3151,9 +3252,10 @@ fn where_idents<'a>(w: &'a Where, out: &mut Vec<&'a Expr>) {
                 }
                 args.iter().for_each(|a| walk(a, out));
             }
-            Expr::Unary { expr, .. } | Expr::Required { expr, .. } | Expr::Present { expr, .. } => {
-                walk(expr, out)
-            }
+            Expr::Unary { expr, .. }
+            | Expr::Required { expr, .. }
+            | Expr::Present { expr, .. }
+            | Expr::Deref { expr, .. } => walk(expr, out),
             Expr::Binary { left, right, .. }
             | Expr::Logical { left, right, .. }
             | Expr::In { left, right, .. } => {
@@ -3187,6 +3289,9 @@ fn nav_key(e: &Expr) -> Option<&str> {
             Some(name)
         }
         Expr::Required { expr, .. } | Expr::Present { expr, .. } => nav_key(expr),
+        // A dereference names itself by the navigation it resolves (0.31):
+        // `@customer` → "customer", `@(meta.owner)` → "owner".
+        Expr::Deref { expr, .. } => nav_key(expr),
         _ => None,
     }
 }
@@ -3208,6 +3313,8 @@ fn is_navigation(e: &Expr) -> bool {
     match e {
         Expr::Ident { .. } | Expr::Outer { .. } => true,
         Expr::Member { recv, .. } => is_navigation(recv),
+        // A dereference of a navigation counts as the navigation it resolves (0.31).
+        Expr::Deref { expr, .. } => is_navigation(expr),
         _ => false,
     }
 }

@@ -82,6 +82,30 @@ pub fn residual_query(query: &Query, residual_where: Option<Where>) -> Query {
 }
 
 /// A literal or binding — a value known without a row context.
+/// Whether a query holds a dereference (`@x`, SEMANTICS §26) anywhere — its
+/// source, any clause, any nested block. A planner must DECLINE such a query
+/// (return `None` from `plan`): what an address means belongs to the data
+/// context the in-memory engine runs under, which a plan's residual context
+/// does not carry, so only the full in-memory fallback answers it.
+pub fn has_deref(query: &Query) -> bool {
+    struct Find(bool);
+    impl<'a> crate::walk::Visitor<'a> for Find {
+        fn enter(
+            &mut self,
+            node: crate::walk::Node<'a>,
+            _ctx: &crate::walk::VisitContext<'a>,
+        ) -> bool {
+            if matches!(node, crate::walk::Node::Expr(Expr::Deref { .. })) {
+                self.0 = true;
+            }
+            !self.0
+        }
+    }
+    let mut find = Find(false);
+    crate::walk::visit(crate::walk::Node::Query(query), &mut find);
+    find.0
+}
+
 pub fn is_const(e: &Expr) -> bool {
     matches!(e, Expr::Lit { .. } | Expr::Binding { .. })
 }

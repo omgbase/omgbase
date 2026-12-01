@@ -307,6 +307,17 @@ export const CORPUS: Sample[] = [
       "identifier(id) keyword(from) identifier(docs) keyword(where) number(1) lift(^) identifier(k) operator(==) number(2)",
   },
   {
+    // The dereference sigil (0.31): `@` is an operator-class token affixed to
+    // its operand — a name, a string, a parenthesized expression — and what
+    // follows it lexes as it always did. `follow` and `having` stay clause
+    // words before it (a dereference begins a value).
+    name: "the dereference sigil @ before a name, a string, a group, and after follow / having / in",
+    valid: true,
+    source: "people { name, co: @employer.name, hq: @\"/co/acme.md\".city where @jobs exists { @(meta.owner) } and id in @ids follow @next group by name having @boss }",
+    tokens:
+      "identifier(people) braceOpen({) identifier(name) comma(,) alias(co) colon(:) deref(@) identifier(employer) accessor(.) member(name) comma(,) alias(hq) colon(:) deref(@) string(\"/co/acme.md\") accessor(.) member(city) keyword(where) deref(@) identifier(jobs) consumer(exists) braceOpen({) deref(@) parenOpen(() identifier(meta) accessor(.) member(owner) parenClose()) braceClose(}) wordOperator(and) identifier(id) membership(in) deref(@) identifier(ids) clause(follow) deref(@) identifier(next) clause(group) clause(by) identifier(name) clause(having) deref(@) identifier(boss) braceClose(})",
+  },
+  {
     // omgbase surface 5.0 ("underscore = engine"): an engine name's leading `_`
     // is part of the identifier — `_id` lexes as a plain identifier, `_doc._title`
     // as an identifier and a member, and a bare authored key (`title`, `status`)

@@ -17,6 +17,7 @@
 // gate idents on their known column set, which never includes it.
 
 import type { Query, Where, Expr } from "./ast.ts";
+import { visit } from "./walk.ts";
 
 /** The synthetic root name the residual query scans — the rows a plan produced. */
 export const ROWS_ROOT = "__oqx_rows__";
@@ -43,6 +44,17 @@ export function partitionPushable(
  * root, drop pushed top-level `from`/predicates, keep projection/order/consumer. */
 export function residualQuery(query: Query, residualWhere: Where | null): Query {
   return { ...query, source: { kind: "ident", span: [0, 0], name: ROWS_ROOT }, from: [], where: residualWhere };
+}
+
+/** Whether a query holds a dereference (`@x`, SEMANTICS §26) anywhere — its
+ * source, any clause, any nested block. A planner must DECLINE such a query
+ * (return `null` from `plan`): what an address means belongs to the data
+ * context the in-memory engine runs under, which a plan's residual context does
+ * not carry, so only the full in-memory fallback answers it. */
+export function hasDeref(query: Query): boolean {
+  let found = false;
+  visit(query, { enter(node) { if (node.kind === "deref") found = true; return !found; } });
+  return found;
 }
 
 /** A literal or binding — a value known without a row context. */

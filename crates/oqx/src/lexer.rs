@@ -51,6 +51,8 @@ pub enum TokType {
     Colon,
     /// `^` — one-scope lift marker
     Caret,
+    /// `@` — the dereference sigil (since 0.31), affixed to the operand after it.
+    At,
     Dot,
     /// `..` (inclusive) or `...` (exclusive end) — a Ruby-style range operator
     /// (the token's value carries which).
@@ -89,6 +91,7 @@ impl TokType {
             TokType::Comma => "comma",
             TokType::Colon => "colon",
             TokType::Caret => "caret",
+            TokType::At => "at",
             TokType::Dot => "dot",
             TokType::Range => "range",
             TokType::Op => "op",
@@ -335,6 +338,9 @@ fn lex_fragment(src: &str, base: usize, out: &mut Vec<Token>) -> Result<()> {
             ',' => Some(TokType::Comma),
             ':' => Some(TokType::Colon),
             '^' => Some(TokType::Caret),
+            // The dereference sigil (0.31). The parser checks that its operand
+            // is AFFIXED (the next token starts where this one ends).
+            '@' => Some(TokType::At),
             _ => None,
         };
         if let Some(kind) = single {
@@ -863,9 +869,18 @@ mod tests {
 
     #[test]
     fn unexpected_characters() {
-        let e = lex_err("a @ b");
+        let e = lex_err("a ; b");
         assert_eq!(e.stage, Stage::Lex);
-        assert_eq!(e.message, "unexpected character \"@\" at 2");
+        assert_eq!(e.message, "unexpected character \";\" at 2");
+        // `@` is the dereference sigil since 0.31: a token, wherever it stands
+        // (the parser checks that its operand is affixed).
+        assert_eq!(
+            kinds("a @ b")
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect::<Vec<_>>(),
+            vec![TokType::Ident, TokType::At, TokType::Ident, TokType::Eof]
+        );
         assert_eq!(lex_err("a = b").message, "unexpected character \"=\" at 2");
         assert_eq!(lex_err("a & b").message, "unexpected character \"&\" at 2");
         assert_eq!(lex_err("a | b").message, "unexpected character \"|\" at 2");
@@ -1172,8 +1187,8 @@ mod tests {
         }
         // A lex error inside an interpolation is reported as itself.
         assert_eq!(
-            lex_err("`${a @ b}`").message,
-            "unexpected character \"@\" at 5"
+            lex_err("`${a ; b}`").message,
+            "unexpected character \";\" at 5"
         );
         // A host binding cannot stand inside a template literal: the fragment
         // ends inside the open literal, and the message says why.

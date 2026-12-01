@@ -29,9 +29,15 @@ import type { Query } from "./ast.ts";
 import { parseTemplate, parseString } from "./parser.ts";
 import type { Engine, OqxResult } from "./engine.ts";
 import { InMemoryEngine } from "./engine.ts";
-import type { DataContext } from "./context.ts";
+import type { DataContext, DefaultContextOptions } from "./context.ts";
 import { DefaultContext } from "./context.ts";
 import { resolveAliases } from "./resolve.ts";
+
+/** What the convenience entry points take beside the roots: the options of the
+ * `DefaultContext` they build — `resolve`, the resolver behind the dereference
+ * operator `@` (SEMANTICS §26; without it `@` is an eval error), and
+ * `regexDialect`. */
+export type RunOptions = DefaultContextOptions;
 
 export { OqxError } from "./errors.ts";
 export type { OqxStage } from "./errors.ts";
@@ -50,7 +56,7 @@ export { compileRegex } from "./regex.ts";
 export type { QueryPlanner, Plan } from "./planner.ts";
 export { PlannedEngine } from "./planner.ts";
 export { IndexedCollection } from "./adapters/indexed.ts";
-export { ROWS_ROOT, partitionPushable, residualQuery, asEquality, isConst, constValue } from "./plan.ts";
+export { ROWS_ROOT, partitionPushable, residualQuery, asEquality, isConst, constValue, hasDeref } from "./plan.ts";
 export * as semantics from "./semantics.ts";
 export type * from "./ast.ts";
 export { isExpr, isRegexOp, REGEX_OPS, isAggregateName, AGGREGATE_NAMES } from "./ast.ts";
@@ -88,31 +94,35 @@ export function parse(source: string): Query {
 }
 
 /** Run a string query against a data context of named roots (e.g. `{ people }`,
- * so `from people` resolves), returning the consumer-shaped result. */
-export function execute(source: string, roots?: Record<string, unknown>): unknown {
-  return unwrap(runQuery(parseString(source), [], roots));
+ * so `from people` resolves), returning the consumer-shaped result. `options`
+ * are the `DefaultContext`'s: `{ resolve }` installs the resolver `@` asks. */
+export function execute(source: string, roots?: Record<string, unknown>, options?: RunOptions): unknown {
+  return unwrap(runQuery(parseString(source), [], roots, options));
 }
 
 /** Run a pre-parsed query with explicit bindings and/or a backend, returning the
  * full discriminated result. Provide `engine` (any `Engine`), or `context` (a
- * `DataContext`, run in-memory), or `roots` (plain-object named roots). The
+ * `DataContext`, run in-memory), or `roots` (plain-object named roots, with
+ * `resolve` — the resolver the dereference operator `@` asks — and
+ * `regexDialect` as the options of the `DefaultContext` built over them; both
+ * are ignored when `engine` or `context` is given, which carry their own). The
  * query's `select` aliases are resolved here (`resolveAliases`), once, before
  * the engine sees it. */
 export function run(
   query: Query,
-  opts: { values?: readonly unknown[]; roots?: Record<string, unknown>; context?: DataContext; engine?: Engine } = {},
+  opts: { values?: readonly unknown[]; roots?: Record<string, unknown>; context?: DataContext; engine?: Engine } & RunOptions = {},
 ): OqxResult {
   const values = opts.values ?? [];
   const resolved = resolveAliases(query);
   if (opts.engine) return opts.engine.run(resolved, values);
-  const context = opts.context ?? new DefaultContext(opts.roots ?? {});
+  const context = opts.context ?? new DefaultContext(opts.roots ?? {}, { resolve: opts.resolve, regexDialect: opts.regexDialect });
   return new InMemoryEngine(context).run(resolved, values);
 }
 
 /** Convenience: resolve the query's aliases and run it in-memory over
  * plain-object roots (the default context). */
-export function runQuery(query: Query, bindings: readonly unknown[], roots: unknown): OqxResult {
-  const ctx = new DefaultContext((roots as Record<string, unknown>) ?? {});
+export function runQuery(query: Query, bindings: readonly unknown[], roots: unknown, options: RunOptions = {}): OqxResult {
+  const ctx = new DefaultContext((roots as Record<string, unknown>) ?? {}, options);
   return new InMemoryEngine(ctx).run(resolveAliases(query), bindings);
 }
 

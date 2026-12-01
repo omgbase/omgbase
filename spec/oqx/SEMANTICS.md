@@ -131,7 +131,8 @@ nothing. [`properties`, `builtins`, `membership`]
 ## 3. Collections and coercion
 
 Wherever rows are needed — a source, a directive receiver, a `follow`
-destination, a `from` re-projection — a value is coerced to rows, and the value
+destination, a `from` re-projection — a value is coerced to rows (a
+dereference in one of those positions is the value the host resolved, §26), and the value
 decides the **cardinality** of what the rows become (since 0.20):
 
 - **absent** → no rows: a collection with none (`[]` from a `collect`). An
@@ -737,6 +738,19 @@ both directions**. Keys are arbitrary expressions read in the row's scope
 aliases. In a body with `group by` the rows are the groups and the sort
 expressions read the group scope — a key, a non-key property as its per-row
 list, a reduction (`order by count($rows) desc`), `$rows` (§24). Ordering of mixed-type or boolean keys is not specified.
+
+**When the keys are evaluated** (since 0.31). Every key expression is evaluated
+**exactly once for every row that reaches the sort**, before any comparison:
+row by row in input order, and key by key in writing order within a row. The
+sort then compares the values it has. So a key that raises raises the query
+whatever the data: a second key raises even when the first key has no ties
+(`order by a, boom(a)` over rows with distinct `a`), and a key raises over a
+single row, which no comparison would ever have asked for; the error reported
+is that of the first row, and within it the first key, that raises. An empty
+row set evaluates no key. (Through 0.30 this was unspecified and the two
+implementations differed: one evaluated a row's key the first time a comparison
+needed it.) The rows that reach the sort are those left after `where`, the
+walk, `flatten`, grouping and `having`, and before `distinct` and the bounds.
 [`order-by`, `group-by`]
 
 ## 18. `limit` / `offset`
@@ -910,13 +924,15 @@ method; `single` with more than one row; a required value that is absent
 regex flag (§11); a scalar in row position (§3); a list, record or range
 interpolated into a template literal (§7b);
 a range in a result (§1); a binding out of range (§22); `sum`/`avg` over a
-present non-number (§24). A `flatten` never raises on the value it splits
+present non-number (§24); a dereference under a data context that offers no
+resolver (§26), and whatever a host's resolver raises for a target it
+considers ambiguous or malformed. A `flatten` never raises on the value it splits
 (§25). Evaluation is otherwise
 total: absent navigation, arithmetic over absent, comparisons over absent or
 mismatched types, membership in a non-container, and `range()` of a bad string
 all yield a value (absent or `false`), never an error.
 [`errors-lex`, `errors-parse`, `errors-eval`, `logical`, `regex`, `cardinality`,
-`group-by`]
+`group-by`, `deref`]
 
 ## 24. Grouping and reductions (since 0.24; reductions became ordinary collection functions in 0.29)
 
@@ -1149,3 +1165,77 @@ navigation with no `as`, a duplicate name, a keyword, literal word or `$`-name
 after `as`, `flatten` out of order. A reduction in a flatten expression is legal
 since 0.29 unless it reads the post-group `$rows` (the staging error, §24).
 [`flatten`]
+
+## 26. Dereference: `@` (since 0.31)
+
+`@x` hands the **value** of `x` to the host, which finds and returns what that
+value refers to (GRAMMAR §4). The language owns the syntax, the binding
+strength, absent handling and the lifting over lists; the host owns what an
+address means, through one optional member of the data-context seam — the
+**resolver** (the reference's `DataContext.resolve`, the Rust
+`DataContext::resolver`). The rules, in order:
+
+1. **The operand is evaluated as a value**, in the scope the `@` stands in, so
+   its own errors come first (`@(boom(x))` raises `boom`'s error under any
+   context).
+2. **No resolver is an error.** If the data context offers no resolver, the
+   dereference is the eval error `` `@` cannot dereference `<x>`: this data
+   context has no resolver … `` (`<x>` the canonical print of the operand). This
+   holds **even when the operand is absent**, so the outcome never depends on
+   the data: a query that depends on resolution cannot silently read strings as
+   objects, and cannot pass over rows that happen to lack the reference.
+3. **An absent operand is absent** (missing or `null`); the host is not called.
+4. **A list lifts pointwise.** A list operand yields a list of the **same
+   length**: each member, in order, is absent when it is absent, and otherwise
+   the host's answer for that member — absent when the host finds nothing.
+   Each member is resolved once per occurrence: members are **not
+   deduplicated**, and an absent stays in the position of a member whose
+   target is missing. Only the top level is lifted: an **inner list is a
+   member**, handed to the host as one value. The results are not recursed
+   into and **not flattened** — an address that resolves to a collection
+   contributes that collection as one member (`@("/a", "/b")` over two
+   collections is a list of two lists; a tuple, §3b, would flatten them).
+5. **Any other value is handed to the host once**; the result is the host's
+   answer, absent when it finds nothing.
+6. **The host contract.** Given one present, non-list value, the resolver
+   returns what it refers to, or nothing. A value that is already an object the
+   host would resolve to comes back unchanged (**pass-through**), so `@` over
+   an already-resolved object, and `@@x` over an address, are the object; a
+   host with no richer notion returns any non-list object unchanged. The result
+   may be any value, including a collection. A host may raise for a target it
+   considers ambiguous or malformed; that is the host's eval error.
+7. **In row or receiver position** the result is coerced by the cardinality
+   rule (§3): a list is a collection, an object one row, absent yields no rows,
+   a scalar is the usual eval error. So `@jobs { name }` over a list of
+   addresses is a list, `@customer { name }` one record, and a block over a
+   missing target `[]`. A lifted list is a list like any other there: a member
+   whose target is missing is an **element whose value is absent**, and it is
+   a row as a `null` element of any list is (`@jobs { title values }` holds a
+   `null` in its position, `@jobs count` counts it); `@jobs? { … }` is the
+   block over the members that resolved (§5c).
+8. **A resolved value is a value like any other**: identity (§16), `distinct`,
+   equality (§5) and `is` (§5b) see what the host returned, exactly as they see
+   a value read from a row — two addresses that resolve to one object are that
+   object twice, `distinct` over them keeps one, and `@a is @b` holds.
+
+**Missing or unresolvable is absent**, never the unresolved string and never
+an error: `@"/nope.md"` is absent, `@"/nope.md".title` is absent (§2: navigating
+from absent), and `@x!` makes the target required with the existing postfix `!`
+(§5b: `` `@x!` is absent ``). `@x?` drops the missing members of a lifted list
+(§5c).
+
+The operand is an expression like any other: a `select` alias named inside
+it is substituted before evaluation (§14: `addr: employer, co: @addr.name`
+resolves the row's `employer`), and an alias whose value is a dereference is
+read wherever aliases are (`co: @employer … where co.city == "Paris"`).
+
+A dereference is evaluated where it is written, once per evaluation of the
+expression that holds it: per row in a `where`, a `select` item, an `order by`
+key (§17: once per row), a `group by` key or a `flatten`; once per frontier row
+as a `follow` destination; once as the source of a query.
+
+**(portability)** The fixtures install one **standard resolver** when a case
+has `refs` (README): a string is looked up in `refs` (nothing when it is not a
+key), a non-list object is returned unchanged, and every other value — a
+number, a boolean, an inner list — resolves to nothing. A case without `refs`
+runs under a context with **no resolver** (rule 2). [`deref`]

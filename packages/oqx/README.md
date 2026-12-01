@@ -16,7 +16,7 @@ JavaScript tagged template.
 > OQX is a language with more than one implementation; the specification is
 > [`spec/oqx`](https://github.com/omgbase/omgbase/tree/main/spec/oqx). The
 > language version is the package version's `major.minor` (`LANGUAGE_VERSION`,
-> `"0.30"`); the patch digit is this implementation's own.
+> `"0.31"`); the patch digit is this implementation's own.
 > Requirements: Node ≥ 22.13 for `@omgbase/oqx/sqlite`; Node ≥ 22.18 to run the
 > test suite (see [Requirements](#requirements)).
 
@@ -614,6 +614,12 @@ last. The sort expression reads the row (fields, `$it`, recursion
 intrinsics) through the body's `select` aliases (0.27): `order by decade` with
 `decade: age / 10` sorts by `age / 10`; `order by $it.decade` sorts by the field.
 
+**Every key is evaluated once for every row, before any comparison** (0.31,
+SEMANTICS §17): row by row in input order, key by key within a row. A key that
+raises therefore raises whatever the data — `order by a, boom(a)` fails even
+when no two rows tie on `a`, and a key fails over a single row — and a key
+that is itself a nested query runs once per row, not once per comparison.
+
 ```js
 oqx`${people} { select name where city == "NYC" order by age desc }`;
 // [{ name: "Bob" }, { name: "Carol" }]
@@ -750,6 +756,61 @@ unaffected: `count`/`sum`/`collect`/etc. already skip absent elements, so
 `count(weapon?)` and `count(weapon)` agree. There is no `x?!` ("raise when
 nothing survives") — `first(x)!` / `last(x)!` already say that, with a
 choice of end. Spec: `spec/oqx/SEMANTICS.md` §5c.
+
+### 8f. Dereference `@` (0.31)
+
+`@x` hands the **value** of `x` to the host, which finds and returns what it
+refers to. One mechanism, two uses: pointing at an object by its address, and
+traversing the references data holds.
+
+```js
+const docs = {
+  "/co/acme.md":   { name: "Acme",   city: "Paris" },
+  "/co/globex.md": { name: "Globex", city: "Oslo" },
+  "/jobs/1":       { title: "dev", employer: "/co/acme.md" },
+  "/jobs/2":       { title: "ops", employer: "/co/globex.md" },
+};
+const people = [{ name: "ann", employer: "/co/acme.md", jobs: ["/jobs/1", "/jobs/2"] }, { name: "cy" }];
+const resolve = (address) => docs[address];           // undefined = nothing there
+const q = (source) => execute(source, { people }, { resolve });
+
+q('people first { hq: @"/co/acme.md".city }');        // { hq: "Paris" } — the object at that address, then a member
+q("people { name, co: @employer.name }");             // [{ name: "ann", co: "Acme" }, { name: "cy" }]
+q("people { name, employers: @jobs { @employer values } }");
+// [{ name: "ann", employers: [{ name: "Acme", … }, { name: "Globex", … }] }, { name: "cy", employers: [] }]
+q('@"/jobs/1" { title }');                            // { title: "dev" } — a dereference heads a whole query
+```
+
+- **The sigil is affixed and binds to one primary**, tighter than every suffix:
+  `@customer.name` is `(@customer).name`, `@"/a.md".leads` reads `leads` of the
+  resolved object, `@x!` requires the resolved value, `@jobs { … }` is a block
+  over the resolved jobs. The operand is a string, a template literal
+  (`` @`/co/${slug}.md` ``), a name, an outer reference (`@^owner`), a binding
+  (`@${address}`), a parenthesized expression or a tuple, or another dereference
+  (`@@x`). Anything else takes parentheses: `@(customer.path)`,
+  `@(first(refs))`. `@ x`, `@5`, `@true` and `@f(x)` are parse errors.
+- **Missing is absent.** An absent operand is absent (the host is not asked),
+  and a target the host does not find is absent — never the unresolved string,
+  never an error. `@x!` makes it required.
+- **A list lifts pointwise**: `@jobs` over a list of addresses is a list of the
+  same length, in order, duplicates resolved again, an absent in the position of
+  a member whose target is missing (`@jobs?` drops those). An inner list is
+  handed to the host as one value, and an address that resolves to a collection
+  contributes that collection as one member — nothing is flattened.
+- **In row position** the result is coerced like any value (§9b): a list is a
+  collection, an object one row, absent no rows. So a dereference is a block
+  receiver, a consumer-test receiver (`where @jobs exists { … }`), a `follow`
+  destination (`follow @next`) and the source of a query.
+- **Naming.** A dereference of a navigation is keyed by it: `people { @employer }`
+  projects `employer`, `flatten @jobs` binds `jobs`, `group by @employer` is the
+  key `employer`.
+- **The host decides what an address means** — `DataContext.resolve` (see
+  [Tier 2](#tier-2--a-custom-datacontext-bind-any-data-model)); `execute`, `run`
+  and `runQuery` take a `resolve` function for the default context. **Without a
+  resolver every `@` is an eval error**, even over an absent operand, so a
+  query that depends on resolution never silently reads strings as objects.
+
+Spec: `spec/oqx/GRAMMAR.md` §4, `SEMANTICS.md` §26.
 
 ### 9. Recursion: `follow`
 
@@ -1000,6 +1061,7 @@ where a == b and rel exists { where … } or not c  predicate tree + nested ops 
 rel { pay > 2 }  /  rel { employer }            a block without a consumer is collect; a leading predicate is where-first, a bare name projects
 rel[p]  /  rel[p]!  /  rel[0]  /  rel[0]!       first match / exactly one (required) / positional / required positional
 x!                                               required: the value, or an error when absent (tightest; `a!.b` vs `a.b!`)
+@x  /  @"/a.md".leads  /  @(a.b)  /  @rel { … }  dereference: the host resolves the value (a missing target is absent; a list lifts pointwise; no resolver → error) (0.31)
 is x / not x  /  x is y / x is not y             truthiness (≡ !!x / !x) / identity ($key: the host's, else structural; absent ≡ null)
 where alias  /  order by alias  /  a: expr, b: a    every row-reading clause and the later items may use this body's select aliases (resolved before evaluation; an alias shadows a field; `^alias` from a nested block)
 where rel none { … }                             zero rows (≡ !rel exists { … }; "all" = none over the complement)
@@ -1137,6 +1199,11 @@ execute("people { select name where age >= 18 }", { people });
 `parse(source)` returns a reusable AST and `run(query, { values, roots })` returns
 the full discriminated result (`{ consumer, … }`).
 
+Both take the options of the default context they build: `execute(source,
+roots, { resolve })` and `run(query, { roots, resolve })` install the resolver
+the dereference operator `@` asks (§8f) — a function from one address to what it
+refers to, or `undefined`. Without it `@` is an eval error.
+
 ## Architecture: adapting to other storage & query systems
 
 OQX is layered so it can be the front-end for query systems far beyond in-memory
@@ -1212,6 +1279,38 @@ const ctx = {
 };
 run(parse("tree { select id where age(born) > 18 and title.slug() == 'x' }"), { context: ctx });
 ```
+
+#### Resolving addresses: `resolve`
+
+`resolve(value)` is the optional member behind the dereference operator `@`
+(§8f). It is given **one present, non-list value** — an address a query wrote
+(`@"/sales/x.md"`) or a reference held in data (`@customer`) — and returns what
+it refers to, or `undefined` for nothing. The engine owns the rest: it
+evaluates the operand, never asks about an absent value, and lifts a list by
+calling `resolve` once per present member, in order.
+
+```js
+const ctx = {
+  ...graph,
+  resolve(value) {
+    if (typeof value === "number") return nodes.get(value);   // an id → its row (undefined when there is none)
+    if (typeof value === "object" && !Array.isArray(value)) return value; // already a row: pass it through
+    return undefined;
+  },
+};
+run(parse("tree { select id, parent: @parentId.id }"), { context: ctx });
+```
+
+The contract: a value that is already an object the context would resolve to
+comes back **unchanged**, so `@` over a resolved row is that row; the result may
+be any value, a collection included; a **missing** target is `undefined`, and a
+throw is reserved for a target the host considers ambiguous or malformed (it
+becomes the query's error). A context **without** `resolve` offers no resolver,
+and every `@` under it is an eval error. `DefaultContext` takes the function as
+an option — `new DefaultContext(roots, { resolve })` — and applies the
+pass-through itself, so the function sees only addresses. The shipped planners
+decline a query that holds a dereference (`hasDeref(query)`), so it is always
+answered in memory under the context that has the resolver.
 
 The simplest route is to `extends DefaultContext` and `super.callFunction(...)`
 in the fallthrough. Custom calls are never pushed down by the shipped planners;
@@ -1381,15 +1480,19 @@ adapter lives on the `@omgbase/oqx/sqlite` subpath.
 - `parse(source)` — a query string → reusable `Query` AST (an `OqxError` with
   `stage: "lex" | "parse"` on bad input); `parseTemplate(strings, count)` the
   tagged-template form, with `binding` nodes for the `${…}` slots.
-- `execute(source, roots?)` — parse and run a string against named roots
-  (`{ people }`), returning the consumer-shaped value.
+- `execute(source, roots?, options?)` — parse and run a string against named roots
+  (`{ people }`), returning the consumer-shaped value. `options` are the
+  `DefaultContext`'s (`{ resolve?, regexDialect? }`): `resolve` is the resolver
+  the dereference operator `@` asks (§8f).
 - `run(query, opts?)` — run a parsed `Query`, returning the full `OqxResult`.
   `opts.values` are the positional `${…}` bindings; then exactly one of
   `opts.engine` (any `Engine`, e.g. a `PlannedEngine`), `opts.context` (a
   `DataContext`, run on the in-memory engine), or `opts.roots` (plain-object
-  named roots → `DefaultContext`). Default: an empty `DefaultContext`.
-- `runQuery(query, values, roots)` — the lower-level call `oqx` / `execute` use:
-  in-memory over a `DefaultContext(roots)` (`roots` may be `undefined`).
+  named roots → `DefaultContext`, built with `opts.resolve` / `opts.regexDialect`
+  when given). Default: an empty `DefaultContext`.
+- `runQuery(query, values, roots, options?)` — the lower-level call `oqx` /
+  `execute` use: in-memory over a `DefaultContext(roots, options)` (`roots` may
+  be `undefined`).
 - `OqxResult` — the discriminated result `run` returns:
 
   ```ts
@@ -1430,11 +1533,16 @@ adapter lives on the `@omgbase/oqx/sqlite` subpath.
   `regexDialect` (`"oqx"` default | `"native"`). The engine dispatches
   `matches` through `callMethod`, so a custom context that wants the native
   dialect answers `matches` itself with `semantics.regexMatches(recv, args,
-  "native")`; `BUILTIN_METHODS.matches` is always the baseline.
+  "native")`; `BUILTIN_METHODS.matches` is always the baseline. An optional
+  `resolve(value)` is the resolver behind `@` (§8f, [Tier 2](#resolving-addresses-resolve)):
+  one present, non-list value in, what it refers to (or `undefined`) out; a
+  context without it makes every `@` an eval error.
 - `CallResult` — `{ handled: boolean; value?: unknown }`, returned by those hooks.
 - `DefaultContext` — `new DefaultContext(roots?, options?)`; plain-object
   access, structural identity (`$key` is the row itself unless projected), and the builtin function/method tables. `options`:
-  `{ regexDialect?: RegexDialect }` (see the regex baseline, §4).
+  `{ regexDialect?: RegexDialect; resolve?: (value) => unknown }` (see the regex
+  baseline, §4; `resolve` is the resolver behind `@`, with the pass-through of a
+  non-list object applied for you — omitted, the context offers no resolver).
 - `compileRegex(pattern, flags?, dialect?)` — the `matches()` compiler: a
   `RegExp`, or an `OqxError` for a bad pattern/flag. `RegexDialect` /
   `RegexFlags` are the types.
@@ -1461,7 +1569,10 @@ adapter lives on the `@omgbase/oqx/sqlite` subpath.
   (those your `canPush` accepts) and a `residual` where-tree; `asEquality(expr)`
   recognizes `field == const` (either order) as `{ field, value }`;
   `isConst(expr)` / `constValue(expr, params)` tell a literal-or-binding from a
-  row-dependent expression and evaluate it against the query bindings; and
+  row-dependent expression and evaluate it against the query bindings;
+  `hasDeref(query)` says whether a dereference `@` occurs anywhere in the query
+  — a planner declines such a query (returns `null`), since only the fallback
+  context knows what an address means; and
   `residualQuery(query, residualWhere)` rebuilds the query to scan `ROWS_ROOT`
   with the pushed predicates dropped and projection / order / consumer / bounds
   intact. A planner typically: checks `query.source` names its table (and
@@ -1521,8 +1632,8 @@ adapter lives on the `@omgbase/oqx/sqlite` subpath.
   `codePointLength(s)` — code-point ↔ UTF-16 offsets; `rawSource(strings)` —
   the display source of a template.
 - `build` — the node builders (`build.query`, `build.op`, `build.subquery`,
-  `build.field`, `build.ident`, …).
-- `LANGUAGE_VERSION` — the `spec/oqx/VERSION` this implementation conforms to (`"0.28"`).
+  `build.field`, `build.ident`, `build.deref`, …).
+- `LANGUAGE_VERSION` — the `spec/oqx/VERSION` this implementation conforms to (`"0.31"`).
 
 **Types**
 

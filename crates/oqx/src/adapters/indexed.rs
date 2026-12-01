@@ -176,6 +176,10 @@ impl QueryPlanner for IndexedCollection {
         if !query.from.is_empty() || query.follow.is_some() {
             return None;
         }
+        // A dereference anywhere is the fallback context's to answer (SEMANTICS §26).
+        if crate::plan::has_deref(query) {
+            return None;
+        }
 
         let (pushed, residual) = partition_pushable(query.r#where.as_ref(), |e| {
             as_equality(e).is_some_and(|eq| self.is_indexed(eq.field))

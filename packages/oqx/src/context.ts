@@ -97,11 +97,36 @@ export interface DataContext {
    * matches nothing, objects by reference). `IndexedCollection.context()`
    * implements it over its indexes. */
   indexFor?(collection: unknown, path: readonly string[]): RowIndex | undefined;
+  /** Optional: the RESOLVER behind the dereference operator `@` (SEMANTICS §26,
+   * since 0.31). Given ONE present, non-list value — an address a query wrote
+   * (`@"/sales/x.md"`) or a reference held in data (`@customer`) — return what
+   * it refers to, or `undefined` when it refers to nothing (`null` is read as
+   * nothing too). The engine owns everything else: it evaluates the operand,
+   * never calls this for an absent value, and lifts a list pointwise (one call
+   * per present member, in order, duplicates included; an inner list arrives
+   * here as one value). The contract: a value that is already an object this
+   * context would resolve to comes back unchanged (pass-through), and a context
+   * with no richer notion returns any non-list object unchanged; the result may
+   * be any value, a collection included (in row position it is coerced like any
+   * other value, so a lazy handle is fine). Throw (an `OqxError` with stage
+   * `"eval"`, or any error) for a target that is ambiguous or malformed — a
+   * MISSING target is `undefined`, never a throw. A context WITHOUT this member
+   * offers no resolver: every `@` is then an eval error, even over an absent
+   * operand, so a query that depends on resolution never reads strings as
+   * objects. */
+  resolve?(value: unknown): unknown;
 }
 
 export interface DefaultContextOptions {
   /** See `DataContext.regexDialect`. Default `"oqx"`. */
   regexDialect?: RegexDialect;
+  /** The resolver behind `@` (see `DataContext.resolve`): given one present
+   * value that is not a non-list object, return what it refers to or
+   * `undefined`. `DefaultContext` applies the pass-through rule itself — a
+   * non-list object is returned unchanged without calling this — so the function
+   * sees addresses (strings, numbers, …) and inner lists only. Omitted, the
+   * context offers no resolver and `@` is an eval error. */
+  resolve?: (value: unknown) => unknown;
 }
 
 /** The default context: ordinary JavaScript objects. Named roots come from a
@@ -113,10 +138,19 @@ export interface DefaultContextOptions {
 export class DefaultContext implements DataContext {
   private roots: Record<string, unknown>;
   readonly regexDialect: RegexDialect;
+  /** The resolver behind `@` — present only when the options named one, so a
+   * context built without it offers none (`DataContext.resolve`). */
+  readonly resolve?: (value: unknown) => unknown;
 
   constructor(roots: Record<string, unknown> = {}, options: DefaultContextOptions = {}) {
     this.roots = roots;
     this.regexDialect = options.regexDialect ?? "oqx";
+    const resolver = options.resolve;
+    if (resolver) {
+      // Pass-through (SEMANTICS §26 rule 6): an object that is not a list is
+      // already what an address would resolve to.
+      this.resolve = (value) => (typeof value === "object" && value !== null && !Array.isArray(value) ? value : resolver(value));
+    }
   }
 
   root(name: string): unknown {

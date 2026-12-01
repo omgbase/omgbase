@@ -62,11 +62,12 @@ export const END = "(?![A-Za-z0-9_$])";
 const NON_VALUE_WORDS = [...KEYWORDS.filter((k) => k !== "is" && k !== "not"), ...CONTEXTUAL_WORDS];
 
 /** Lookahead: the rest of the line begins a value — an identifier, an
- * intrinsic or binding (`$`), an outer reference, a group, a string, a number,
- * a unary operator, or an open-low range — and not a clause word. */
+ * intrinsic or binding (`$`), an outer reference, a dereference (`@`, 0.31), a
+ * group, a string, a number, a unary operator, or an open-low range — and not
+ * a clause word. */
 const VALUE_START =
   `(?![ \\t]*(?:${alternation(NON_VALUE_WORDS)})${END})` +
-  `(?=[ \\t]*(?:[A-Za-z_$^("'0-9!\\-]|\\.\\.))`;
+  `(?=[ \\t]*(?:[A-Za-z_$^@("'0-9!\\-]|\\.\\.))`;
 
 const words = (ws: readonly string[]): string => `(?:${alternation(ws)})${END}`;
 
@@ -121,8 +122,9 @@ export const RULES: readonly Rule[] = [
     regex: `${words(CONSUMERS)}(?=[ \\t]*(?:distinct${END}[ \\t]*)?\\{)`,
     groups: ["consumer"],
   },
-  // `follow` is a clause when an identifier, a binding, or a `^` follows (GRAMMAR §3).
-  { name: "follow", regex: `follow${END}(?=[ \\t]+[A-Za-z_$^])`, groups: ["clause"] },
+  // `follow` is a clause when an identifier, a binding, a `^` or a dereference's
+  // `@` (0.31) follows (GRAMMAR §3).
+  { name: "follow", regex: `follow${END}(?=[ \\t]+[A-Za-z_$^@])`, groups: ["clause"] },
   // `limit` / `offset` are bounds when a number, a binding, or `^name` follows.
   { name: "bound", regex: `${words(["limit", "offset"])}(?=[ \\t]+(?:[0-9^]|\\$\\{))`, groups: ["clause"] },
   // Options in a `follow { … }` block; `where` is already a keyword.
@@ -174,6 +176,8 @@ export const RULES: readonly Rule[] = [
     groups: ["operator"],
   },
   { name: "lift", regex: "\\^", groups: ["lift"] },
+  // `@` — the dereference sigil (GRAMMAR §4, since 0.31), affixed to its operand.
+  { name: "deref", regex: escapeRegExp(OPERATORS.deref[0]), groups: ["deref"] },
   { name: "comma", regex: ",", groups: ["comma"] },
   { name: "colon", regex: ":", groups: ["colon"] },
   { name: "brace-open", regex: "\\{", groups: ["braceOpen"] },
@@ -183,7 +187,7 @@ export const RULES: readonly Rule[] = [
   { name: "bracket-open", regex: "\\[", groups: ["bracketOpen"] },
   { name: "bracket-close", regex: "\\]", groups: ["bracketClose"] },
 
-  // Anything else is a lex error (GRAMMAR §1): `=`, `&`, `|`, `@`, `;`, `#`, …
+  // Anything else is a lex error (GRAMMAR §1): `=`, `&`, `|`, `;`, `#`, …
   { name: "illegal", regex: "[^ \\t\\r\\n]", groups: ["illegal"] },
 ];
 

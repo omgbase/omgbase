@@ -93,6 +93,12 @@ export type Expr =
   // `x?` — the present elements of `expr` when it is an array (absent if none
   // survive), `expr` unchanged otherwise (since 0.30).
   | { kind: "present"; span: Span; expr: Expr }
+  // `@x` — the dereference (since 0.31): the VALUE of the operand `expr`, handed
+  // to the host's resolver (`DataContext.resolve`), which returns what it refers
+  // to (SEMANTICS §26). The sigil binds to the primary it is affixed to, so a
+  // suffix (`@x.name`, `@x { … }`) is a node AROUND the `deref`; a parenthesized
+  // operand (`@(a.b)`) keeps no grouping node.
+  | { kind: "deref"; span: Span; expr: Expr }
   | { kind: "binary"; span: Span; op: BinaryOp; left: Expr; right: Expr } // arithmetic + comparison + identity
   | { kind: "logical"; span: Span; op: LogicalOp; left: Expr; right: Expr }
   | { kind: "in"; span: Span; left: Expr; right: Expr }
@@ -292,7 +298,7 @@ export type AstKind = AstNode["kind"];
 
 /** The expression kinds (`Expr["kind"]`), for `isExpr`. */
 const EXPR_KINDS: ReadonlySet<string> = new Set([
-  "lit", "ident", "outer", "binding", "member", "call", "unary", "required", "present", "binary", "logical", "in", "range", "tuple", "template",
+  "lit", "ident", "outer", "binding", "member", "call", "unary", "required", "present", "deref", "binary", "logical", "in", "range", "tuple", "template",
 ]);
 
 /** Whether a node is a scalar `Expr` (an `op` in expression position is not: it

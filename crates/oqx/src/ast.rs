@@ -461,6 +461,12 @@ pub enum Expr {
     /// `x?` — the present elements of `expr` when it is an array (absent if
     /// none survive), `expr` unchanged otherwise (since 0.30).
     Present { expr: Box<Expr>, span: Span },
+    /// `@x` — the dereference (since 0.31): the VALUE of the operand `expr`,
+    /// handed to the host's resolver ([`crate::DataContext::resolver`]), which
+    /// returns what it refers to (SEMANTICS §26). The sigil binds to the primary
+    /// it is affixed to, so a suffix (`@x.name`, `@x { … }`) is a node AROUND the
+    /// `Deref`; a parenthesized operand (`@(a.b)`) keeps no grouping node.
+    Deref { expr: Box<Expr>, span: Span },
     /// Arithmetic, comparison, identity.
     Binary {
         op: BinaryOp,
@@ -532,6 +538,7 @@ impl Expr {
             | Expr::Unary { span, .. }
             | Expr::Required { span, .. }
             | Expr::Present { span, .. }
+            | Expr::Deref { span, .. }
             | Expr::Binary { span, .. }
             | Expr::Logical { span, .. }
             | Expr::In { span, .. }
@@ -560,6 +567,7 @@ impl Expr {
             | Expr::Unary { span, .. }
             | Expr::Required { span, .. }
             | Expr::Present { span, .. }
+            | Expr::Deref { span, .. }
             | Expr::Binary { span, .. }
             | Expr::Logical { span, .. }
             | Expr::In { span, .. }
@@ -582,6 +590,7 @@ impl Expr {
             Expr::Unary { .. } => "unary",
             Expr::Required { .. } => "required",
             Expr::Present { .. } => "present",
+            Expr::Deref { .. } => "deref",
             Expr::Op(_) => "op",
             Expr::Binary { .. } => "binary",
             Expr::Logical { .. } => "logical",

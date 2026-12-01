@@ -24,6 +24,8 @@ export const unary = (op: UnaryOp, expr: Expr): Expr => ({ kind: "unary", span: 
 export const required = (expr: Expr): Expr => ({ kind: "required", span: span(), expr });
 /** `expr?` — the present value (SEMANTICS §5c). */
 export const present = (expr: Expr): Expr => ({ kind: "present", span: span(), expr });
+/** `@expr` — the dereference (SEMANTICS §26): the host resolves the operand's value. */
+export const deref = (expr: Expr): Expr => ({ kind: "deref", span: span(), expr });
 export const binary = (op: BinaryOp, left: Expr, right: Expr): Expr => ({ kind: "binary", span: span(), op, left, right });
 export const logical = (op: LogicalOp, left: Expr, right: Expr): Expr => ({ kind: "logical", span: span(), op, left, right });
 export const inOp = (left: Expr, right: Expr): Expr => ({ kind: "in", span: span(), left, right });

@@ -28,7 +28,7 @@ use oqx::walk::Node;
 use oqx::{
     DefaultContext, Engine, InMemoryEngine, Object, OqxError, Query, Reference, Value,
     parse_string, parse_template, print, print_query, print_template, references, resolve_aliases,
-    run_query, strip_spans, transform,
+    run_query_with, strip_spans, transform,
 };
 use serde_json::Value as Json;
 
@@ -77,6 +77,9 @@ struct Template {
 struct SpecCase {
     id: String,
     roots: Json,
+    /// Address → value, for `@` (since 0.31): a case that has it runs with the
+    /// standard resolver; one without runs with none.
+    refs: Option<Json>,
     query: Option<String>,
     template: Option<Template>,
     spans: bool,
@@ -167,6 +170,16 @@ fn validate(file: &str, doc: &Json) -> Result<Vec<SpecCase>, Vec<String>> {
                 Json::Object(serde_json::Map::new())
             }
         };
+        let addresses = match c.get("refs") {
+            None => None,
+            Some(r @ Json::Object(_)) => Some(r.clone()),
+            Some(_) => {
+                problems.push(format!(
+                    "{at}: `refs` must be an object mapping address strings to values"
+                ));
+                None
+            }
+        };
         let Some(expect) = c.get("expect").and_then(Json::as_object) else {
             problems.push(format!("{at}: missing `expect`"));
             continue;
@@ -244,6 +257,7 @@ fn validate(file: &str, doc: &Json) -> Result<Vec<SpecCase>, Vec<String>> {
         out.push(SpecCase {
             id: format!("{stem}::{name}"),
             roots,
+            refs: addresses,
             query,
             template,
             spans,
@@ -415,26 +429,47 @@ fn parse_case(c: &SpecCase) -> Result<(Query, Vec<Value>), OqxError> {
     }
 }
 
-fn execute(c: &SpecCase) -> Result<Value, OqxError> {
+/// The case's data context: its roots, and — when the case has `refs` — the
+/// standard resolver (spec/oqx/README.md): a string is looked up in `refs`, and
+/// every other value that reaches it (a number, a boolean, an inner list)
+/// resolves to nothing. (A non-list object never reaches it: `DefaultContext`
+/// passes it through.) A case without `refs` gets no resolver at all.
+fn context_of(c: &SpecCase) -> DefaultContext {
     let Some(roots) = from_json(&c.roots).as_object().cloned() else {
         unreachable!("roots validated as an object")
     };
     let roots: Object = roots;
+    let ctx = DefaultContext::new(roots);
+    let Some(refs) = &c.refs else {
+        return ctx;
+    };
+    let Some(refs) = from_json(refs).as_object().cloned() else {
+        unreachable!("refs validated as an object")
+    };
+    ctx.with_resolver(move |v| {
+        Ok(match v {
+            Value::Str(address) => refs
+                .get(address.as_str())
+                .cloned()
+                .unwrap_or(Value::Undefined),
+            _ => Value::Undefined,
+        })
+    })
+}
+
+fn execute(c: &SpecCase) -> Result<Value, OqxError> {
     let (query, bindings) = parse_case(c)?;
-    Ok(run_query(&query, &bindings, roots)?.into_value())
+    Ok(run_query_with(&query, &bindings, context_of(c))?.into_value())
 }
 
 /// `execute` on the naive engine (no optimizer rules), for the optimized ≡
 /// naive pass.
 fn execute_naive(c: &SpecCase) -> Result<Value, OqxError> {
-    let Some(roots) = from_json(&c.roots).as_object().cloned() else {
-        unreachable!("roots validated as an object")
-    };
     let (query, bindings) = parse_case(c)?;
     // An engine evaluates the query as given: resolve the aliases first, as the
     // entry points do.
     let query = resolve_aliases(&query)?;
-    Ok(InMemoryEngine::new(DefaultContext::new(roots))
+    Ok(InMemoryEngine::new(context_of(c))
         .with_rules(&[])
         .run(&query, &bindings)?
         .into_value())

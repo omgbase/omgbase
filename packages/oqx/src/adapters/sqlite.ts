@@ -15,7 +15,7 @@
 import { DatabaseSync } from "node:sqlite";
 import type { Query, Expr } from "../ast.ts";
 import type { Plan, QueryPlanner } from "../planner.ts";
-import { partitionPushable, residualQuery } from "../plan.ts";
+import { partitionPushable, residualQuery, hasDeref } from "../plan.ts";
 
 export interface SqliteTableOptions {
   /** Columns that map to bare OQX fields (only these are pushable). */
@@ -47,6 +47,9 @@ export class SqliteTable implements QueryPlanner {
   plan(query: Query, params: readonly unknown[]): Plan | null {
     if (query.source.kind !== "ident" || query.source.name !== this.table) return null;
     if (query.from.length > 0 || query.follow) return null;
+    // A dereference anywhere is the fallback context's to answer (SEMANTICS §26):
+    // the residual runs over plain rows, with no resolver.
+    if (hasDeref(query)) return null;
 
     const { pushed, residual } = partitionPushable(query.where, (e) => this.translatable(e));
     const sqlParams: unknown[] = [];
