@@ -734,3 +734,117 @@ fn dollar_names_other_than_scope_intrinsics_are_local_paths() {
         Value::Array(vec![obj(&[("v", Value::Array(vec![num(1.0)]))])])
     );
 }
+
+// ---- rule 1c: a disjunction of correlated equalities → a union of probes ----------
+
+fn people_and_notes(people: usize, notes: usize) -> Object {
+    let mut r = Object::new();
+    r.insert(
+        "people",
+        Value::Array(
+            (0..people)
+                .map(|i| obj(&[("id", s(&format!("p{i}"))), ("name", s(&format!("N{i}")))]))
+                .collect(),
+        ),
+    );
+    r.insert(
+        "notes",
+        Value::Array(
+            (0..notes)
+                .map(|i| {
+                    let mut fields = vec![
+                        ("id", s(&format!("n{i:03}"))),
+                        // every 7th note IS a person's own row
+                        (
+                            "path",
+                            s(&if i % 7 == 0 {
+                                format!("p{}", i / 7 % people)
+                            } else {
+                                format!("x{i}")
+                            }),
+                        ),
+                    ];
+                    // every 5th note has no project at all; a few are selected by both arms
+                    if i % 5 != 0 {
+                        fields.push(("project", s(&format!("p{}", i % people))));
+                    }
+                    obj(&fields)
+                })
+                .collect(),
+        ),
+    );
+    r
+}
+
+#[test]
+fn rule_1c_an_or_of_correlated_equalities_is_a_union_of_probes() {
+    let q = "select name, hits: ^notes collect { id values where path == ^id or project == ^id } from people";
+    let (out, naive, optimized) = both(q, people_and_notes(30, 300));
+    let rows = ok(&out);
+    let Value::Array(rows) = rows else {
+        panic!("rows")
+    };
+    assert_eq!(rows.len(), 30);
+    // the naive scan reads `path` (and usually `project`) of every note for every person;
+    // the union indexes each arm once and then evaluates the where over the united rows only
+    assert!(naive > 30 * 300, "naive read {naive}");
+    assert!(
+        optimized * 4 < naive,
+        "optimized read {optimized} of {naive}"
+    );
+}
+
+#[test]
+fn rule_1c_agrees_with_the_scan_for_every_consumer_and_shape() {
+    for q in [
+        "select name, n: ^notes count { where path == ^id or project == ^id } from people",
+        "select name, top: ^notes first { id values where path == ^id or project == ^id order by id desc } from people",
+        "select name from people where ^notes exists { where path == ^id or project == ^id }",
+        "select name from people where ^notes none { where path == ^id or project == ^id }",
+        "select name, n: ^notes count { where path == ^id or project == ^id or id == \"n005\" } from people",
+        "select name, hits: ^notes collect { id values where id != \"n001\" and (path == ^id or project == ^id) and id != \"n006\" } from people",
+        // an absent outer equals an absent local (§5)
+        "select name, hits: ^notes collect { id values where project == ^nope or path == ^id } from people",
+        // the rule does not apply: the outcomes must still agree
+        "select name, n: ^notes count { where path == ^id or project != ^id } from people",
+        "select name, n: ^notes count { where path == ^id or project.lower() == ^id } from people",
+        "select name, n: ^notes count { where path == ^id or (project == ^id and id != \"n001\") } from people",
+        "select name, n: ^notes count { where path == project or project == ^id } from people",
+        "select name, n: ^notes count { where id == \"n001\" and (path == ^id or project == ^id) } from people",
+        // the same error at the same point: a raising conjunct after the disjunction
+        "select name, n: ^notes count { where (path == ^id or project == ^id) and boom(id) } from people",
+    ] {
+        let _ = both(q, people_and_notes(6, 40));
+    }
+    let (out, _, _) = both(
+        "select name, n: ^notes count { where (path == ^id or project == ^id) and boom(id) } from people",
+        people_and_notes(6, 40),
+    );
+    assert!(out.is_err());
+}
+
+#[test]
+fn rule_1c_keeps_receiver_order_and_each_row_once() {
+    let mut r = Object::new();
+    r.insert("people", Value::Array(vec![obj(&[("id", s("b"))])]));
+    r.insert(
+        "notes",
+        Value::Array(vec![
+            obj(&[("id", s("n1")), ("path", s("a")), ("project", s("b"))]),
+            obj(&[("id", s("n2")), ("path", s("x")), ("project", s("a"))]),
+            obj(&[("id", s("n3")), ("path", s("b")), ("project", s("b"))]), // both arms
+            obj(&[("id", s("n4")), ("path", s("b"))]),
+        ]),
+    );
+    let (out, _, _) = both(
+        "select hits: ^notes collect { id values where path == ^id or project == ^id } from people",
+        r,
+    );
+    assert_eq!(
+        ok(&out),
+        &Value::Array(vec![obj(&[(
+            "hits",
+            Value::Array(vec![s("n1"), s("n3"), s("n4")])
+        )])])
+    );
+}

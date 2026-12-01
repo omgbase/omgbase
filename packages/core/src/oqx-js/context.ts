@@ -150,12 +150,22 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
   const db = store.db;
   const sv = opts.semanticVectors;
 
+  // One prepared statement per SQL text for the life of this context (one
+  // query run). A row read — a property, a relation — runs the same few
+  // statements once per row, and preparing one costs more than running it.
+  type Prepared = { all(...params: unknown[]): unknown[]; get(...params: unknown[]): unknown };
+  const statements = new Map<string, Prepared>();
+  const prepared = (sql: string): Prepared => {
+    let stmt = statements.get(sql);
+    if (!stmt) statements.set(sql, (stmt = db.prepare(sql) as Prepared));
+    return stmt;
+  };
   const all = (sql: string, ...params: unknown[]): Record<string, unknown>[] =>
-    db.prepare(sql).all(...params) as Record<string, unknown>[];
+    prepared(sql).all(...params) as Record<string, unknown>[];
   const one = (sql: string, ...params: unknown[]): Record<string, unknown> | undefined =>
-    db.prepare(sql).get(...params) as Record<string, unknown> | undefined;
+    prepared(sql).get(...params) as Record<string, unknown> | undefined;
   const scalar = (sql: string, ...params: unknown[]): unknown => {
-    const r = db.prepare(sql).get(...params) as Record<string, unknown> | undefined;
+    const r = prepared(sql).get(...params) as Record<string, unknown> | undefined;
     if (!r) return undefined;
     return Object.values(r)[0];
   };
@@ -261,7 +271,20 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
   // AND that row is card='scalar'; otherwise to the array of values (list-authored,
   // repeated, or frontmatter+inline collision) — reproducing the CEL scalar-vs-list
   // rule so `==` sees a scalar only when authored scalar, and `list()` sees all.
+  // A scalar (or absent) answer is remembered for the run: the store does not
+  // change under a query, and a fallback scan or a sort asks the same
+  // `(document, key)` once per enclosing row. A list or object answer is NOT
+  // remembered — each read decodes a fresh one, and OQX compares objects by
+  // reference (SEMANTICS §5), so sharing one would change what `==` says.
+  const scalarProps = new Map<string, unknown>();
   const docProp = (docId: string, key: string, source?: string): unknown => {
+    const memoKey = `${docId}\u0000${key}\u0000${source ?? ""}`;
+    if (scalarProps.has(memoKey)) return scalarProps.get(memoKey);
+    const value = readDocProp(docId, key, source);
+    if (value === null || typeof value !== "object") scalarProps.set(memoKey, value);
+    return value;
+  };
+  const readDocProp = (docId: string, key: string, source?: string): unknown => {
     const rows = source
       ? all(`SELECT * FROM properties WHERE doc_id = ? AND key = ? AND source = ? ORDER BY ord`, docId, key, source)
       : all(`SELECT * FROM properties WHERE doc_id = ? AND key = ? ORDER BY ord`, docId, key);

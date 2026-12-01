@@ -54,6 +54,11 @@ export interface BlockPlan {
   readonly having: Where | null;
   /** Equalities answered by an index probe on the receiver (in conjunct order). */
   readonly correlated: readonly Correlation[];
+  /** The arms of ONE top-level conjunct that is a disjunction of hoistable
+   * equalities — `a == ^x or b == ^y` — answered by the union of one probe per
+   * arm (rule 1c). Empty when the block has none, or when `correlated` already
+   * narrows it (a conjunction's own equality is the better probe). */
+  readonly anyOf: readonly Correlation[];
   /** The conjuncts still evaluated per row once the probe has selected its
    * bucket; equals `where` when nothing is correlated. */
   readonly residual: Where | null;
@@ -101,6 +106,7 @@ export function logicalBlock(node: OpNode, depth: number): BlockPlan {
     groupBy: sub.groupBy,
     having: sub.having,
     correlated: [],
+    anyOf: [],
     residual: sub.where,
     receiverStable: false,
     invariant: false,

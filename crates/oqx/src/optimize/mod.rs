@@ -58,6 +58,11 @@ pub struct BlockPlan {
     pub depth: usize,
     /// Equalities answered by an index probe on the receiver (in conjunct order).
     pub correlated: Vec<Correlation>,
+    /// The arms of ONE top-level conjunct that is a disjunction of hoistable
+    /// equalities — `a == ^x or b == ^y` — answered by the union of one probe
+    /// per arm (rule 1c). Empty when the block has none, or when `correlated`
+    /// already narrows it.
+    pub any_of: Vec<Correlation>,
     /// The conjuncts still evaluated per row once the probe has selected its
     /// bucket; equals the block's `where` when nothing is correlated.
     pub residual: Option<Where>,
@@ -91,6 +96,7 @@ pub fn logical_block(node: &OpNode, depth: usize) -> BlockPlan {
         node: Rc::new(node.clone()),
         depth,
         correlated: Vec::new(),
+        any_of: Vec::new(),
         receiver_stable: false,
         invariant: false,
         from_cardinality: false,
@@ -173,6 +179,7 @@ pub fn optimize_block(node: &OpNode, depth: usize, ctx: &RuleContext, rules: &[R
 /// The rules the engine applies by default, in order.
 pub const DEFAULT_RULES: &[Rule] = &[
     correlated_equality_probe,
+    disjunctive_equality_probe,
     stable_receiver,
     invariant_block,
     cardinality_only,
@@ -237,6 +244,63 @@ pub fn correlated_equality_probe(plan: &BlockPlan, ctx: &RuleContext) -> Option<
         residual: conjunction(residual),
         ..plan.clone()
     })
+}
+
+// ---- rule 1c: a disjunction of correlated equalities → a union of probes ----------
+//
+// Precondition. As rule 1 — no `from`, no `follow`, no lift anywhere in the
+// `where` — and rule 1 found nothing to probe (`correlated` is empty). Some
+// top-level conjunct k is an `or` of two or more parts, EVERY part a
+// `local == outer` equality in rule 1's sense, and every conjunct left of k is
+// raise-free.
+//
+// Argument. Per receiver row r the scan evaluates c1(r) .. c(k-1)(r), which
+// can neither raise nor bind, then the disjunction left to right: each arm is
+// two reads, so the disjunction can neither raise nor bind, and it is true
+// exactly when some arm's `local(r) == outer` holds. The union of the arms'
+// index buckets is therefore exactly the rows for which the disjunction is
+// true. A row outside the union stops the scan at conjunct k with no result,
+// no error and no lift. A row inside it is evaluated by the WHOLE `where`, so
+// every conjunct runs as the scan runs it, the disjunction included (true,
+// and inert). The union is taken over positions and returned ascending: the
+// rows come back in receiver order, a row two arms select kept once. An arm
+// whose index cannot be built, or whose outer value cannot be read, falls
+// back to the scan itself.
+
+/// Rule 1c — see the module source for the precondition and argument.
+pub fn disjunctive_equality_probe(plan: &BlockPlan, ctx: &RuleContext) -> Option<BlockPlan> {
+    let sub = &plan.node.sub;
+    if !plan.any_of.is_empty()
+        || !plan.correlated.is_empty()
+        || !sub.from.is_empty()
+        || sub.follow.is_some()
+    {
+        return None;
+    }
+    let w = sub.r#where.as_ref()?;
+    if where_has_lifts(w) {
+        return None;
+    }
+    for (index, part) in conjuncts(w).into_iter().enumerate() {
+        if let Where::Or { parts, .. } = part
+            && parts.len() >= 2
+        {
+            let arms: Option<Vec<Correlation>> = parts
+                .iter()
+                .map(|arm| as_correlation(arm, index, ctx))
+                .collect();
+            if let Some(any_of) = arms {
+                return Some(BlockPlan {
+                    any_of,
+                    ..plan.clone()
+                });
+            }
+        }
+        if !where_raise_free(part, ctx) {
+            return None;
+        }
+    }
+    None
 }
 
 fn as_correlation(w: &Where, index: usize, ctx: &RuleContext) -> Option<Correlation> {

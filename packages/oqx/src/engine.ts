@@ -111,11 +111,13 @@ interface CollectionState {
  * built (or taken from the context) for a collection and path, a probe that
  * selected a bucket, a context index that answered a probe with rows directly
  * (`lookupRows`: the collection was never materialized), a memoized invariant
- * block reused, a consumer answered from a cardinality, or a probe that fell
- * back to the scan. */
+ * block reused, a consumer answered from a cardinality, a disjunction of
+ * equalities answered by the union of one probe per arm (`union`), or a probe
+ * that fell back to the scan. */
 export type TraceEvent =
   | { kind: "index"; path: readonly string[]; rows: number; source: "engine" | "context" }
   | { kind: "probe"; paths: readonly (readonly string[])[]; candidates: number }
+  | { kind: "union"; paths: readonly (readonly string[])[]; candidates: number }
   | { kind: "lookup"; path: readonly string[]; candidates: number }
   | { kind: "memo"; op: OpNode }
   | { kind: "cardinality"; count: number }
@@ -793,7 +795,7 @@ export class InMemoryEngine implements Engine {
     if (!state) {
       const value = this.evalRaw(op.receiver, scope);
       if (plan.receiverStable) run.stableCollections.set(op, (state = newCollection(value)));
-      else if (plan.correlated.length === 0) return this.scan(this.coerceRows(value, op.receiver), op, scope);
+      else if (plan.correlated.length === 0 && plan.anyOf.length === 0) return this.scan(this.coerceRows(value, op.receiver), op, scope);
       else if (value !== null && typeof value === "object") {
         state = run.collections.get(value);
         if (!state) run.collections.set(value, (state = newCollection(value)));
@@ -811,7 +813,35 @@ export class InMemoryEngine implements Engine {
         if (probed) return { rows: probed, where: plan.residual, single: false };
       } else run.trace?.({ kind: "fallback", reason: "unstable" });
     }
+    if (plan.anyOf.length > 0) {
+      if (state.seen >= 2 || plan.receiverStable) {
+        const united = this.probeAny(plan, state, scope, op);
+        // The whole `where` stays: over a selected row the disjunction is true
+        // by construction and its arms cannot raise or bind (rule 1c).
+        if (united) return { rows: united, where: plan.where, single: false };
+      } else run.trace?.({ kind: "fallback", reason: "unstable" });
+    }
     return this.scan(this.materialize(state, op), op, scope);
+  }
+
+  // Rule 1c's probe: one bucket per arm of the disjunction, their UNION in
+  // receiver order (positions ascending, a row two arms select kept once).
+  // `null` — an arm with no index, an outer value that threw — leaves the scan
+  // in charge, exactly as `probe` does.
+  private probeAny(plan: BlockPlan, state: CollectionState, scope: Scope, op: OpNode): unknown[] | null {
+    const run = scope.run;
+    const rows = this.materialize(state, op).rows;
+    const positions = new Set<number>();
+    for (const c of plan.anyOf) {
+      const index = this.indexFor(state, c, scope, op);
+      if (!index) { run.trace?.({ kind: "fallback", reason: "index" }); return null; }
+      const outer = this.outerValue(c, scope);
+      if (!outer) return null;
+      for (const i of index.lookup(outer.value)) positions.add(i);
+    }
+    const ordered = [...positions].sort((a, b) => a - b);
+    run.trace?.({ kind: "union", paths: plan.anyOf.map((c) => c.path), candidates: ordered.length });
+    return ordered.map((i) => rows[i]);
   }
 
   // The plain scan: the rows, re-projected by `from`, with the whole `where`.
@@ -949,12 +979,30 @@ export class InMemoryEngine implements Engine {
 
   // ---- ordering -------------------------------------------------------------
 
+  // A row's sort key is evaluated at most ONCE per key expression, the first
+  // time a comparison needs it, and remembered for the rest of the sort. The
+  // comparator used to evaluate both sides on every comparison — about
+  // 2·n·log n evaluations per key — which is invisible for a field read and
+  // ruinous for a key that is itself a nested query (`order by latest`, with
+  // `latest` a `^docs first { … }` item: each comparison re-ran two scans).
+  // Lazy, not eager: the keys are evaluated in exactly the order the
+  // comparator first asks for them, and a later key only for rows an earlier
+  // key ties, so the first error raised (and whether one is) is unchanged.
   private sortScopes(scopes: Scope[], orderBy: OrderSpec[] | null): void {
     if (!orderBy || orderBy.length === 0) return;
+    const memo = orderBy.map(() => new Map<Scope, unknown>());
+    const keyOf = (k: number, s: Scope): unknown => {
+      const seen = memo[k]!;
+      if (seen.has(s)) return seen.get(s);
+      const v = this.evalExpr(orderBy[k]!.expr, s);
+      seen.set(s, v);
+      return v;
+    };
     scopes.sort((a, b) => {
-      for (const spec of orderBy) {
-        const av = this.evalExpr(spec.expr, a);
-        const bv = this.evalExpr(spec.expr, b);
+      for (let k = 0; k < orderBy.length; k++) {
+        const spec = orderBy[k]!;
+        const av = keyOf(k, a);
+        const bv = keyOf(k, b);
         // Absent (null/undefined) sorts LAST regardless of direction: `desc`
         // reverses the ordering of PRESENT values only, and must not hoist rows
         // that lack the sort key to the top. (Negating the direction over

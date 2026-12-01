@@ -131,6 +131,11 @@ the scan:
   `NaN` matches nothing, arrays/objects structurally as this crate's `equals`
   is); the residual conjuncts run over the bucket in receiver order; several
   equalities intersect smallest first.
+- **An `or` of correlated equalities → a union of probes.** A top-level
+  conjunct that is a disjunction whose every arm is such an equality (`where
+  path == ^path or project == ^path`) is one index lookup per arm and the
+  union of their buckets, in receiver order, each row once; the whole `where`
+  still runs over the united rows.
 - **Invariant blocks run once** (nothing read from any enclosing row, no lifts).
 - **`exists`/`none` stop at the first bucket row** that passes the residual.
 - **`exists`/`none`/`count` with no residual** are answered from the bucket's

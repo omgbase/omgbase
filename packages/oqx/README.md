@@ -1278,6 +1278,18 @@ results and on errors.
   `==` (SEMANTICS §5): absent ≡ `null`, `-0` ≡ `0`, `NaN` matches nothing,
   objects and arrays by reference. 5 000 orders × 5 000 customers zip in a few
   milliseconds; the scan takes seconds.
+- **An `or` of correlated equalities → a union of probes.** A top-level
+  conjunct that is a disjunction whose every arm is such an equality — `where
+  path == ^path or project == ^path` — is answered by one index lookup per arm
+  and the union of their buckets, in receiver order, a row two arms select
+  kept once. The whole `where` still runs over the united rows, so the other
+  conjuncts behave exactly as in the scan. It applies when the conjunction has
+  no equality of its own to probe; an arm that is anything else (`!=`, a call,
+  a nested `and`) leaves the block to the scan.
+- **Sort keys are evaluated once per row.** `order by` reads each row's key the
+  first time a comparison needs it and keeps it for the rest of the sort, so a
+  key that is itself a nested block (`order by latest`, with `latest` a `first {
+  … }` item) runs once per row, not once per comparison.
 - **Invariant blocks run once.** A block that reads nothing from any enclosing
   row (`^customers { name values }` from a top-level row) and lifts
   nothing is evaluated the first time it is reached and its value reused for

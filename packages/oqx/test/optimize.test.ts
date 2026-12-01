@@ -595,3 +595,110 @@ test("perf: 5k orders × 5k customers zip in well under a second (scan vs probe 
   assert.ok(probeMs < 1500, `probe ${N}×${N} took ${probeMs.toFixed(0)} ms`);
   assert.ok(probeSmallMs * 5 < scanMs, `probe (${probeSmallMs.toFixed(1)} ms) should be far cheaper than the scan (${scanMs.toFixed(1)} ms)`);
 });
+
+// ---- rule 1c: a disjunction of correlated equalities → a union of probes ----------
+
+const people = [
+  { id: "a", name: "Ann" },
+  { id: "b", name: "Bob" },
+  { id: "c", name: "Cy" },
+];
+const notes = [
+  { id: "n1", path: "a", project: "b" },   // Ann's own row, filed under Bob
+  { id: "n2", path: "x", project: "a" },
+  { id: "n3", path: "b", project: "b" },   // both arms select it for Bob: kept once
+  { id: "n4", path: "y", project: "c" },
+  { id: "n5", path: "z" },                 // no project at all
+  { id: "n6", path: "c", project: "a" },
+];
+
+test("rule 1c: an `or` of two correlated equalities is the union of two probes, in receiver order, each row once", () => {
+  const data = { people, notes };
+  const q = 'select name, hits: ^notes collect { id values where path == ^id or project == ^id } from people';
+  const r = both(q, data);
+  assert.deepEqual(value(r), [
+    { name: "Ann", hits: ["n1", "n2", "n6"] },
+    { name: "Bob", hits: ["n1", "n3"] },
+    { name: "Cy", hits: ["n4", "n6"] },
+  ]);
+  assert.deepEqual(r.events.filter((e) => e.kind === "union"), [
+    { kind: "union", paths: [["path"], ["project"]], candidates: 3 },
+    { kind: "union", paths: [["path"], ["project"]], candidates: 2 },
+    { kind: "union", paths: [["path"], ["project"]], candidates: 2 },
+  ]);
+  // one index per arm, built once for the run
+  assert.equal(count(r.events, "index"), 2);
+});
+
+test("rule 1c: count, first with order by, exists and none all ride the union; the residual is the whole where", () => {
+  const data = { people, notes };
+  for (const q of [
+    'select name, n: ^notes count { where path == ^id or project == ^id } from people',
+    'select name, top: ^notes first { id values where path == ^id or project == ^id order by id desc } from people',
+    'select name from people where ^notes exists { where path == ^id or project == ^id }',
+    'select name from people where ^notes none { where path == ^id or project == ^id }',
+    // three arms, one against a literal
+    'select name, n: ^notes count { where path == ^id or project == ^id or id == "n5" } from people',
+    // a later conjunct still filters the united rows; an earlier raise-free one is allowed
+    'select name, hits: ^notes collect { id values where id != "n1" and (path == ^id or project == ^id) and id != "n6" } from people',
+  ]) {
+    const r = both(q, data);
+    assert.ok(count(r.events, "union") > 0, `the union fired for ${q}`);
+  }
+  assert.deepEqual(value(both('select name, n: ^notes count { where path == ^id or project == ^id } from people', data)), [
+    { name: "Ann", n: 3 }, { name: "Bob", n: 2 }, { name: "Cy", n: 2 },
+  ]);
+});
+
+test("rule 1c: absent probes follow §5 (absent ≡ null), so a row lacking the key matches an absent outer", () => {
+  const data = { people: [{ id: "a", ref: null }, { id: "b" }], notes };
+  const r = both('select id, hits: ^notes collect { id values where project == ^ref or path == ^id } from people', data);
+  assert.deepEqual(value(r), [{ id: "a", hits: ["n1", "n5"] }, { id: "b", hits: ["n3", "n5"] }]);
+});
+
+test("rule 1c does not apply: an arm that is not a hoistable equality, a raising prefix, a conjunction rule 1 already narrows", () => {
+  const data = { people, notes };
+  for (const q of [
+    'select name, n: ^notes count { where path == ^id or project != ^id } from people',          // an arm that is not `==`
+    'select name, n: ^notes count { where path == ^id or project.lower() == ^id } from people',   // a call: can raise
+    'select name, n: ^notes count { where path == ^id or (project == ^id and id != "n1") } from people', // an arm that is a conjunction
+    'select name, n: ^notes count { where id.matches("n") and (path == ^id or project == ^id) } from people', // a prefix that can raise
+    'select name, n: ^notes count { where path == project or project == ^id } from people',        // outer side reads the row
+  ]) {
+    const r = both(q, data);
+    assert.equal(count(r.events, "union"), 0, `no union for ${q}`);
+  }
+  // rule 1 wins when the conjunction has its own equality: the probe narrows, the `or` stays residual
+  const r = both('select name, n: ^notes count { where id == "n1" and (path == ^id or project == ^id) } from people', data);
+  assert.equal(count(r.events, "union"), 0);
+  assert.ok(count(r.events, "probe") > 0);
+});
+
+test("rule 1c: the same error at the same point — a raising conjunct AFTER the disjunction is reached only for united rows", () => {
+  const data = { people, notes };
+  // `boom()` is an unknown function: it raises for the first row the disjunction admits, in both engines
+  const r = both('select name, n: ^notes count { where (path == ^id or project == ^id) and boom(id) } from people', data);
+  assert.equal(r.ok, false);
+  // …and never when no row is admitted
+  const none = both('select name, n: ^notes count { where (path == ^nope or project == ^nope2) and boom(id) } from people', { people, notes: notes.filter((n) => n.project !== undefined) });
+  assert.deepEqual(value(none), [{ name: "Ann", n: 0 }, { name: "Bob", n: 0 }, { name: "Cy", n: 0 }]);
+});
+
+test("rule 1c over a context index: one indexed lookup per arm instead of a walk per enclosing row", () => {
+  let reads = 0;
+  const base = new DefaultContext({ people, notes });
+  const ctx: DataContext = {
+    root: (n) => base.root(n),
+    rootObject: () => base.rootObject!(),
+    toRows: (v) => base.toRows(v),
+    get: (row, key) => { if (key === "project" || key === "path") reads++; return base.get(row, key); },
+  };
+  const q = parse('select name, n: ^notes count { where path == ^id or project == ^id } from people');
+  const naive = new InMemoryEngine(ctx, { rules: [] }).run(q, []);
+  const naiveReads = reads;
+  reads = 0;
+  assert.deepEqual(new InMemoryEngine(ctx).run(q, []), naive);
+  // naive: up to two reads per note per person; optimized: each arm indexed once (one read per note), then the residual over the few united rows
+  assert.ok(naiveReads >= people.length * notes.length, `naive read ${naiveReads}`);
+  assert.ok(reads < naiveReads, `optimized read ${reads} of ${naiveReads}`);
+});

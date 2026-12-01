@@ -40,7 +40,7 @@ export type { OqxResult, Engine, InMemoryEngineOptions, TraceEvent } from "./eng
 export { InMemoryEngine } from "./engine.ts";
 export type { BlockPlan, Correlation, Rule, RuleContext, RowIndex } from "./optimize/index.ts";
 export {
-  DEFAULT_RULES, correlatedEqualityProbe, stableReceiver, invariantBlock, cardinalityOnly,
+  DEFAULT_RULES, correlatedEqualityProbe, disjunctiveEqualityProbe, stableReceiver, invariantBlock, cardinalityOnly,
   optimizeBlock, logicalBlock, HashIndex,
 } from "./optimize/index.ts";
 export type { DataContext, CallResult, DefaultContextOptions } from "./context.ts";

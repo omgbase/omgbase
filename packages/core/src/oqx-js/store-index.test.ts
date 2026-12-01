@@ -110,6 +110,44 @@ describe("store-backed indexes for correlated blocks over a root scan", () => {
     expect(out.result).toEqual(engineRun(store, repoId, q, { naive: true }).result);
   });
 
+  it("an `or` of two equalities over ^docs is the union of two indexed probes: no property read per scanned row", () => {
+    // a rollup: each document with itself and the documents of its own type
+    const q = 'select _path, n: ^docs count { where _path == ^_path or type == ^type } from docs';
+    let out!: { result: OqxResult; events: TraceEvent[] };
+    const sql = prepared(store, () => { out = engineRun(store, repoId, q); });
+    const rows = out.result.consumer === "collect" ? (out.result.rows as { _path: string; n: number }[]) : [];
+    expect(rows.length).toBeGreaterThan(10);
+    // one union per outer row, over both arms; nothing fell back to the scan
+    const unions = out.events.filter((e) => e.kind === "union");
+    expect(unions).toHaveLength(rows.length);
+    expect(unions.every((e) => e.kind === "union" && e.paths.map((p) => p[0]).join() === "_path,type")).toBe(true);
+    expect(out.events.filter((e) => e.kind === "fallback")).toEqual([]);
+    // the arms are the two indexed statements, each prepared once …
+    expect(sql.filter((s) => /FROM docs d WHERE .*d\.path = \? ORDER BY/.test(s))).toHaveLength(1);
+    expect(sql.filter((s) => /FROM properties p CROSS JOIN docs d .*p\.val_text = \?/.test(s))).toHaveLength(1);
+    // … and the residual reads `type` only for the united rows: the per-row property statement is prepared once, not once per row
+    expect(sql.filter((s) => s.startsWith("SELECT * FROM properties WHERE doc_id = ? AND key = ?")).length).toBeLessThanOrEqual(2);
+    // the five substances count each other; a document alone in its type counts itself
+    expect(rows.find((r) => r._path === "/substances/salt.md")!.n).toBe(5);
+    expect(Math.min(...rows.map((r) => r.n))).toBe(1);
+    expect(out.result).toEqual(engineRun(store, repoId, q, { naive: true }).result);
+  });
+
+  it("a property read is prepared once per run and a scalar answer is read once per document and key", () => {
+    // a scan that cannot use an index (`!=`): every enclosing row reads `type` of every document
+    const q = 'select _path, n: ^docs count { where type != ^type } from docs';
+    let out!: { result: OqxResult; events: TraceEvent[] };
+    const sql = prepared(store, () => { out = engineRun(store, repoId, q); });
+    const docs = (out.result.consumer === "collect" ? out.result.rows : []).length;
+    expect(docs).toBeGreaterThan(10);
+    // one statement text, however many of the docs × docs reads ran
+    expect(sql.filter((s) => s === "SELECT * FROM properties WHERE doc_id = ? AND key = ? ORDER BY ord")).toHaveLength(1);
+    expect(out.result).toEqual(engineRun(store, repoId, q, { naive: true }).result);
+    // a list-valued key is decoded afresh on every read: two reads are two arrays (SEMANTICS §5 compares by reference)
+    const lists = engineRun(store, repoId, 'docs { select _path where tags == tags }').result;
+    expect(lists.consumer === "collect" ? lists.rows.filter((r) => (r as { _path: string })._path === "/processes/calcination.md") : []).toEqual([]);
+  });
+
   it("an edges-target correlated block is answered from idx_edges_dst; blocks from idx_blocks_doc; nodes from idx_nodes_kind", () => {
     const cases: [string, RegExp][] = [
       ['select _path, inbound: ^links collect { _doc_id values where _dst_id == ^_id } from docs', /e\.dst_node = \? ORDER BY/],

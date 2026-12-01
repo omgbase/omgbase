@@ -67,6 +67,46 @@ function pair(local: Expr, outer: Expr, index: number, ctx: RuleContext): Correl
   return { local, outer, path, index };
 }
 
+// ---- rule 1c: a disjunction of correlated equalities → a union of probes ----------
+//
+// Precondition. As rule 1 — no `from`, no `follow`, no lift anywhere in the
+// `where` — and rule 1 found nothing to probe (`correlated` is empty: a
+// conjunction's own equality already narrows the block, and intersecting it
+// with a union buys little). Some top-level conjunct k is an `or` of two or
+// more parts, EVERY part a `local == outer` equality in rule 1's sense, and
+// every conjunct left of k is raise-free.
+//
+// Argument. Per receiver row r the scan evaluates c1(r) .. c(k-1)(r), which
+// can neither raise nor bind, then the disjunction left to right: each arm is
+// two reads (a local path; an outer expression that is raise-free and reads
+// nothing of r), so the disjunction can neither raise nor bind, and it is true
+// exactly when some arm's `local(r) == outer` holds. The union of the arms'
+// index buckets is therefore exactly the rows for which the disjunction is
+// true (each index reproduces §5 equality; each `outer` is evaluated once, in
+// arm order, as nothing in the block can change what it reads). A row outside
+// the union stops the scan at conjunct k with no result, no error and no lift.
+// A row inside it is evaluated by the WHOLE `where` — the plan keeps it as the
+// residual — so every conjunct runs as the scan runs it, the disjunction
+// included (true, and inert). The union is taken over positions and returned
+// ascending, so the rows come back in receiver order with a row two arms
+// select kept once. An arm whose index cannot be built, or whose outer value
+// throws, falls back to the scan itself.
+
+export const disjunctiveEqualityProbe: Rule = (plan, ctx) => {
+  if (plan.anyOf.length > 0 || plan.correlated.length > 0 || plan.from.length > 0 || plan.follow || !plan.where) return null;
+  if (whereHasLifts(plan.where)) return null;
+  const parts = conjuncts(plan.where);
+  for (let index = 0; index < parts.length; index++) {
+    const part = parts[index]!;
+    if (part.kind === "or" && part.parts.length >= 2) {
+      const arms = part.parts.map((arm) => asCorrelation(arm, index, ctx));
+      if (arms.every((a): a is Correlation => a !== null)) return { ...plan, anyOf: arms };
+    }
+    if (!whereRaiseFree(part, ctx)) return null;
+  }
+  return null;
+};
+
 // ---- rule 1b: a receiver stable across enclosing rows ----------------------------
 //
 // Precondition. The receiver expression, read in the enclosing scope (depth
@@ -135,4 +175,4 @@ export const cardinalityOnly: Rule = (plan) => {
 };
 
 /** The rules the engine applies by default, in order. */
-export const DEFAULT_RULES: readonly Rule[] = [correlatedEqualityProbe, stableReceiver, invariantBlock, cardinalityOnly];
+export const DEFAULT_RULES: readonly Rule[] = [correlatedEqualityProbe, disjunctiveEqualityProbe, stableReceiver, invariantBlock, cardinalityOnly];

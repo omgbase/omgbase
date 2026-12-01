@@ -315,6 +315,9 @@ pub struct SemanticVec {
     pub vec: Vec<u8>,
 }
 
+/// `(doc id, key, source)` — what one property read is keyed by.
+type PropKey = (String, String, Option<String>);
+
 /// The store-backed context for one repo.
 pub struct StoreContext<'a> {
     conn: &'a Connection,
@@ -348,6 +351,12 @@ pub struct StoreContext<'a> {
     /// `matches()` patterns compiled during this run, by `(String(pattern),
     /// flags)`; see [`Self::matches_memoized`].
     regexes: RefCell<HashMap<(String, Option<String>), CompiledRegex>>,
+    /// Scalar (or absent) answers of [`Self::doc_prop`] remembered for this
+    /// run, by `(doc id, key, source)`: the store does not change under a
+    /// query, and a fallback scan asks the same `(document, key)` once per
+    /// enclosing row. Lists and objects are decoded afresh, as the reference
+    /// does (there a shared object would change what `==` says).
+    scalar_props: RefCell<HashMap<PropKey, Value>>,
     /// Root scans read during this run, by target: a context lives for one
     /// run, during which the store does not change, so `^docs` read from
     /// every outer row is one SELECT, not one per row.
@@ -575,6 +584,7 @@ impl<'a> StoreContext<'a> {
             capability_failure: RefCell::new(None),
             rows_root: None,
             regexes: RefCell::new(HashMap::new()),
+            scalar_props: RefCell::new(HashMap::new()),
             scans: RefCell::new(HashMap::new()),
             scans_run: Cell::new(0),
             statements_run: Cell::new(0),
@@ -948,6 +958,20 @@ impl<'a> StoreContext<'a> {
     /// The scalar-vs-list rule: exactly one `card = scalar` row → the scalar;
     /// otherwise the array; no row → the nested object under `key.`.
     fn doc_prop(&self, doc_id: &str, key: &str, source: Option<&str>) -> oqx::Result<Value> {
+        let memo_key = (doc_id.to_owned(), key.to_owned(), source.map(str::to_owned));
+        if let Some(hit) = self.scalar_props.borrow().get(&memo_key) {
+            return Ok(hit.clone());
+        }
+        let value = self.read_doc_prop(doc_id, key, source)?;
+        if !matches!(value, Value::Array(_) | Value::Object(_)) {
+            self.scalar_props
+                .borrow_mut()
+                .insert(memo_key, value.clone());
+        }
+        Ok(value)
+    }
+
+    fn read_doc_prop(&self, doc_id: &str, key: &str, source: Option<&str>) -> oqx::Result<Value> {
         let rows = match source {
             Some(s) => self.all(
                 "SELECT * FROM properties WHERE doc_id = ?1 AND key = ?2 AND source = ?3 ORDER BY ord",

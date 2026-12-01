@@ -1738,6 +1738,20 @@ impl<'e, C: DataContext> Exec<'e, C> {
                 }
             }
         }
+        // Rule 1c: a disjunction of equalities over a stable receiver is the
+        // union of one probe per arm; the whole `where` stays (over a selected
+        // row the disjunction is true by construction and inert).
+        if !plan.any_of.is_empty() && plan.receiver_stable {
+            let rows = self.materialize(&state, op, scope)?;
+            if let Some(rows) = self.probe_any(plan, &state, &rows.rows, scope) {
+                return Ok(Access {
+                    rows,
+                    predicate: Predicate::Whole,
+                    plan: Rc::clone(plan),
+                    single: false,
+                });
+            }
+        }
         let rows = self.materialize(&state, op, scope)?;
         let src = Rows {
             rows: rows.rows.clone(),
@@ -1867,6 +1881,25 @@ impl<'e, C: DataContext> Exec<'e, C> {
             candidates = intersect_positions(&candidates, bucket);
         }
         Some(candidates.into_iter().map(|i| rows[i].clone()).collect())
+    }
+
+    // Rule 1c's probe: one bucket per arm of the disjunction, their UNION in
+    // receiver order (positions ascending, a row two arms select kept once).
+    // `None` leaves the scan in charge, exactly as `probe` does.
+    fn probe_any(
+        &self,
+        plan: &BlockPlan,
+        state: &CollectionState<'e>,
+        rows: &[Row],
+        scope: &Scope<'_>,
+    ) -> Option<Vec<Row>> {
+        let mut positions = std::collections::BTreeSet::new();
+        for c in &plan.any_of {
+            let index = self.index_for(state, rows, c, scope)?;
+            let value = self.outer_value(c, scope)?;
+            positions.extend(index.lookup(&value));
+        }
+        Some(positions.into_iter().map(|i| rows[i].clone()).collect())
     }
 
     // A correlation's outer side, read once in a row-less scope inside the
