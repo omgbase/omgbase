@@ -261,6 +261,60 @@ describe("OQX differential conformance — planned == in-memory", () => {
     });
   });
 
+  // spec/surface §1.6 (6.12): a bare docs name some document declares as a
+  // named fence is that fence's block merged with the authored value — never
+  // the properties table alone. The planner stands aside for a query that
+  // reads such a name (or `_named_blocks`) and the store index offers none;
+  // the block attributes `_name` / `_source` stay residual beside a pushed
+  // conjunct. Planned must equal in-memory, and the answers below are the
+  // ones the properties table would get WRONG.
+  describe("named fences (spec/surface §1.6)", () => {
+    let ns: Store, nsRepo: string;
+    const fence = (info: string, body: string): string => "```" + info + "\n" + body + "\n```\n";
+    beforeAll(() => {
+      ns = new Store({ path: ":memory:" });
+      nsRepo = ensureRepo(ns, "named", null);
+      ingestFile(ns, nsRepo, "notes/plain.md", "---\ntype: note\ncard: plain\n---\n# Plain\n");
+      ingestFile(ns, nsRepo, "package.md", "---\ntype: package\n---\n# Package\n\n" + fence("liquid #packages", "{% for p in packages %}{{ p.title }}{% endfor %}") + "\n" + fence("liquid template #card", "<card>{{ title }}</card>"));
+      // `packages` is authored AND a fence here: the bare read is `["gold", "silver", <block>]`;
+      // `card` is authored `plain` AND a fence: `["plain", <block>]`.
+      ingestFile(ns, nsRepo, "mixed.md", "---\ntype: mixed\npackages: [gold, silver]\ncard: plain\n---\n# Mixed\n\n" + fence("sql #packages", "select 1") + "\n" + fence("liquid #card", "{{ title }}"));
+    });
+    afterAll(() => ns.close());
+    const FENCE_QUERIES = [
+      'docs { select _path where card == "plain" }',
+      'docs { select _path where type == "note" and card == "plain" }',
+      'docs { select _path, n: packages count where type == "package" }',
+      'docs { select _path, src: packages._source where type == "package" }',
+      'docs { select _path, d: _data.packages, b: _named_blocks.packages._id, p: packages where type == "mixed" }',
+      'docs { select _path where _data.card == "plain" order by _path }',
+      'docs { select _path where packages count == 3 }',
+      'docs { select _path, hit: ^docs count { where card == "plain" } where type == "note" }',
+      'docs { select _path, same: ^docs { select _path values where card == ^card } where type == "note" }',
+      'blocks { select _path, src: _doc.card._source where _type == "heading" and _doc.type == "package" }',
+      'blocks { select _path, _name where _type == "code_fence" and _name == "card" order by _path }',
+      'blocks { select _path, _name where _type == "code_fence" and _source.contains("title") order by _path }',
+      'docs count { where has(packages) }',
+      'docs exists { where _named_blocks.card._name == "card" }',
+      'docs { select _path where type != "nope" order by card._source, _path }',
+      'nodes { select _path, _name where _kind == "md:named_fence" order by _path, _name }',
+    ];
+    for (const q of FENCE_QUERIES) {
+      it(q, () => {
+        const planned = oqxRun(ns, nsRepo, q, { limit: 100 });
+        const memory = oqxRun(ns, nsRepo, q, { limit: 100, plan: false });
+        expect(planned).toEqual(memory);
+      });
+    }
+    it("a name that is authored and a named fence is not answered from the properties table", () => {
+      // /mixed.md authors `card: plain`, but its bare `card` is `["plain", <block>]`.
+      expect(oqxRun(ns, nsRepo, 'docs { select _path where card == "plain" }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/notes/plain.md"]);
+      expect(oqxRun(ns, nsRepo, 'docs { select _path where _data.card == "plain" order by _path }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/mixed.md", "/notes/plain.md"]);
+      expect(oqxRun(ns, nsRepo, 'docs { select _path where packages count == 3 }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/mixed.md"]);
+      expect(oqxRun(ns, nsRepo, 'blocks { select _path, _name where _type == "code_fence" and _name == "card" order by _path }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/mixed.md", "/package.md"]);
+    });
+  });
+
   // spec/surface §1.7 (6.10): `@x` asks the store context's resolver. A
   // dereference in a `where` is never pushed down (it may raise); one in a
   // `select` or `order by` beside a pushed conjunct is evaluated by the

@@ -174,18 +174,22 @@ The differential (every corpus-backed query case run planned and in-memory)
 proves each decline: `query-errors::planned-*` and the `planned-*` cases of
 `query-blocks.json` / `query-docs.json` pin the shapes above.
 
-**Views (6.9, §1.6).** A bare name some document declares as a view is
-answered by that view's query merged with the authored values — never by the
-`properties` table alone — and a view read may raise. So a query that reads
-**any declared view name, or the `_views` handle, anywhere** (a bare name, a
-`^` name or a member, at any depth, whatever row it is read from) is declined
-**whole**, and the store index (`index_for`) offers no index for a one-segment
-docs path that is a declared view name; the in-memory path, whose reads merge
-the view, answers. The set of declared names is read once per run (one
-statement over the `md:view` nodes of live documents, `idx_nodes_kind`),
-shared by the planner and the context. The rule is conservative — a block
-attribute that happens to share a view's name declines too — and never
-wrong; `views.json` runs every case planned and in memory.
+**Named fences (6.9 views, 6.12 every named fence; §1.6).** A bare name some
+document declares as a named fence is answered by that fence — a view's
+query result, any other fence's block — merged with the authored values,
+never by the `properties` table alone; and a view read may raise. So a query
+that reads **any declared fence name, or the `_views` or `_named_blocks`
+handle, anywhere** (a bare name, a `^` name or a member, at any depth,
+whatever row it is read from) is declined **whole**, and the store index
+(`index_for`) offers no index for a one-segment docs path that is a declared
+fence name; the in-memory path, whose reads merge the fences, answers. The
+set of declared names is read once per run (one statement over the `md:view`
+and `md:named_fence` nodes of live documents, `idx_nodes_kind`), shared by
+the planner and the context. The rule is conservative — a block attribute
+that happens to share a fence's name declines too — and never wrong;
+`views.json` and `named-blocks.json` run every case planned and in memory.
+The block attributes `_name` and `_source` are never translated: a conjunct
+that reads one stays residual beside the pushed ones.
 
 **Dereference (6.10, §1.7).** `@x` asks the context's resolver and may raise
 (an ambiguous address), so it is never translated and a residual `where`
@@ -309,10 +313,11 @@ another row is `_doc`, `_block`, `_dst`.
 
 A document has three *source handles*, all engine names: `_data` (the merged
 authored view — frontmatter + inline by the property rule below, i.e. exactly
-the read a bare key performs, so **`_data.<k>` ≡ `<k>`** wherever no view is
+the read a bare key performs, so **`_data.<k>` ≡ `<k>`** wherever no fence is
 named `<k>`, §1.6), `_frontmatter` and `_inline` (one source each). A fourth
 handle, **`_views`** (6.9), reads the views the document declares and nothing
-authored (§1.6). The handles are the one way to an authored key
+authored, and a fifth, **`_named_blocks`** (6.12), its named fences as blocks
+(§1.6). The source handles are the one way to an authored key
 that itself begins with `_` (`_data._x` reads the author's `_x:` key, which the
 bare `_x` would judge as an engine name, §1.5) and the spelling that says
 "authored" out loud where a reader might wonder (`_data.title`); `entries(_data)`
@@ -353,8 +358,8 @@ blocks and nodes an `_attrs` key, on links and revisions nothing):
 
 | kind | attributes | handles | relations |
 | --- | --- | --- | --- |
-| docs | `_id` `_path` `_raw` `_hash` `_updated_at` `_created_at` `_title` `_tags` `_format` | source handles `_data` `_frontmatter` `_inline`; the views handle `_views` (6.9) | `_blocks` `_nodes` `_out_links` `_in_links` `_revisions` |
-| blocks | `_id` `_path` `_doc_id` `_raw` `_hash` `_updated_at` `_created_at` `_type` `_text` `_attrs` `_depth` `_ordinal` | `_doc` (the owning document) | `_children` `_nodes` `_out_links` `_section` |
+| docs | `_id` `_path` `_raw` `_hash` `_updated_at` `_created_at` `_title` `_tags` `_format` | source handles `_data` `_frontmatter` `_inline`; the views handle `_views` (6.9); the named-blocks handle `_named_blocks` (6.12) | `_blocks` `_nodes` `_out_links` `_in_links` `_revisions` |
+| blocks | `_id` `_path` `_raw` `_hash` `_updated_at` `_created_at` `_doc_id` `_type` `_name` (6.12) `_text` `_source` (6.12) `_attrs` `_depth` `_ordinal` | `_doc` (the owning document) | `_children` `_nodes` `_out_links` `_section` |
 | nodes | `_id` `_path` `_doc_id` `_block_id` `_kind` `_name` `_value` `_attrs` | `_doc`, `_block` (the owning document and block) | `_blocks` `_subsections` `_children` |
 | links | `_id` `_path` `_doc_id` `_block_id` `_via_id` `_dst_id` `_dst_path` `_uri` `_field` `_dst_kind` `_predicate` `_provenance` `_anchor` | `_doc` (the source document), `_dst` (the destination document), `_block` (the source block) | — |
 | revisions | `_id` `_path` `_rev` `_seq` `_doc_id` `_commit` `_ts` `_origin` `_actor` `_reason` `_hash` `_is_current` `_archived` (4.9: true when the revision's bodies live in an archive segment, `spec/store` §7.1 — the row stays; `docs_read { at }` reads through the segment while it is attached) | `_doc` (the document's current row) | — |
@@ -416,9 +421,9 @@ one entry per **top-level** key in `key` order (bytewise; `_data` dedups the
 keys of both sources), dotted keys folded back into nested objects, each
 valued by the property rule. The handles are lazy (a marker; one indexed
 `properties` lookup per key read, nothing materialized until `entries`).
-`_views` is the fourth handle (§1.6). Any
+`_views` is the fourth handle and `_named_blocks` the fifth (§1.6). Any
 bare identifier is a **property** (`spec/properties`) — merged, on a document
-that declares a view of that name, with the view (§1.6): the rows of that key
+that declares a named fence of that name, with the fence (§1.6): the rows of that key
 across authored sources (frontmatter + inline, `ord` order) — exactly one
 row with `card = scalar` → the decoded scalar; otherwise the array of
 decoded values; no row → the nested object rebuilt from keys under `<k>.`
@@ -466,7 +471,11 @@ commit is wholly archived keeps its `_created_at` (`reads::created-at`)),
 `_doc_id` (the owning document's id), `_type`, `_text`, `_attrs`
 (parsed), `_ordinal` (the block's 0-based ordinal among its siblings — the
 `ordinal` column), `_depth` (its nesting depth, 0 at the top level — the
-`depth` column); any bare identifier reads `_attrs.<k>` (undefined when
+`depth` column), and two attributes **derived when read** (6.12; no column,
+nothing stored): **`_name`** — the name a named fence declares (§1.6), absent
+on an unnamed fence and on every other block — and **`_source`** — a code
+block's authored body, on every `code_fence` block and absent on every other
+type (the rule is below); any bare identifier reads `_attrs.<k>` (undefined when
 absent; `_attrs.<k>` ≡ `<k>`, so `checked`, `level`, `lang` are the authored
 keys of a block — an `_attrs.path` key, were the format layer to write one,
 is reached as `_attrs.path` and the bare `path`). The recursion intrinsics of
@@ -585,9 +594,40 @@ per query). Pinned by `query-revisions.json` (the one-revision corpus: shape,
 `reads::revisions` (edits, a move, a deletion; `docs_read { at }` against
 the pre-write bytes).
 
+**`_source` (6.12).** The source of a `code_fence` block is **the authored
+body between its delimiter lines, cut from the block's `raw`, with every line
+ending kept as written** — not the normalized `_text`:
+
+1. On every line of `raw` after the first, up to *q* blockquote markers are
+   removed, *q* being the block's `blockquote` ancestors (`spec/format` §4.1
+   step 1: each `[ \t]*>` and at most one following space). A quote marker
+   is its container's syntax, not the body's.
+2. When the first line opens a fence — up to three spaces, then three or
+   more backticks or tildes — **that line and its line ending are dropped**,
+   and **the last line is dropped when it is the closing delimiter**: after
+   its leading spaces and tabs, the opener's character repeated at least as
+   many times as in the opener, then only spaces and tabs. The line ending
+   before a closing delimiter **stays**: it ends the last content line. The
+   closing line's own line ending is not part of `raw`.
+3. Otherwise the block is **indented code**, which has no delimiter lines:
+   its source is its `raw` (after step 1), indentation included.
+
+Everything else is as written: blank lines, indentation, trailing spaces and
+tabs, `\r\n`. An **empty fence** is `""`. An **unclosed fence** runs to the
+end of its block, and a block's `raw` never ends in a line ending
+(`spec/format` §1 inv. 4), so the source of an unclosed fence — and of an
+indented code block — carries no final line ending even when the file has
+one. A nested block's `raw` is a source slice (`spec/format` §3), so a fence
+in a **list item** keeps the item's indentation on its content lines (the
+closing delimiter is recognized after it, whatever its width), and so does
+a fence indented up to three spaces: `_source` is the source as authored,
+not CommonMark's de-indented content. `_source` reads `raw` and, for a
+nested block only, the types of its ancestors; `_text` stays the normalized
+form. Pinned by `named-blocks::source-*`.
+
 ### 1.3 Functions
 
-Free: the `spec/oqx` builtins, plus `entries(<source handle>)` (§1.2: `_data`, `_frontmatter`, `_inline`; `entries(_views)`, §1.6),
+Free: the `spec/oqx` builtins, plus `entries(<source handle>)` (§1.2: `_data`, `_frontmatter`, `_inline`; `entries(_views)`, `entries(_named_blocks)`, §1.6),
 `range(x)` — a range passes through, a string is parsed per
 `spec/properties` §2.2 into a range value, anything else is null — and
 **`refs(x)`** (1.5): the live documents the **document references** held in
@@ -960,14 +1000,20 @@ three tiers of 4.6 — engine attribute, carried authored property, absent name
 3. a name **under a source handle** (`_data.x`, `_frontmatter.x`, `_inline.x`)
    is an authored lookup by construction: judged as 2 against the authored
    keys alone, its hint spelling the handle.
-4. (6.9, §1.6) **a declared view name is a known name on a document**: a bare
-   name that any live document of the repository declares as a view is known
-   and silent, like a key some document carries, and whatever follows it
-   (`newest._title`) navigates the view's value and is not judged. A name
+4. (6.9, 6.12; §1.6) **a declared fence name is a known name on a document**:
+   a bare name that any live document of the repository declares as a named
+   fence — a view or any other — is known and silent, like a key some
+   document carries, and whatever follows it (`newest._title`,
+   `packages._source`) navigates the member's value and is not judged. A name
    **under the views handle** (`_views.x`) is judged against the declared
    view names alone: declared → known (what follows navigates the value);
-   otherwise the complaint, its hint naming the handle. Under a source
-   handle a view name is not known (`_data.leads` reads the authored key).
+   otherwise the complaint, its hint naming the handle. A name **under the
+   named-blocks handle** (`_named_blocks.x`) is judged against the declared
+   fence names, views included: declared → known, and **what follows is read
+   on a block** — `_named_blocks.x._sorce` is the unknown engine name of
+   blocks, and a block over `_named_blocks.x` is a blocks scope; otherwise
+   the complaint, its hint naming the handle. Under a source handle a fence
+   name is not known (`_data.leads` reads the authored key).
 5. (6.10, §1.7) **what a dereference yields is not judged**: a member
    navigated from `@x` and the names of a block over `@x` are read on a row
    whose kind only the data decides, so they are never a hint or a refusal —
@@ -1067,13 +1113,14 @@ query. The Rust port keys its cache the same way.
 **Messages** (byte-identical across engines; the nearest-match clause is
 present only when there is one). The engine-name list a message carries is
 the kind's, in the §1.2 order — attributes, then reach-throughs, then (docs)
-the source handles, then relations:
+the source handles, `_views` and `_named_blocks`, then relations:
 
 - an unknown engine name, any kind (a read, and a selector reaching it):
-  `` `_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `_title`? ``
+  `` `_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `_title`? ``
   — `<name>` as judged (the path after any handle or relation); blocks list
-  `_id, _path, _doc_id, _raw, _hash, _updated_at, _created_at, _type, _text,
-  _attrs, _depth, _ordinal, _doc, _children, _nodes, _out_links, _section`,
+  `_id, _path, _raw, _hash, _updated_at, _created_at, _doc_id, _type, _name,
+  _text, _source, _attrs, _depth, _ordinal, _doc, _children, _nodes,
+  _out_links, _section`,
   nodes `_id, _path, _doc_id, _block_id, _kind, _name, _value, _attrs, _doc,
   _block, _blocks, _subsections, _children`, links `_id, _path, _doc_id,
   _block_id, _via_id, _dst_id, _dst_path, _uri, _field, _dst_kind,
@@ -1099,6 +1146,11 @@ the source handles, then relations:
   declares:
   `` no document in this repository declares a view `totl` (`_views.totl`); did you mean `total`? ``
   — the nearest match drawn from the declared view names alone;
+- a name under the **named-blocks handle** (`_named_blocks.x`, 6.12) that no
+  document declares:
+  `` no document in this repository declares a named block `packges` (`_named_blocks.packges`); did you mean `packages`? ``
+  — the nearest match drawn from the declared fence names (views included)
+  alone;
 - a selector: the same text under the `select: ` prefix the selector's other
   refusals carry (`spec/mutate` §11.8; `filter_invalid { hint: "selection" }`).
 
@@ -1109,9 +1161,10 @@ and no block in this repository carries a property by that name ``, the
 suggestions are gone with the rule that made them necessary.
 
 **The nearest match.** Over the candidates a message names — the kind's
-engine names (attributes, reach-throughs, the source handles and `_views` for
-docs, relations) and, where the name is authored, the authored keys and (on a
-document, 6.9) the declared view names — compared
+engine names (attributes, reach-throughs, the source handles, `_views` and
+`_named_blocks` for docs, relations) and, where the name is authored, the
+authored keys and (on a document) the declared fence names, views included
+— compared
 **case-insensitively**: a candidate qualifies when its optimal-string-alignment
 distance (Levenshtein with adjacent transpositions, every edit 1) to the name is
 **≤ 2**, OR when one of the two is a substring of the other and the shorter has
@@ -1137,23 +1190,33 @@ truths, the closed-kind errors, the loud engine-name error, `hints` on every
 result shape; the 5.0 case `unknown-engine-name-is-loud`); the moved cases of
 4.6 are listed in §9.
 
-### 1.6 Views (6.9)
+### 1.6 Named fences and views (6.9 views, 6.12 named fences)
 
-A document **declares a view** with a fenced code block whose info string is
-`oqx view #<name>` — the language word `oqx`, the role `view`, `#` and a
-document-local name (`spec/graph` §2.1: the declaration is the `md:view`
-node, `_name` the view's name, `_value` the fence's body, `_block_id` the
-fence). The view's **value** is the result of running the body as an OQX
-query, **produced on demand whenever the name is read**. Nothing is stored
-and nothing is refreshed: no cache outlives a query, no fact is projected, a
-document that declares a view nobody reads costs nothing. A plain `oqx`
-fence is an example; a fence with a name and no `view` role, and every other
-info string, is inert; the `omg` fence and `omg run` are unchanged
-(`spec/cli` §6). The fence stays an ordinary `code_fence` block — its id,
-`_raw`, `lang` and `info` read as ever (`views::view-declaration-is-a-block`).
+A fenced code block whose info string is `<language> #<name>` or
+`<language> <role> #<name>` is a **named fence**: an addressable block of its
+document. The Markdown adapter splits the info string (`spec/format` §3) into
+`lang`, its first word, and `info`, the rest; a fence is named when it has a
+`lang` and its `info` is **exactly** `#<name>`, or a role, one space and
+`#<name>` — role and name in the grammar `[A-Za-z_][A-Za-z0-9_-]*`. Every
+other info string is kept as it is and the fence is unnamed; a fence with no
+language word cannot be named. The declaration is a projected node
+(`spec/graph` §2.1): `md:view` for a view, `md:named_fence` for every other
+named fence. **Only the pair `oqx view` evaluates** (a view, below): every
+other named fence — a role or none, `view` on another language included — is
+inert, and reading it runs nothing.
 
 ````markdown
 # Sales package one
+
+```liquid #packages
+{% for p in packages %}
+  <li>{{ p.title }}</li>
+{% endfor %}
+```
+
+```liquid template #card
+<card>{{ title }}</card>
+```
 
 ```oqx view #leads
 docs { where type == "contact" and ^docs exists { where type == "contact-form-submission" and contact == ^_path and "classes" in interests } }
@@ -1161,39 +1224,128 @@ docs { where type == "contact" and ^docs exists { where type == "contact-form-su
 ````
 
 ```
+docs { select _path, src: packages._source where type == "package" }          the fence's source, from its document
+@"/sales/sales-package-one.md"._named_blocks.packages { select _name, _source }   from anywhere
+docs { select b: entries(_named_blocks) { name: $key, lang: $it._attrs.lang } where _path == "/sales/sales-package-one.md" }
+docs { select src: _named_blocks.leads._source where _path == "/sales/sales-package-one.md" }   a view's source, not run
+docs { select _path, n: leads count where _path == "/sales/sales-package-one.md" }              the view's value
+```
+
+**The block.** A named fence stays an ordinary `code_fence` block: its
+`_id`, `_type`, `_doc_id`, `_path`, `_raw`, `_text`, `_attrs.lang`,
+`_attrs.info` and relations read as on any block
+(`views::view-declaration-is-a-block`,
+`named-blocks::named-fence-is-a-block`), and it is one row of `blocks` and of
+its document's `_blocks`. Two block attributes serve it (§1.2): **`_name`**,
+the declared name, and **`_source`**, the authored body — the latter on
+every code block, named or not.
+
+**Reading a name.** On a document row a **bare name** reads the authored
+property (§1.2) **merged with the named fences of that name the document
+declares**. The collision rule is the one frontmatter and inline already
+follow:
+
+- the **authored values come first** (frontmatter, then inline — the
+  property rule's value: a scalar is one element, a list its elements);
+- then **each fence that carries the name, in document order** (the
+  declaring fences' pre-order rank), **each contributing by its role**: a
+  **view** contributes its value — a list of rows is spliced in flat, any
+  other value (a `count`, an `exists`, a `first`) is one element — and
+  **every other named fence contributes its block row**, one element;
+- **one contribution alone is that value itself**, not a one-element list: a
+  name only one ordinary fence defines reads as **the block**, a name only
+  one view defines as the view's value; two or more contributions are **one
+  flat list**.
+
+On a document that does not declare the name the read is the authored
+property, as before (absent when there is none). The reach-throughs read the
+same way (`_doc.packages`, `_dst.leads`), since they hand out document rows.
+
+**The member is the engine's own block row** — the row the `blocks` root and
+the `_blocks` relation hand out, with the same columns, tagging and
+identity: `packages._id` is the block's id, every block attribute, relation
+and row function reads on it, `packages is _named_blocks.packages` holds,
+`distinct` keeps one, `$key` is the block id, and projected as a value it
+renders as `{ _id, _path }` like every row-as-value (§1.4)
+(`named-blocks::same-id-through-three-paths`, `::member-is-the-same-row`).
+
+**The handle `_named_blocks`** (§1.2) reads the fences as blocks, **views
+included, and evaluates nothing**: `_named_blocks.<name>` is the block of
+the fence that declares the name — or, when several do, the list of their
+blocks in document order; absent when none does — without the authored
+values. So `_named_blocks.<view>._source` is a view's exact source even when
+the view does not parse or reads itself
+(`named-blocks::broken-view-source`, `::cyclic-view-source`). Observed as a
+whole — `entries(_named_blocks)`, a projected `_named_blocks` — the handle
+is the record *name → block(s)* of every named fence the document declares,
+in name order (bytewise). `_named_blocks.<name>` is the ordinary member read
+of that record, and a bare name the ordinary member read of the document
+row. A name with a hyphen (`open-items`) is declared and listed like any
+other but is no bare OQX name (`open-items` is a subtraction): until the
+language has a string-key member syntax it is reached through
+`entries(_named_blocks)`.
+
+`_data.<name>` and `_frontmatter.<name>` stay the authored value alone,
+`_views.<name>` the views' values alone and `_named_blocks.<name>` the
+blocks alone, so the handles take a collision apart; `entries(_data)` lists
+authored keys only.
+
+**Across documents** a named fence is a member of the resolved document row
+(§1.7): `@"/sales/sales-package-one.md"._named_blocks.packages._source`,
+`@customer.card`. A path fragment does not name a fence.
+
+**Discovery** is the node kind: `nodes { _kind == "md:named_fence" }` lists
+every named fence that is not a view, with `_name`, `_attrs.lang` and
+`_attrs.role`, and `nodes { _kind == "md:view" }` every view; `blocks {
+has(_name) }` lists them all as blocks. A document ingested before graph 3.2
+gains its nodes the next time it is ingested, or — with no edit to any
+document — when `rebuild-index` re-derives them from the stored blocks
+(`spec/graph` §2.4).
+
+Pinned by `named-blocks.json` (§6) — Liquid, SQL and OQX fences as blocks,
+the unnamed ones, one id through the three paths, the handle (a member, the
+record, a hyphenated name, an undeclared name, a document without fences),
+views unchanged beside it and their source read without evaluation, the
+collision forms (authored + block, authored + view + block, three
+duplicates, a block before a view), `_data` authored-only, the
+cross-document reads, `_source` over every fence shape, the names rules, the
+planner and index rules (planned = in-memory on every case) — and by
+`reads::named-blocks` (a revision, a renamed fence, a moved document, an
+un-named fence, a deleted document).
+
+#### Views
+
+A named fence whose pair is `oqx view` **declares a view** — the language
+word `oqx`, the role `view`, `#` and a document-local name (`spec/graph`
+§2.1: the declaration is the `md:view` node, `_name` the view's name,
+`_value` the fence's body, `_block_id` the fence). The view's **value** is
+the result of running the body as an OQX query, **produced on demand
+whenever the name is read**. Nothing is stored and nothing is refreshed: no
+cache outlives a query, no fact is projected, a document that declares a
+view nobody reads costs nothing. A plain `oqx` fence is an example; an `oqx`
+fence with a name and no `view` role is a named fence, inert; the `omg`
+fence and `omg run` are unchanged (`spec/cli` §6).
+
+```
 docs { select _path, n: leads count where _path == "/sales/sales-package-one.md" }
 docs { select former: ^docs[_path == "/sales/sales-package-one.md"].leads { select _title where customer_status == "former" } limit 1 }
 ```
 
-**Reading.** On a document row a **bare name** reads, beside the authored
-property (§1.2), the views of that name the document declares. The collision
-rule is the one frontmatter and inline already follow:
-
-- a name only a view defines reads as **the view's value**, as it is;
-- a name an authored key **also** defines reads as **one flat list**: the
-  authored values first (the property rule's value — a scalar is one
-  element, a list its elements), then the view's rows; a view that is not a
-  list (a `count`, an `exists`, a `first`) contributes one element;
-- two views of one name in one document contribute in **document order**
-  (the declaring fences' pre-order rank), after the authored values — and
-  with no authored key they are still one flat list.
-
-On a document that does not declare the name the read is the authored
-property, as before (absent when there is none). The reach-throughs read the
-same way (`_doc.leads`, `_dst.leads`), since they hand out document rows.
+**Reading a view.** By the rule above: a name only a view defines reads as
+**the view's value**, as it is; a name an authored key **also** defines
+reads as one flat list, the authored values first, then the view's rows;
+two views of one name contribute in document order.
 
 **The handle `_views`** (§1.2) reads the views alone: `_views.<name>` is that
-name's views without the authored values — one view its value, several the
-flat list, none absent — and produces **those views only** (a broken sibling
-is not read). `_data.<name>` and `_frontmatter.<name>` stay the authored
-value alone, so the three handles take a collision apart. Observed as a
-whole — `entries(_views)`, a projected `_views` — the handle is the record
-*name → value* of every view the document declares, in name order (bytewise;
-as `entries(_frontmatter)` is in key order), and producing it produces them
-all. `entries(_views)` is the one way to a view whose name is no bare OQX
-name: the name grammar is `[A-Za-z_][A-Za-z0-9_-]*`, and a name with a
-hyphen (`open-leads`) is declared, listed as a node and runnable
-(`omg run <path>#open-leads`), but `open-leads` in a query is a subtraction.
+name's views without the authored values and without any other named fence
+— one view its value, several the flat list, none absent — and produces
+**those views only** (a broken sibling is not read). Observed as a whole —
+`entries(_views)`, a projected `_views` — the handle is the record *name →
+value* of every view the document declares, in name order (bytewise; as
+`entries(_frontmatter)` is in key order), and producing it produces them
+all. A view whose name is no bare OQX name (`open-leads`) is declared,
+listed as a node and runnable (`omg run <path>#open-leads`), and is reached
+in a query through `entries(_views)`.
 
 **The value** is what the view's query yields, in the language's own shapes:
 a collection query → the list of its rows; `count` → a number; `exists` /
@@ -1240,11 +1392,9 @@ A view is read only where it is declared: `docs { select bad where type ==
 "contact" }` does not raise for a broken `bad` on a document the `where`
 excluded.
 
-**The planner** stands aside for views (§1 "Views"); **unknown names** know
-them (§1.5); **discovery** is the node kind — `nodes { _kind == "md:view" }`
-lists every view of the repository, and a duplicate name is two rows.
-A repository whose documents were ingested before graph 3.1 gains the nodes
-as each document is next ingested (`spec/graph` "Versioning").
+**The planner** stands aside for views as for every named fence (§1 "Named
+fences"); **unknown names** know them (§1.5); a duplicate view name is two
+`md:view` rows.
 
 Pinned by `views.json` (§6): every value shape, the three collision forms,
 the handle (one view, the record, a hyphenated name, an undeclared name),
@@ -1311,8 +1461,9 @@ docs { select name, employers: @jobs { @employer._title values } }    a list of 
 "Nothing" is absent to the language (§26): `@"/nope.md"` is absent,
 `@"/nope.md"._title` is absent, a block over it has no rows, `@x!` raises.
 
-**A fragment does not name a view.** A view is reached as a **member of the
-resolved document** — `@"/x.md".leads`, `@"/x.md"._views.total`,
+**A fragment does not name a view or a named fence.** Both are reached as a
+**member of the resolved document** — `@"/x.md".leads`,
+`@"/x.md"._views.total`, `@"/x.md"._named_blocks.packages`,
 `@customer.leads` — exactly as on any document row (§1.6); `@"/x.md#leads"`
 is the heading whose text is `leads`, or nothing. (`omg run <path>#<view>`,
 `spec/cli` §6, is a CLI argument, not an address; the `locator` strings
@@ -2253,6 +2404,16 @@ necessary.
   every shape, broken views, two cycles, a nine-deep chain), not the alchemy
   repository: adding documents to the shared corpus would move every other
   suite's expectations. Regeneration leaves its `corpus` as authored.
+- **`named-blocks.json`** (6.12, §1.6, §1.2 `_name` / `_source`): a query
+  suite over **its own corpus**, as `views.json` is (a sales package of
+  Liquid, SQL and OQX fences with and without a role, a view and a
+  hyphenated name; a document of collisions — an authored list, an authored
+  scalar, three duplicates, a view beside a block; two broken views; a
+  document of fence shapes — multi-line, tilde, a longer fence, empty,
+  quoted, in a list, four columns in, a closer with trailing spaces,
+  indented code, unterminated; a CRLF document; a file with no final
+  newline; a document with no fence and an authored key of a fence's name).
+  `reads::named-blocks` is the script half.
 - **`deref.json`** (6.10, §1.7): a query suite over **its own corpus**, as
   `views.json` is (two companies — one with headings, a repeated heading,
   anchors and a view — two jobs, four people whose `customer` and `jobs`
@@ -3173,6 +3334,36 @@ both and runs both harnesses.
   no rows until now — no query reached it before `@`). `refs(x)` and bracket
   joins are unchanged. Fixtures: `deref.json` (new, own corpus),
   `reads::deref`. Additive: a minor.
+- 2026-12-01, surface 6.12 (`spec/graph` 3.2): **named fenced code blocks**
+  (§1.6, §1.2). A fence `<language> #<name>` or `<language> <role> #<name>`
+  is an addressable block of its document: a bare name merges the authored
+  values with the fences of that name in document order, each contributing
+  by its role (a view its value, any other fence its block row); the
+  `_named_blocks` handle reads the fences as blocks, views included, without
+  evaluating; blocks gain the derived attributes `_name` and `_source`.
+  Decided in the implementation: **one declaring node per fence, in a second
+  kind** (`md:named_fence`), so the views' rows and every `md:view` query are
+  untouched; **one dispatch on (language, role)** decides both the node kind
+  and the contribution, its only evaluating entry `oqx view`; **`_source` is
+  derived from `raw`** (no column, no format change), which fixes three
+  details — an unclosed fence has no final line ending (it is trivia, not
+  `raw`), a fence in a list item keeps the item's indentation (a nested
+  `raw` is a source slice), and the closing delimiter is recognized after
+  any leading whitespace (`spec/format` §4.1's `text` rule allows three
+  spaces and so keeps the closer of a fence nested four columns in);
+  **quote markers are removed** from a fence in a blockquote, as from a
+  view's body; **indented code has a source** — its `raw`; **the planner
+  and the store index stand aside for every declared fence name**, as for
+  view names, so a repository that names a fence after a common property
+  runs queries reading that name unplanned (correct, slower); **what follows
+  `_named_blocks.<name>` is judged as a block's**; the Rust engine builds
+  the `_named_blocks` record eagerly (it evaluates nothing), so
+  `_named_blocks.<name>` is a plain member read in both engines; **existing
+  documents** gain their nodes through `rebuild-index`. The engine names of
+  docs gain `_named_blocks` and those of blocks `_name`, `_source`, which
+  moves the messages that list them (`query-errors` ×2, `views` ×4, `deref`
+  ×2) and the `query_syntax` texts. Fixtures: `named-blocks.json` (new, own
+  corpus), `reads::named-blocks`. Additive: a minor.
 - 2026-11-30, surface 6.9 (`spec/graph` 3.1, `spec/cli` 5.7): **named views**
   (§1.6). A fence `oqx view #<name>` declares a name on its document whose
   value is the fence's query, produced when read; a third source under the

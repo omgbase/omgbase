@@ -900,3 +900,134 @@ fn a_dereference_looks_each_address_up_once_per_run() {
         scan + 2 + 2
     );
 }
+
+// ---- named fences (spec/surface §1.6, 6.12) -----------------------------------------------
+
+/// A code fence with the info string `info`.
+fn info_fence(info: &str, body: &str) -> String {
+    format!("```{info}\n{body}\n```\n")
+}
+
+/// A small repository whose documents name fences: `/package.md` declares
+/// `packages` and `card`; `/mixed.md` authors both keys AND declares both
+/// names; `/notes/plain.md` authors `card` alone.
+fn fences_store() -> (Store, String) {
+    let mut store = Store::open_in_memory_with_capabilities(
+        Box::new(SequentialMinter::new()),
+        omgbase_store::Capabilities::standard_from_env().expect("OMGBASE_CAPABILITIES"),
+    )
+    .expect("store");
+    let repo = store.create_repo("named").expect("repo");
+    let package = format!(
+        "---\ntype: package\n---\n# Package\n\n{}\n{}",
+        info_fence(
+            "liquid #packages",
+            "{% for p in packages %}{{ p.title }}{% endfor %}"
+        ),
+        info_fence("liquid template #card", "<card>{{ title }}</card>"),
+    );
+    let mixed = format!(
+        "---\ntype: mixed\npackages: [gold, silver]\ncard: plain\n---\n# Mixed\n\n{}\n{}",
+        info_fence("sql #packages", "select 1"),
+        info_fence("liquid #card", "{{ title }}"),
+    );
+    let docs: [(&str, &str); 3] = [
+        ("mixed.md", &mixed),
+        (
+            "notes/plain.md",
+            "---\ntype: note\ncard: plain\n---\n# Plain\n",
+        ),
+        ("package.md", &package),
+    ];
+    let items: Vec<BatchItem> = docs
+        .iter()
+        .map(|(p, s)| BatchItem::observed(p, s))
+        .collect();
+    store
+        .observe_batch(&repo, &items, CORPUS_TS, &Config::default())
+        .expect("fences corpus observed");
+    (store, repo)
+}
+
+/// A bare docs name some document declares as a named fence is that fence's
+/// block merged with the authored value — never the properties table alone.
+/// The planner stands aside for a query that reads such a name (or
+/// `_named_blocks`) and the store index offers none; the block attributes
+/// `_name` / `_source` stay residual beside a pushed conjunct. Planned must
+/// equal in-memory; the answers pinned at the end are the ones the
+/// properties table would get WRONG. Port of the reference's "named fences"
+/// block.
+#[test]
+fn planned_equals_in_memory_over_named_fences() {
+    let (store, repo) = fences_store();
+    let queries = [
+        "docs { select _path where card == \"plain\" }",
+        "docs { select _path where type == \"note\" and card == \"plain\" }",
+        "docs { select _path, n: packages count where type == \"package\" }",
+        "docs { select _path, src: packages._source where type == \"package\" }",
+        "docs { select _path, d: _data.packages, b: _named_blocks.packages._id, p: packages where type == \"mixed\" }",
+        "docs { select _path where _data.card == \"plain\" order by _path }",
+        "docs { select _path where packages count == 3 }",
+        "docs { select _path, hit: ^docs count { where card == \"plain\" } where type == \"note\" }",
+        "docs { select _path, same: ^docs { select _path values where card == ^card } where type == \"note\" }",
+        "blocks { select _path, src: _doc.card._source where _type == \"heading\" and _doc.type == \"package\" }",
+        "blocks { select _path, _name where _type == \"code_fence\" and _name == \"card\" order by _path }",
+        "blocks { select _path, _name where _type == \"code_fence\" and _source.contains(\"title\") order by _path }",
+        "docs count { where has(packages) }",
+        "docs exists { where _named_blocks.card._name == \"card\" }",
+        "docs { select _path where type != \"nope\" order by card._source, _path }",
+        "nodes { select _path, _name where _kind == \"md:named_fence\" order by _path, _name }",
+    ];
+    let mut failures = Vec::new();
+    for q in queries {
+        let planned = run(&store, &repo, q, 100, None, false);
+        let memory = run(&store, &repo, q, 100, None, true);
+        let agree = match (&planned, &memory) {
+            (Ok(p), Ok(m)) => p == m,
+            (Err(p), Err(m)) => p.code == m.code && p.message == m.message,
+            _ => false,
+        };
+        if !agree {
+            failures.push(format!(
+                "{q}\n    planned:   {}\n    in-memory: {}",
+                describe(&planned),
+                describe(&memory)
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} conformance failure(s):\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+
+    let paths = |q: &str| -> Vec<String> {
+        let res = run(&store, &repo, q, 10, None, false).expect("runs");
+        res.to_json()["hits"]
+            .as_array()
+            .expect("hits")
+            .iter()
+            .map(|h| h["_path"].as_str().expect("_path").to_owned())
+            .collect()
+    };
+    // /mixed.md authors `card: plain`, but its bare `card` is `["plain", <block>]`.
+    assert_eq!(
+        paths("docs { select _path where card == \"plain\" }"),
+        ["/notes/plain.md"]
+    );
+    assert_eq!(
+        paths("docs { select _path where _data.card == \"plain\" order by _path }"),
+        ["/mixed.md", "/notes/plain.md"]
+    );
+    assert_eq!(
+        paths("docs { select _path where packages count == 3 }"),
+        ["/mixed.md"]
+    );
+    assert_eq!(
+        paths(
+            "blocks { select _path, _name where _type == \"code_fence\" and _name == \"card\" order by _path }"
+        ),
+        ["/mixed.md", "/package.md"]
+    );
+}

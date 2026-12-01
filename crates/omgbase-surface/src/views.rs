@@ -26,9 +26,18 @@ use rusqlite::Connection;
 /// The node kind a view declaration projects (`spec/graph` §2.1).
 pub const VIEW_KIND: &str = "md:view";
 
+/// The node kind a named fence that is not a view projects (`spec/graph`
+/// §2.1).
+pub const NAMED_FENCE_KIND: &str = "md:named_fence";
+
 /// The handle that reads a document's views alone (§1.2): `_views.<name>`,
 /// `entries(_views)`.
 pub const VIEWS_HANDLE: &str = "_views";
+
+/// The handle that reads a document's named fences as blocks (§1.2, §1.6):
+/// `_named_blocks.<name>`, `entries(_named_blocks)` — a view's fence
+/// included, never evaluated.
+pub const NAMED_BLOCKS_HANDLE: &str = "_named_blocks";
 
 /// How many views may be under evaluation at once: a view reading a view
 /// reading a view … (§1.6).
@@ -55,8 +64,8 @@ pub(crate) struct ViewValue {
 /// What one query run shares about views.
 #[derive(Default)]
 pub(crate) struct ViewRuntime {
-    /// The names any live document of the repository declares; `None` until
-    /// first asked.
+    /// The names any live document of the repository declares as a named
+    /// fence — views and every other named fence; `None` until first asked.
     pub(crate) names: RefCell<Option<Rc<HashSet<String>>>>,
     /// The views being evaluated, outermost first.
     pub(crate) stack: RefCell<Vec<ViewFrame>>,
@@ -100,16 +109,18 @@ pub fn view_error_message(label: &str, inner: &str) -> String {
     format!("view {label}: {inner}")
 }
 
-/// The names any live document of `repo_id` declares as a view — one
-/// statement, served by `idx_nodes_kind`.
-pub fn declared_view_names(conn: &Connection, repo_id: &str) -> rusqlite::Result<HashSet<String>> {
+/// The names any live document of `repo_id` declares as a named fence — a
+/// view's or any other named fence's (`spec/graph` §2.1: the `md:view` and
+/// `md:named_fence` nodes) — one statement, served by `idx_nodes_kind`.
+pub fn declared_fence_names(conn: &Connection, repo_id: &str) -> rusqlite::Result<HashSet<String>> {
     let mut stmt = conn.prepare_cached(
         "SELECT DISTINCT n.name AS name FROM nodes n JOIN docs d ON d.doc_id = n.doc_id \
-         WHERE n.repo_id = ?1 AND d.deleted_at IS NULL AND n.kind = ?2",
+         WHERE n.repo_id = ?1 AND d.deleted_at IS NULL AND n.kind IN (?2, ?3)",
     )?;
-    let rows = stmt.query_map(rusqlite::params![repo_id, VIEW_KIND], |r| {
-        r.get::<_, Option<String>>(0)
-    })?;
+    let rows = stmt.query_map(
+        rusqlite::params![repo_id, VIEW_KIND, NAMED_FENCE_KIND],
+        |r| r.get::<_, Option<String>>(0),
+    )?;
     let mut out = HashSet::new();
     for name in rows {
         if let Some(name) = name? {
@@ -129,7 +140,12 @@ impl Visitor<'_> for ReadsView<'_> {
         match node {
             Node::Expr(
                 Expr::Ident { name, .. } | Expr::Outer { name, .. } | Expr::Member { name, .. },
-            ) if name == VIEWS_HANDLE || self.names.contains(name) => self.found = true,
+            ) if name == VIEWS_HANDLE
+                || name == NAMED_BLOCKS_HANDLE
+                || self.names.contains(name) =>
+            {
+                self.found = true;
+            }
             // `_views.<name>` as the runner rewrote it (`crate::query`).
             Node::Expr(Expr::Call { name, .. }) if name == VIEW_METHOD => self.found = true,
             _ => {}
@@ -138,13 +154,14 @@ impl Visitor<'_> for ReadsView<'_> {
     }
 }
 
-/// Does the query read a name a view may answer — the `_views` handle, or any
-/// declared view name, as a bare name, a `^` name or a member (`leads`,
-/// `^leads`, `_doc.leads`, `_data.leads`)? Judged over every name in the
-/// tree, at any depth and whatever row it is read from: conservative (a block
-/// attribute that happens to share a view's name counts), never wrong. The
-/// pushdown planner declines such a query whole ([`crate::planner`]): the
-/// properties table cannot answer a view, and a view read may raise.
+/// Does the query read a name a named fence may answer — the `_views` or
+/// `_named_blocks` handle, or any declared fence name (a view's or any other
+/// named fence's), as a bare name, a `^` name or a member (`leads`, `^leads`,
+/// `_doc.leads`, `_data.leads`)? Judged over every name in the tree, at any
+/// depth and whatever row it is read from: conservative (a block attribute
+/// that happens to share a fence's name counts), never wrong. The pushdown
+/// planner declines such a query whole ([`crate::planner`]): the properties
+/// table cannot answer a named fence, and a view read may raise.
 #[must_use]
 pub fn reads_view_name(q: &Query, names: &HashSet<String>) -> bool {
     let mut v = ReadsView {
@@ -171,6 +188,8 @@ mod tests {
             "blocks { _doc.leads count > 0 }",
             "docs { select _data.leads }",
             "docs { select x: _views.other }",
+            "docs { select x: _named_blocks.other }",
+            "docs { select e: entries(_named_blocks) }",
             "docs { order by leads count }",
         ] {
             let q = oqx::parse_string(src).unwrap();

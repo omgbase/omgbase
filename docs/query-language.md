@@ -180,8 +180,8 @@ not aliases, `$`-names, bindings or function names.
 
 | kind | engine attributes | engine handles / relations | bare names |
 | --- | --- | --- | --- |
-| docs | `_id` `_path` `_raw` `_hash` `_updated_at` `_created_at` `_title` `_tags` `_format` | `_data` `_frontmatter` `_inline` `_views`; `_blocks` `_nodes` `_out_links` `_in_links` `_revisions` | every authored property (frontmatter + inline) — `title`, `tags`, `id`, `path`, `doc`, `format` included |
-| blocks | `_id` `_path` `_doc_id` `_raw` `_hash` `_updated_at` `_created_at` `_type` `_text` `_attrs` `_depth` `_ordinal` | `_doc`; `_children` `_nodes` `_out_links` `_section` | an `attrs` key (`checked`, `level`, `lang`; `_attrs.<k>` ≡ `<k>`) |
+| docs | `_id` `_path` `_raw` `_hash` `_updated_at` `_created_at` `_title` `_tags` `_format` | `_data` `_frontmatter` `_inline` `_views` `_named_blocks`; `_blocks` `_nodes` `_out_links` `_in_links` `_revisions` | every authored property (frontmatter + inline) — `title`, `tags`, `id`, `path`, `doc`, `format` included |
+| blocks | `_id` `_path` `_doc_id` `_raw` `_hash` `_updated_at` `_created_at` `_type` `_name` `_text` `_source` `_attrs` `_depth` `_ordinal` | `_doc`; `_children` `_nodes` `_out_links` `_section` | an `attrs` key (`checked`, `level`, `lang`; `_attrs.<k>` ≡ `<k>`) |
 | nodes | `_id` `_path` `_doc_id` `_block_id` `_kind` `_name` `_value` `_attrs` | `_doc` `_block`; `_blocks` `_subsections` `_children` | an `attrs` key (`checked`, `first_ordinal`, …) |
 | links | `_id` `_path` `_doc_id` `_block_id` `_via_id` `_dst_id` `_dst_path` `_uri` `_field` `_dst_kind` `_predicate` `_provenance` `_anchor` | `_doc` `_dst` `_block` | none (closed) |
 | revisions | `_id` `_path` `_rev` `_seq` `_doc_id` `_commit` `_ts` `_origin` `_actor` `_reason` `_hash` `_is_current` `_archived` | `_doc` (the document's current row) | none (closed) |
@@ -268,6 +268,43 @@ column) so pushed SQL and the in-memory engine agree.
   also the only self (5.0): the `doc` alias a document once carried is gone, so
   `$it.layer` or the bare `layer` reads a property, and a bare `doc` is an
   authored key.
+- **Named fences** (surface 6.12; `spec/surface` §1.6): a fenced code block
+  whose info string is `<language> #<name>` or `<language> <role> #<name>` —
+  `liquid #packages`, `liquid template #card`, `sql #totals`, `oqx #query` —
+  is a named fence, an addressable block of its document. The name then
+  reads, on that document, as **the fence's block**: an ordinary `blocks`
+  row, the one `_blocks` lists, so `packages._id` is the block's id and every
+  block attribute and relation reads on it. Nothing is run — only the pair
+  `oqx view` evaluates (views, next); every other language and role is inert.
+
+  ````markdown
+  ```liquid #packages
+  {% for p in packages %}
+    <li>{{ p.title }}</li>
+  {% endfor %}
+  ```
+  ````
+
+  `docs { select _path, src: packages._source where type == "package" }`
+  reads the template's source from its document, and
+  `@"/sales/sales-package-one.md"._named_blocks.packages { select _name,
+  _source }` from anywhere (`@`, below). **`_named_blocks.<name>`** is the
+  block alone — and reads a *view's* fence as a block too, without running
+  it, so `_named_blocks.leads._source` is a view's query text even when the
+  view is broken or circular. `entries(_named_blocks)` is every named fence
+  of the document as name → block in name order; a name with a hyphen is no
+  bare OQX name and is reached through it. **Collisions** follow the
+  frontmatter/inline rule: one fence alone is its block; a name declared
+  twice is the list of its blocks in document order; a name an authored key
+  also defines is one flat list — the authored values first, then each
+  fence of that name in document order, a view contributing its rows and any
+  other fence its block. `_data.<name>` stays the authored value alone. The
+  name and the role follow `[A-Za-z_][A-Za-z0-9_-]*`; any other info string
+  leaves the fence unnamed. Every named fence that is not a view is an
+  `md:named_fence` node (`_name`, `_attrs.lang`, `_attrs.role`). A document
+  ingested before this version gains its nodes the next time it is ingested,
+  or all at once from `omg rebuild-index`, which re-derives them from the
+  stored blocks.
 - **Views** (surface 6.9; `spec/surface` §1.6): a fenced code block whose info
   string is `oqx view #<name>` declares a view on its document. The name then
   reads, on that document, as the result of running the fence's body as an
@@ -306,11 +343,12 @@ column) so pushed SQL and the in-memory engine agree.
   that reads itself, directly or through others, is `circular view: /a.md#x
   -> /b.md#y -> /a.md#x`; more than 8 views under evaluation at once is
   `views nest deeper than 8: …`. A plain `oqx` fence is an example, a name
-  without the `view` role declares nothing, and the fence stays an ordinary
-  `code_fence` block. Every view is an `md:view` node — `nodes { select
+  without the `view` role is a named fence and runs nothing, and the fence
+  stays an ordinary `code_fence` block. Every view is an `md:view` node — `nodes { select
   _path, _name, _value where _kind == "md:view" }` lists them (`_value` is
   the query, `_block_id` the fence), duplicates included. A document
-  ingested before this version gains its nodes the next time it is ingested.
+  ingested before this version gains its nodes the next time it is ingested,
+  or from `omg rebuild-index`.
 - **Relations:** `_nodes`, `_blocks`, `_out_links`/`_in_links` (a doc's
   links as rows), `_revisions`. There is no `out`/`in` relation (3.0): the documents at the
   other end of the links are `_out_links distinct { from _dst }` (linked
@@ -320,7 +358,14 @@ column) so pushed SQL and the in-memory engine agree.
 ### `blocks`
 - **Engine fields:** `_doc_id` (the owning document), `_type`, `_text` (the
   normalized text), `_ordinal` (0-based among its siblings), `_depth` (nesting
-  depth, 0 at the top level), `_attrs` (the bag). Every `attrs` key is
+  depth, 0 at the top level), `_attrs` (the bag), and two derived when read
+  (surface 6.12): `_name` — the name a named fence declares, absent on every
+  other block — and `_source` — a code block's authored body: the lines
+  between the fence's delimiter lines exactly as written (blank lines,
+  indentation, trailing whitespace and line endings kept, the last content
+  line's line ending included), `""` for an empty fence, to the end of the
+  block for an unclosed one, the `raw` of an indented code block; present on
+  every `code_fence` block and absent on every other type. Every `attrs` key is
   FLATTENED onto the row as a **bare** name: `checked` reads `_attrs.checked`
   (`_attrs.<key>` ≡ `<key>`); an absent key is silently false in
   a predicate, exactly like a missing frontmatter key on a doc. Inside a
@@ -998,10 +1043,11 @@ flattened row — the hit is the parent row, templates read the bound name
   Not indexed — the engine's own hash index over the handle, built once per
   run — `_format`, `_raw`, `_hash`, `_updated_at`, `_tags`, edge `_predicate` /
   `_field`, multi-segment paths (`meta.id`), the source handles. A bare docs
-  name some document declares as a view (surface 6.9) has no store index
-  either, and a query that reads such a name — or `_views` — anywhere is
-  not planned at all: the properties table holds the authored half only, so
-  the in-memory path, which merges the view, answers. A dereference (`@x`,
+  name some document declares as a named fence — a view (surface 6.9) or any
+  other (6.12) — has no store index either, and a query that reads such a
+  name — or `_views`, or `_named_blocks` — anywhere is not planned at all:
+  the properties table holds the authored half only, so the in-memory path,
+  which merges the fences, answers. A dereference (`@x`,
   surface 6.10) is never pushed down — a `where` that holds one runs in
   memory — and resolves through these same probes on `_id` and `_path`, once
   per distinct address per run. With several

@@ -55,7 +55,7 @@ use rusqlite::params;
 use crate::context::{SOURCE_HANDLES, Target, attributes, reach_throughs};
 use crate::error::{Result, SurfaceError};
 use crate::planner;
-use crate::views::{VIEW_KIND, VIEWS_HANDLE};
+use crate::views::{NAMED_BLOCKS_HANDLE, NAMED_FENCE_KIND, VIEW_KIND, VIEWS_HANDLE};
 
 /// What to do with an unknown bare name on an open kind: record it in `hints`
 /// (every read) or refuse the query (a write selector).
@@ -111,7 +111,8 @@ pub fn handles(t: Target) -> &'static [(&'static str, Target)] {
 }
 
 /// Every engine name of a kind, in the §1.2 table's order: attributes,
-/// reach-throughs, source handles and the views handle (docs), relations —
+/// reach-throughs, source handles, the views handle and the named-blocks
+/// handle (docs), relations —
 /// the list the messages carry and the candidates a nearest match is drawn
 /// from.
 #[must_use]
@@ -121,6 +122,7 @@ pub fn engine_names(t: Target) -> Vec<&'static str> {
     if t == Target::Docs {
         out.extend(SOURCE_HANDLES);
         out.push(VIEWS_HANDLE);
+        out.push(NAMED_BLOCKS_HANDLE);
     }
     out.extend(relations(t).iter().map(|(n, _)| *n));
     out
@@ -202,6 +204,9 @@ struct RepoCache {
     /// The view names any live document declares (`spec/surface` §1.6), in
     /// name order.
     views: Option<Rc<Vec<String>>>,
+    /// The names any live document declares as a named fence, a view
+    /// included (§1.6), in name order.
+    fences: Option<Rc<Vec<String>>>,
 }
 
 /// The vocabulary cache of one store: per repository, keyed on the head
@@ -282,11 +287,13 @@ impl VocabularyCache {
             head,
             vocab: HashMap::new(),
             views: None,
+            fences: None,
         });
         if c.head != head {
             c.head = head;
             c.vocab.clear();
             c.views = None;
+            c.fences = None;
         }
         if let Some(v) = c.vocab.get(&target) {
             return Ok(Rc::clone(v));
@@ -312,31 +319,49 @@ impl VocabularyCache {
 
 impl VocabularyCache {
     /// The view names any live document of the repository declares
-    /// (`spec/surface` §1.6): a declared view name is a known name on a
-    /// document. Cached with the vocabulary, on the head.
+    /// (`spec/surface` §1.6): the names `_views.<name>` knows. Cached with
+    /// the vocabulary, on the head.
     pub fn declared_views(&self, store: &Store, repo_id: &str) -> Result<Rc<Vec<String>>> {
+        self.declared(store, repo_id, false)
+    }
+
+    /// The names any live document of the repository declares as a named
+    /// fence — a view's or any other named fence's (`spec/surface` §1.6): a
+    /// declared fence name is a known name on a document. Cached with the
+    /// vocabulary, on the head.
+    pub fn declared_fences(&self, store: &Store, repo_id: &str) -> Result<Rc<Vec<String>>> {
+        self.declared(store, repo_id, true)
+    }
+
+    fn declared(&self, store: &Store, repo_id: &str, fences: bool) -> Result<Rc<Vec<String>>> {
         let head = head_seq(store, repo_id)?;
         let mut repos = self.repos.borrow_mut();
         let c = repos.entry(repo_id.to_owned()).or_insert(RepoCache {
             head,
             vocab: HashMap::new(),
             views: None,
+            fences: None,
         });
         if c.head != head {
             c.head = head;
             c.vocab.clear();
             c.views = None;
+            c.fences = None;
         }
-        if let Some(v) = &c.views {
+        let slot = if fences { &mut c.fences } else { &mut c.views };
+        if let Some(v) = slot {
             return Ok(Rc::clone(v));
         }
+        // A view's names are the `md:view` nodes'; a fence's those of both
+        // declaring kinds.
+        let other = if fences { NAMED_FENCE_KIND } else { VIEW_KIND };
         let sql = format!(
-            "SELECT DISTINCT n.name AS name FROM {} WHERE {} AND n.kind = ? ORDER BY name",
+            "SELECT DISTINCT n.name AS name FROM {} WHERE {} AND n.kind IN (?, ?) ORDER BY name",
             planner::from_clause(Target::Nodes),
             planner::guards(Target::Nodes)
         );
         let mut stmt = store.conn().prepare(&sql)?;
-        let rows = stmt.query_map(params![repo_id, VIEW_KIND], |r| {
+        let rows = stmt.query_map(params![repo_id, VIEW_KIND, other], |r| {
             r.get::<_, Option<String>>(0)
         })?;
         let mut names = Vec::new();
@@ -346,7 +371,7 @@ impl VocabularyCache {
             }
         }
         let v = Rc::new(names);
-        c.views = Some(Rc::clone(&v));
+        *slot = Some(Rc::clone(&v));
         Ok(v)
     }
 }
@@ -490,6 +515,8 @@ fn dotted(e: &Expr) -> Option<(&Expr, Vec<&str>)> {
 /// (`_doc._blocks` on a link → blocks).
 fn kind_of_path(on: Option<RowKind>, path: &[&str]) -> Option<Target> {
     let mut cur = on;
+    // Set when the next segment is the name under `_named_blocks`.
+    let mut skip_name = false;
     for (i, seg) in path.iter().enumerate() {
         match cur? {
             RowKind::Root => {
@@ -500,6 +527,17 @@ fn kind_of_path(on: Option<RowKind>, path: &[&str]) -> Option<Target> {
             }
             RowKind::Of(t) => {
                 if *seg == "$it" && i == 0 {
+                    continue;
+                }
+                // `_named_blocks.<name>` on a document (§1.6): that name's
+                // fence blocks.
+                if skip_name {
+                    skip_name = false;
+                    continue;
+                }
+                if t == Target::Docs && *seg == NAMED_BLOCKS_HANDLE && i + 1 < path.len() {
+                    skip_name = true;
+                    cur = Some(RowKind::Of(Target::Blocks));
                     continue;
                 }
                 let next = lookup(handles(t), seg).or_else(|| lookup(relations(t), seg))?;
@@ -589,6 +627,8 @@ enum Why {
     Authored,
     /// A name under `_views` no document declares.
     View,
+    /// A name under `_named_blocks` no document declares.
+    Fence,
 }
 
 struct Verdict {
@@ -646,6 +686,27 @@ impl Judge<'_> {
                     handle: None,
                 }));
             }
+            // The named-blocks handle (§1.6): the name under it is a named
+            // fence some document declares — what follows is read on its
+            // block — or the complaint.
+            if target == Target::Docs && *head == NAMED_BLOCKS_HANDLE {
+                let Some((name, after)) = rest.split_first() else {
+                    return Ok(None);
+                };
+                if !self.declared_fences()?.iter().any(|v| v == name) {
+                    return Ok(Some(Verdict {
+                        target,
+                        name: (*name).to_owned(),
+                        why: Why::Fence,
+                        handle: None,
+                    }));
+                }
+                return if after.is_empty() {
+                    Ok(None)
+                } else {
+                    self.judge(Target::Blocks, after)
+                };
+            }
             if let Some(via) =
                 lookup(handles(target), head).or_else(|| lookup(relations(target), head))
             {
@@ -693,13 +754,14 @@ impl Judge<'_> {
         if v.keys.contains(&name) {
             return Ok(None);
         }
-        // A bare name some document declares as a view is known (§1.6);
-        // whatever follows it (`leads.customer_status`) navigates the view's
-        // value. Under a source handle the read is the authored one, which a
-        // view never answers.
+        // A bare name some document declares as a named fence — a view or
+        // any other — is known (§1.6); whatever follows it
+        // (`leads.customer_status`, `packages._source`) navigates the
+        // member's value. Under a source handle the read is the authored
+        // one, which a fence never answers.
         if target == Target::Docs
             && handle.is_none()
-            && self.declared_views()?.iter().any(|v| v == path[0])
+            && self.declared_fences()?.iter().any(|v| v == path[0])
         {
             return Ok(None);
         }
@@ -716,9 +778,15 @@ impl Judge<'_> {
         self.cache.declared_views(self.store, self.repo_id)
     }
 
+    /// The names any live document declares as a named fence, views
+    /// included (§1.6).
+    fn declared_fences(&self) -> Result<Rc<Vec<String>>> {
+        self.cache.declared_fences(self.store, self.repo_id)
+    }
+
     /// The candidates of a bare name: the kind's engine names (so `title`
     /// finds `_title`), on an open kind its authored keys and, on a
-    /// document, the declared view names.
+    /// document, the declared fence names (views included).
     fn candidates(&self, target: Target) -> Result<Vec<String>> {
         let mut out: Vec<String> = engine_names(target)
             .into_iter()
@@ -728,7 +796,7 @@ impl Judge<'_> {
             out.extend(self.vocabulary(target)?.list.iter().cloned());
         }
         if target == Target::Docs {
-            out.extend(self.declared_views()?.iter().cloned());
+            out.extend(self.declared_fences()?.iter().cloned());
         }
         Ok(out)
     }
@@ -741,6 +809,17 @@ impl Judge<'_> {
         Ok(format!(
             "no document in this repository declares a view `{name}` (`{VIEWS_HANDLE}.{name}`){}",
             suggestion(name, &self.declared_views()?)
+        ))
+    }
+
+    /// The hint of a name under the named-blocks handle: `` no document in
+    /// this repository declares a named block `packges`
+    /// (`_named_blocks.packges`); did you mean `packages`? `` — the nearest
+    /// match drawn from the declared fence names alone.
+    fn named_block_hint_message(&self, name: &str) -> Result<String> {
+        Ok(format!(
+            "no document in this repository declares a named block `{name}` (`{NAMED_BLOCKS_HANDLE}.{name}`){}",
+            suggestion(name, &self.declared_fences()?)
         ))
     }
 
@@ -993,12 +1072,16 @@ pub fn check_names(
                     "OQX",
                 ));
             }
-            Why::Authored | Why::View => {}
+            Why::Authored | Why::View | Why::Fence => {}
         }
-        let message = if verdict.why == Why::View {
-            judge.view_hint_message(&verdict.name)?
-        } else {
-            judge.property_hint_message(verdict.target, &verdict.name, verdict.handle.as_deref())?
+        let message = match verdict.why {
+            Why::View => judge.view_hint_message(&verdict.name)?,
+            Why::Fence => judge.named_block_hint_message(&verdict.name)?,
+            _ => judge.property_hint_message(
+                verdict.target,
+                &verdict.name,
+                verdict.handle.as_deref(),
+            )?,
         };
         if mode == UnknownNames::Refuse {
             return Err(SurfaceError::filter_invalid(message, "OQX"));
@@ -1060,8 +1143,8 @@ mod tests {
         check_names(store, repo, &raw, mode, &VocabularyCache::default()).unwrap_err()
     }
 
-    const DOCS_NAMES: &str = "_id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _blocks, _nodes, _out_links, _in_links, _revisions";
-    const BLOCKS_NAMES: &str = "_id, _path, _raw, _hash, _updated_at, _created_at, _doc_id, _type, _text, _attrs, _depth, _ordinal, _doc, _children, _nodes, _out_links, _section";
+    const DOCS_NAMES: &str = "_id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions";
+    const BLOCKS_NAMES: &str = "_id, _path, _raw, _hash, _updated_at, _created_at, _doc_id, _type, _name, _text, _source, _attrs, _depth, _ordinal, _doc, _children, _nodes, _out_links, _section";
     const LINKS_NAMES: &str = "_id, _path, _doc_id, _block_id, _via_id, _dst_id, _dst_path, _uri, _field, _dst_kind, _predicate, _provenance, _anchor, _doc, _dst, _block";
     const REVISIONS_NAMES: &str = "_id, _path, _rev, _seq, _doc_id, _commit, _ts, _origin, _actor, _reason, _hash, _is_current, _archived, _doc";
 

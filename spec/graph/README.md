@@ -56,8 +56,8 @@ contains it — since 1.1, §8) and then fenced code and inline code spans
 blanked (`spec/properties` §3.2 defines both; both are length-preserving so
 spans still index the original `raw`) — and skips `code_fence` blocks
 entirely. Code is not prose. The one thing a `code_fence` projects is the
-view it declares (§2.1, `md:view`), read from its attrs and its body, never
-from a scan.
+named fence it declares (§2.1: `md:view` for a view, `md:named_fence` for
+any other), read from its attrs and its body, never from a scan.
 
 ## 2. Nodes
 
@@ -75,23 +75,44 @@ mask_code(own(b.raw))` (empty for `code_fence`), in this order, all matches:
 | `md:inline_field` | the bracketed form, then the line form, exactly as `spec/properties` §3.2 | key as written | value trimmed | `{}` | bracketed: the match; line form: from the key to the end of the trimmed value |
 
 | `md:view` | *b* is a `code_fence` whose `attrs.lang` is `oqx` and whose `attrs.info` is exactly `view #<name>`, `<name>` = `[A-Za-z_][A-Za-z0-9_-]*` | `<name>` | the fence's **body** (below) | `{}` | `[0, len(raw))` |
+| `md:named_fence` | *b* is a `code_fence` with an `attrs.lang` whose `attrs.info` is exactly `#<name>` or `<role> #<name>` (`<role>` and `<name>` = `[A-Za-z_][A-Za-z0-9_-]*`), and that is not an `md:view` | `<name>` | — | `{ "lang": <lang> }`, plus `"role": <role>` when the fence states one | `[0, len(raw))` |
+
+**Named fences (3.2).** A fence whose info string is `<language> #<name>` or
+`<language> <role> #<name>` is a **named fence**: an addressable block of its
+document (`spec/surface` §1.6). The Markdown adapter hands the info string
+over split (`spec/format` §3): `lang` is its first word — any word — and
+`info` the rest, which must be **exactly** `#<name>`, or a role, one space
+and `#<name>`; role and name follow the grammar `[A-Za-z_][A-Za-z0-9_-]*`.
+Each named fence projects **one** declaring node on its block, and which
+kind is decided by its (language, role) pair: the pair `oqx view` is a view
+and projects `md:view` (below); every other pair projects `md:named_fence`,
+carrying the pair in `attrs`. **Only `oqx view` evaluates**: a `view` role
+on another language (`sql view #x`), any other role (`liquid template #x`)
+and no role (`oqx #query`) are inert — the node names the fence and nothing
+is run. Everything else is unnamed and projects nothing: a fence with no
+language word (a bare `#name` is then the language word), a plain language,
+a name or a role outside the grammar (`#1x`), two roles, anything after the
+name, a doubled space or a tab inside `info`, a space after `#`, an indented
+code block. (The run of spaces and tabs between the language word and the
+rest is the format layer's split and never part of `info`, so
+```` ```liquid  #x ```` names its fence.) A name with a hyphen is declared
+like any other. Two fences declaring one name are two nodes, each on its
+own block, so a duplicate is visible to `nodes { _kind == "md:named_fence" }`.
+The fence stays an ordinary `code_fence` block: its id, `raw`, `text` and
+attrs are untouched.
 
 **Views (3.1).** A fence whose info string is `oqx view #<name>` — the
 language word, one space, the role `view`, one space, `#` and the name; the
-Markdown adapter hands it over as `lang: "oqx"`, `info: "view #<name>"`
-(`spec/format` §3) — **declares a named view** on its document: a name whose
-value is the result of running the body as an OQX query, produced when the
-name is read (`spec/surface` §1.6). This spec owns the declaration only: one
-`md:view` node per declaring fence. Everything else is inert and projects
-nothing — a plain `oqx` fence (an example), a name without the role
-(`oqx #leads`), a role without a name, a name outside the grammar (`#1x`),
-anything after the name, a doubled space or a tab between the words, another
-language word (`omg view #x`), a different case (`oqx View #x`). A name with
-a hyphen is declared like any other; it cannot be written as a bare OQX
-name, so the query surface reaches it through the `_views` handle only.
-Two fences declaring one name are two nodes (each on its own block), so a
-duplicate is visible to `nodes { _kind == "md:view" }`. The fence stays an
-ordinary `code_fence` block: its id, `raw`, `text` and attrs are untouched.
+Markdown adapter hands it over as `lang: "oqx"`, `info: "view #<name>"` —
+**declares a named view** on its document: a name whose value is the result
+of running the body as an OQX query, produced when the name is read
+(`spec/surface` §1.6). This spec owns the declaration only: one `md:view`
+node per declaring fence, and no `md:named_fence` node beside it. A
+different case of the role (`oqx View #x`) is another role, hence a named
+fence that is not a view. A name with a hyphen cannot be written as a bare
+OQX name, so the query surface reaches it through its handles only. Two
+views of one name are two nodes, so a duplicate is visible to
+`nodes { _kind == "md:view" }`.
 
 The **body** is the block's `raw` after steps 1–2 of `spec/format` §4.1 and
 nothing else: up to *q* blockquote markers removed from every line after the
@@ -108,6 +129,23 @@ has the value `""`.
 own text excludes its children, so a feature inside a list item is projected
 once, for the item (before 1.1 also for the list — §8). `md:inline_field` nodes are projected
 **and** the same occurrences become `properties` rows (`spec/properties`).
+
+### 2.4 Re-deriving the named-fence nodes
+
+The two named-fence kinds are a **pure function of a document's stored
+blocks**: for each live `code_fence` block, `attrs` decides the kind, the
+name and the node's attrs; `raw` gives the span (`[0, len(raw))`, bytes)
+and, for a view, the body (with *q* = the block's `blockquote` ancestors);
+the block holds at most one such node, so its ordinal is 0 and its id is
+§2.3's over `(doc_id, block_id, kind, 0)`. So these nodes — alone among the
+adapter kinds, whose scans need the parsed tree — are **re-derived without
+re-ingesting**: `rebuild-index` (the whole rebuild, `spec/store` §7) computes
+them for every live document and, where a document's `md:view` /
+`md:named_fence` rows differ from the derivation, replaces those rows and
+their `nodes_fts` entries; equal rows are not touched and no other kind is
+read or written. A repository whose documents were ingested before a kind
+existed gains its nodes this way, with no edit to any document; otherwise a
+document picks them up the next time it is ingested ("Versioning").
 
 ### 2.2 Section nodes
 
@@ -328,9 +366,13 @@ minter). `expect` is the projection after the last step of:
 
 Suites: `nodes.json` (every kind, spans incl. non-ASCII, ordinal within a
 block, containers, masking, section nodes), `views.json` (3.1: the
-declaring info string and every inert one, the name grammar, the body —
-multi-line, in a blockquote, in a list item, unclosed, CRLF, empty —
-duplicates, removal on edit), `links.json` (each scanner,
+declaring info string and those that declare no view, the name grammar, the
+body — multi-line, in a blockquote, in a list item, unclosed, CRLF, empty —
+duplicates, removal on edit), `named-fences.json` (3.2: language and name,
+a role, a named `oqx` fence, a view beside a named fence of the same name,
+every unnamed info string, the grammar of name and role, the whitespace
+after the language word, duplicates, tilde and nested fences, unclosed and
+empty fences, renaming and un-naming on edit), `links.json` (each scanner,
 classification, anchors, images, dedup, inline-field precedence over plain
 links, frontmatter relations incl. arrays and case), `resolve.json`
 (relative paths, root paths, phantoms, self fragments, external minting and
@@ -453,6 +495,18 @@ prevents) is deleted by the next commit to the document.
 
 ## Decisions
 
+- 2026-12-01, graph 3.2: **`md:named_fence`** — a `code_fence` whose info
+  string is `<language> #<name>` or `<language> <role> #<name>` projects one
+  node naming the fence and carrying its language and role (§2.1). A second
+  kind, not a widening of `md:view`: `nodes { _kind == "md:view" }` and every
+  view's row are exactly 3.1's, and a view projects no second node. The kind
+  is chosen by one dispatch on the (language, role) pair, whose only
+  evaluating entry is `oqx view`. The node carries no body: a named fence's
+  source is read from its block (`spec/surface` §1.2 `_source`). Three
+  fixtures of `views.json` moved, each reviewed: `oqx #leads`, `sql view #e`,
+  `omg view #f` and `oqx View #g` were inert and are named fences now.
+  **§2.4**: the two named-fence kinds are re-derived from stored blocks by
+  `rebuild-index`, so existing documents need no edit. Additive: a minor.
 - 2026-11-30, graph 3.1: **`md:view`** — a `code_fence` with the info string
   `oqx view #<name>` projects one node naming the view and carrying its body
   (§2.1). Additive: a document without such a fence yields exactly 3.0's

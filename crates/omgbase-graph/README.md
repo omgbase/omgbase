@@ -52,10 +52,14 @@ feature belongs to the innermost block that contains it, so a link in a list
 item is the item's node and edge only) — then with fenced code and inline
 code spans blanked (`omgbase_properties::mask_code`, widened here to preserve
 **byte** length so spans index the original), and skips `code_fence` blocks.
-The one node a `code_fence` projects is the view it declares: a fence whose
-info string is `oqx view #<name>` yields an `md:view` node whose `name` is
-the view's name and whose `value` is the fence's body (`view_name`,
-`fence_body`).
+The one node a `code_fence` projects is the named fence it declares
+(`named_fence`): a fence whose info string is `<language> #<name>` or
+`<language> <role> #<name>` yields an `md:named_fence` node whose `name` is
+the fence's name and whose `attrs` hold its language and role — except the
+pair `oqx view`, the one `fence_evaluator` knows, which yields an `md:view`
+node whose `value` is the fence's body (`view_name`, `fence_body`).
+`fence_source` cuts a code block's authored body from its `raw`, line
+endings kept.
 The `md:inline_field` line form is `omgbase_properties::line_field`, so nodes
 and property rows agree on what a field is.
 The regular expressions are the reference's, with JavaScript's `\s` and

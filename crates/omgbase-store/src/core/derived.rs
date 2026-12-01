@@ -189,7 +189,8 @@ pub enum RebuildTarget {
 }
 
 /// Recompute derived tables from the durable ones: `sections` per live doc,
-/// `doc_edges` per live doc (the rollup of its open edges), the FTS index
+/// `doc_edges` per live doc (the rollup of its open edges), the named-fence
+/// nodes per live doc (`All` only — `spec/graph` §2.4), the FTS index
 /// (`'delete-all'` + every live leaf, `spec/search` §1.1), `block_changes`
 /// from `dispositions` — the last through the recorder, in the same
 /// transaction.
@@ -212,6 +213,15 @@ pub fn rebuild_index(
     if matches!(target, RebuildTarget::Edges | RebuildTarget::All) {
         for id in &live_docs(&tx)? {
             crate::graph::rebuild_doc_edges(&tx, id)?;
+        }
+    }
+    if matches!(target, RebuildTarget::All) {
+        // The named-fence nodes (`md:view`, `md:named_fence`) are a pure
+        // function of a document's stored `code_fence` blocks (`spec/graph`
+        // §2.4): re-derived per live doc, so a document ingested before the
+        // kinds existed gains them without being edited.
+        for id in &live_docs(&tx)? {
+            crate::graph::rebuild_fence_nodes(&tx, id)?;
         }
     }
     if matches!(target, RebuildTarget::Fts | RebuildTarget::All) {

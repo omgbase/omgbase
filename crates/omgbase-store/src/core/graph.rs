@@ -110,6 +110,169 @@ pub fn write_doc_nodes(
     Ok(nodes.len())
 }
 
+/// One stored `code_fence` block: `block_id`, `raw`, `attrs`, `ancestor_path`.
+type FenceBlockRow = (String, Option<String>, Option<String>, Option<String>);
+
+/// One named-fence node as its `nodes` columns: `node_id`, `block_id`,
+/// `kind`, `name`, `value`, `span_start`, `span_end`, `attrs`.
+type FenceNodeRow = (
+    String,
+    Option<String>,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<i64>,
+    Option<i64>,
+    Option<String>,
+);
+
+/// Re-derive a document's NAMED-FENCE nodes — `md:view` and `md:named_fence`
+/// (`spec/graph` §2.4) — from its stored blocks. Those two kinds are a pure
+/// function of a `code_fence` block's own row (`attrs` names the fence, `raw`
+/// is the view's body and the span, the `blockquote` ancestors the markers to
+/// drop), so a document ingested before the kinds existed gains its nodes
+/// without being edited: `rebuild_index` runs this for every live document
+/// (§7). A document whose nodes already equal the derivation is left
+/// untouched; otherwise the rows of the two kinds (and their FTS entries) are
+/// replaced. Every other kind is the ingest's alone.
+pub fn rebuild_fence_nodes(conn: &Connection, doc_id: &str) -> Result<()> {
+    use omgbase_graph::{NodeKind, named_fence_of, node_id, nodes::fence_body};
+
+    let repo_id: Option<String> = conn
+        .query_row(
+            "SELECT repo_id FROM docs WHERE doc_id = ?1",
+            params![doc_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(repo_id) = repo_id else {
+        return Ok(());
+    };
+    let fences: Vec<FenceBlockRow> = {
+        let mut stmt = conn.prepare_cached(
+            "SELECT block_id, raw, attrs, ancestor_path FROM blocks \
+             WHERE doc_id = ?1 AND type = 'code_fence' AND deleted_at IS NULL ORDER BY ordinal, block_id",
+        )?;
+        let it = stmt.query_map(params![doc_id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })?;
+        it.collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    let mut want: Vec<FenceNodeRow> = Vec::new();
+    for (block_id, raw, attrs, ancestor_path) in fences {
+        let Ok(attrs) = serde_json::from_str::<serde_json::Value>(attrs.as_deref().unwrap_or("{}"))
+        else {
+            continue;
+        };
+        let (Some(lang), Some(info)) = (
+            attrs.get("lang").and_then(serde_json::Value::as_str),
+            attrs.get("info").and_then(serde_json::Value::as_str),
+        ) else {
+            continue;
+        };
+        let Some(fence) = named_fence_of(lang, info) else {
+            continue;
+        };
+        let raw = raw.unwrap_or_default();
+        let kind = fence.node_kind();
+        let mut node_attrs = serde_json::Map::new();
+        let value = if kind == NodeKind::View {
+            let ancestors: Vec<&str> = ancestor_path
+                .as_deref()
+                .unwrap_or("")
+                .split('/')
+                .filter(|s| !s.is_empty())
+                .collect();
+            let mut quote_depth = 0usize;
+            for id in ancestors {
+                let quoted: bool = conn
+                    .query_row(
+                        "SELECT type = 'blockquote' FROM blocks WHERE block_id = ?1",
+                        params![id],
+                        |r| r.get(0),
+                    )
+                    .optional()?
+                    .unwrap_or(false);
+                quote_depth += usize::from(quoted);
+            }
+            Some(fence_body(&raw, quote_depth))
+        } else {
+            node_attrs.insert("lang".to_owned(), fence.lang.into());
+            if let Some(role) = fence.role {
+                node_attrs.insert("role".to_owned(), role.into());
+            }
+            None
+        };
+        want.push((
+            node_id(doc_id, &block_id, kind.as_str(), 0),
+            Some(block_id),
+            kind.as_str().to_owned(),
+            Some(fence.name.to_owned()),
+            value,
+            Some(0),
+            Some(i64::try_from(raw.len()).unwrap_or(i64::MAX)),
+            Some(serde_json::Value::Object(node_attrs).to_string()),
+        ));
+    }
+    let have: Vec<(i64, FenceNodeRow)> = {
+        let mut stmt = conn.prepare_cached(
+            "SELECT rowid, node_id, block_id, kind, name, value, span_start, span_end, attrs FROM nodes \
+             WHERE doc_id = ?1 AND kind IN ('md:view', 'md:named_fence')",
+        )?;
+        let it = stmt.query_map(params![doc_id], |r| {
+            Ok((
+                r.get(0)?,
+                (
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                ),
+            ))
+        })?;
+        it.collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    let mut wanted: Vec<&FenceNodeRow> = want.iter().collect();
+    let mut held: Vec<&FenceNodeRow> = have.iter().map(|(_, row)| row).collect();
+    wanted.sort();
+    held.sort();
+    if wanted == held {
+        return Ok(());
+    }
+    let mut fts_delete = conn.prepare_cached(
+        "INSERT INTO nodes_fts(nodes_fts, rowid, name, value) VALUES('delete', ?1, ?2, ?3)",
+    )?;
+    for (rowid, row) in &have {
+        fts_delete.execute(params![
+            rowid,
+            row.3.as_deref().unwrap_or(""),
+            row.4.as_deref().unwrap_or("")
+        ])?;
+        conn.execute("DELETE FROM nodes WHERE rowid = ?1", params![rowid])?;
+    }
+    let mut insert = conn.prepare_cached(
+        "INSERT INTO nodes (node_id, repo_id, doc_id, block_id, kind, name, value, span_start, span_end, attrs)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+    )?;
+    let mut fts =
+        conn.prepare_cached("INSERT INTO nodes_fts(rowid, name, value) VALUES (?1, ?2, ?3)")?;
+    for row in &want {
+        insert.execute(params![
+            row.0, repo_id, doc_id, row.1, row.2, row.3, row.4, row.5, row.6, row.7
+        ])?;
+        fts.execute(params![
+            conn.last_insert_rowid(),
+            row.3.as_deref().unwrap_or(""),
+            row.4.as_deref().unwrap_or("")
+        ])?;
+    }
+    Ok(())
+}
+
 // ---- resolution (§3.2) ---------------------------------------------------------------
 
 /// An edge with its target resolved to a node id.

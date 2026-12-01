@@ -14,8 +14,8 @@
 
 import type { DataContext, CallResult, RowIndex } from "@omgbase/oqx";
 import { InMemoryEngine, OqxError, parse, semantics } from "@omgbase/oqx";
-import { VIEWS_HANDLE, VIEW_DEPTH_LIMIT, ViewRefusal, circularViewMessage, newViewRuntime, viewDepthMessage, viewErrorMessage, type ViewRuntime } from "./views.js";
-import { VIEW_KIND, viewLabel } from "../graph/views.js";
+import { NAMED_BLOCKS_HANDLE, VIEWS_HANDLE, VIEW_DEPTH_LIMIT, ViewRefusal, circularViewMessage, fenceNamesSql, newViewRuntime, viewDepthMessage, viewErrorMessage, type ViewRuntime } from "./views.js";
+import { FENCE_KINDS, VIEW_KIND, fenceEvaluator, fenceOfNode, fenceSource, namedFence, viewLabel } from "../graph/views.js";
 import { storeIndexFor } from "./store-index.js";
 import { ROOTS, ROOT_NAMES, bareTargetMessage, type Root } from "./root-row.js";
 import { COLS, FROM, ORDER, guards } from "./sql/scan.js";
@@ -76,18 +76,19 @@ function tagAll(rows: Record<string, unknown>[], t: Kind): Row[] {
 // hashtags) and `_format`; a foreign key named for what it is (`_doc_id`,
 // `_block_id`, `_via_id`, `_dst_id`, `_dst_path`, `_uri`), a column its column
 // (`_type`, `_text`, `_depth`, `_ordinal`, `_kind`, `_predicate`, `_field`); the
-// handles `_data`/`_frontmatter`/`_inline`/`_views`, the reach-throughs `_doc`/
+// handles `_data`/`_frontmatter`/`_inline`/`_views`/`_named_blocks`, the reach-throughs `_doc`/
 // `_block`/`_dst` and the relations (`_blocks`, `_children`, `_out_links`, …).
 // A bare name is ALWAYS the author's: on a document a property (frontmatter +
 // inline by the property rule — `title`, `tags`, `id`, `path`, `doc` included;
-// nothing is reserved) or a VIEW the document declares (§1.6, 6.9: a third
-// source under the same collision rule — authored values first, then the
-// view's rows), on a block or node an `attrs` key (`checked`). `_data.<k>` is
+// nothing is reserved) or a NAMED FENCE the document declares (§1.6: a third
+// source under the same collision rule — authored values first, then each
+// fence of that name in document order, a view contributing its rows and any
+// other named fence its block), on a block or node an `attrs` key (`checked`). `_data.<k>` is
 // the authored read of `<k>` — frontmatter and inline merged, the bare `<k>`
-// wherever no view is named `<k>` (kept as the handle for `entries(_data)`),
+// wherever no fence is named `<k>` (kept as the handle for `entries(_data)`),
 // `_frontmatter.<k>` / `_inline.<k>` one source each — and the only way to
 // reach an authored key that itself begins with `_`; `_views.<k>` is the views
-// alone. The self
+// alone and `_named_blocks.<k>` the fence blocks alone. The self
 // aliases (`doc` on a document, `block` on a block, `section` on a node) are
 // gone: `$it` is the self. Collections stay bare (`from docs`, `^docs`) — a
 // root name names a collection, not a row property — and so do the row
@@ -97,7 +98,9 @@ function tagAll(rows: Record<string, unknown>[], t: Kind): Row[] {
 // RELATION (its revision list, §1.2, 4.7) in `rel.docs` below, and names.ts's
 // `RELATIONS.docs` knows it as one.
 const DOC_ATTRIBUTES = new Set(["_id", "_path", "_raw", "_hash", "_updated_at", "_created_at", "_title", "_tags", "_format"]);
-const BLOCK_ATTRIBUTES = new Set(["_id", "_path", "_raw", "_hash", "_updated_at", "_created_at", "_doc_id", "_type", "_text", "_attrs", "_depth", "_ordinal"]);
+// `_name` and `_source` (6.12) are derived when read, from the row's `attrs`
+// and `raw`: the name a named fence declares, a code block's authored body.
+const BLOCK_ATTRIBUTES = new Set(["_id", "_path", "_raw", "_hash", "_updated_at", "_created_at", "_doc_id", "_type", "_name", "_text", "_source", "_attrs", "_depth", "_ordinal"]);
 const NODE_ATTRIBUTES = new Set(["_id", "_path", "_doc_id", "_block_id", "_kind", "_name", "_value", "_attrs"]);
 const EDGE_ATTRIBUTES = new Set(["_id", "_path", "_doc_id", "_block_id", "_via_id", "_dst_id", "_dst_path", "_uri", "_field", "_dst_kind", "_predicate", "_provenance", "_anchor"]);
 // The history target (spec/surface §1.2, 4.7): a revision row's own columns
@@ -364,16 +367,34 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
   // repository — its roots — with no access to the row that asked), and
   // remembered for the rest of the run only.
   const views: ViewRuntime = opts.views ?? newViewRuntime(parse);
-  // The names any live document of the repository declares — one statement per
-  // run, served by `idx_nodes_kind`. The planner (planner.ts) and `indexFor`
-  // below stand aside for these names; a read of any other name never looks
-  // for a view.
-  const viewNames = (): ReadonlySet<string> => {
+  // The names any live document of the repository declares as a NAMED FENCE —
+  // a view or any other (§1.6) — one statement per run, served by
+  // `idx_nodes_kind`. The planner (planner.ts) and `indexFor` below stand
+  // aside for these names; a read of any other name never looks for a fence.
+  const fenceNames = (): ReadonlySet<string> => {
     if (views.names === null) {
       const g = guards("nodes", repoId);
-      views.names = new Set(all(`SELECT DISTINCT n.name AS name FROM ${FROM.nodes} WHERE ${g.sql} AND n.kind = ?`, ...g.params, VIEW_KIND).map((r) => String(r.name)));
+      views.names = new Set(all(fenceNamesSql(FROM.nodes, g.sql), ...g.params, ...FENCE_KINDS).map((r) => String(r.name)));
     }
     return views.names;
+  };
+  // Declaring nodes in DOCUMENT order (the declaring fences' pre-order rank; a
+  // single declaration needs no ranking).
+  const inDocumentOrder = (rows: Row[], docId: string, path: string): Row[] => {
+    if (rows.length < 2) return rows;
+    const rank = new Map<string, number>();
+    docBlocksPreorder(docId, path).forEach((x, i) => rank.set(x.row.block_id as string, i));
+    const pos = (n: Row): number => rank.get(n.block_id as string) ?? Number.MAX_SAFE_INTEGER;
+    return rows.sort((a, b) => pos(a) - pos(b) || (String(a.node_id) < String(b.node_id) ? -1 : 1));
+  };
+  // A document's named-fence declarations — every one, or those of one name —
+  // views included, in document order. One keyed statement on the document's
+  // nodes: no fence of any other document is read.
+  const docFenceNodes = (docId: string, path: string, name?: string): Row[] => {
+    const rows = (name === undefined
+      ? all(`SELECT node_id, block_id, kind, name, value, attrs FROM nodes WHERE doc_id = ? AND kind IN (?, ?)`, docId, ...FENCE_KINDS)
+      : all(`SELECT node_id, block_id, kind, name, value, attrs FROM nodes WHERE doc_id = ? AND kind IN (?, ?) AND name = ?`, docId, ...FENCE_KINDS, name)) as Row[];
+    return inDocumentOrder(rows, docId, path);
   };
   // A document's view declarations — every one, or those of one name — in
   // DOCUMENT order (the declaring fences' pre-order rank; a single declaration
@@ -382,11 +403,7 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
     const rows = (name === undefined
       ? all(`SELECT node_id, block_id, name, value FROM nodes WHERE doc_id = ? AND kind = ?`, docId, VIEW_KIND)
       : all(`SELECT node_id, block_id, name, value FROM nodes WHERE doc_id = ? AND kind = ? AND name = ?`, docId, VIEW_KIND, name)) as Row[];
-    if (rows.length < 2) return rows;
-    const rank = new Map<string, number>();
-    docBlocksPreorder(docId, path).forEach((x, i) => rank.set(x.row.block_id as string, i));
-    const pos = (n: Row): number => rank.get(n.block_id as string) ?? Number.MAX_SAFE_INTEGER;
-    return rows.sort((a, b) => pos(a) - pos(b) || (String(a.node_id) < String(b.node_id) ? -1 : 1));
+    return inDocumentOrder(rows, docId, path);
   };
   // One view's value: what its query yields (the language's own shapes — a
   // list of rows for a collection query, the engine's own rows when the body
@@ -439,10 +456,32 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
     if (parent && chain.length > parent.below.length) parent.below = chain;
     return value;
   };
+  // A named fence's BLOCK: the engine's own blocks row — the columns and the
+  // tagging of the `_blocks` relation and of the `blocks` root — so its `_id`
+  // is the block's, every block attribute and relation reads on it, and it
+  // renders like any row. One object per block per run.
+  const fenceBlocks = new Map<string, Row | undefined>();
+  const fenceBlock = (node: Row, path: string): Row | undefined => {
+    const id = String(node.block_id);
+    if (!fenceBlocks.has(id)) fenceBlocks.set(id, tag(one(`SELECT b.*, ? AS __path FROM blocks b WHERE b.block_id = ? AND b.deleted_at IS NULL`, path, id), "blocks"));
+    return fenceBlocks.get(id);
+  };
+  // What ONE named fence contributes to its document's members: the single
+  // dispatch on its (language, role) pair (graph/views.ts `fenceEvaluator`).
+  // The pair that evaluates — `oqx view` — contributes the view's value; every
+  // other named fence is inert and contributes its block row.
+  const fenceContribution = (node: Row, path: string): unknown => {
+    const fence = fenceOfNode(String(node.kind), String(node.name), parseJson(node.attrs));
+    switch (fenceEvaluator(fence.lang, fence.role)) {
+      case "oqx-view": return viewValue(node, path);
+      case null: return fenceBlock(node, path);
+    }
+  };
   // The collision rule (§1.6), the one frontmatter and inline already follow:
   // one contributor is its value as it is; more than one is ONE FLAT LIST —
-  // the authored values first, then each view's rows in document order (a
-  // view that is not a list contributes one element).
+  // the authored values first, then each fence's contribution in document
+  // order (a view's rows spliced in; a view that is not a list, and a block,
+  // one element each).
   const mergeViews = (authored: unknown, values: unknown[]): unknown => {
     if (values.length === 0) return authored;
     if (authored === undefined && values.length === 1) return values[0];
@@ -453,17 +492,18 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
     }
     return out;
   };
-  // A bare name on a document: the authored property, merged with the views of
-  // that name the document declares.
+  // A bare name on a document: the authored property, merged with the named
+  // fences of that name the document declares.
   const docRead = (r: Row, key: string): unknown => {
     const authored = docProp(String(r.doc_id), key);
-    if (!viewNames().has(key)) return authored;
+    if (!fenceNames().has(key)) return authored;
     const path = String(r.path);
-    return mergeViews(authored, docViewNodes(String(r.doc_id), path, key).map((n) => viewValue(n, path)));
+    const contributions = docFenceNodes(String(r.doc_id), path, key).map((n) => fenceContribution(n, path)).filter((v) => v !== undefined);
+    return mergeViews(authored, contributions);
   };
   // `_views.<name>`: the views alone.
   const docViewRead = (ref: ViewsRef, key: string): unknown => {
-    if (!viewNames().has(key)) return undefined;
+    if (!fenceNames().has(key)) return undefined;
     return mergeViews(undefined, docViewNodes(ref.docId, ref.path, key).map((n) => viewValue(n, ref.path)));
   };
   // The `_views` handle (§1.2): the record name → value of the views a
@@ -477,6 +517,43 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
       Object.create(null) as Record<string, unknown>,
       Object.fromEntries(names.map((name) => [name, { enumerable: true, get: () => docViewRead(ref, name) }])),
     );
+  };
+  // `_named_blocks.<name>`: the blocks of the fences that declare the name —
+  // one fence its block row, several the list of them in document order, none
+  // absent. A view's fence is its block: nothing is evaluated.
+  const docNamedBlockRead = (ref: ViewsRef, key: string): unknown => {
+    if (!fenceNames().has(key)) return undefined;
+    const rows = docFenceNodes(ref.docId, ref.path, key).map((n) => fenceBlock(n, ref.path)).filter((b) => b !== undefined);
+    return rows.length === 0 ? undefined : rows.length === 1 ? rows[0] : rows;
+  };
+  // The `_named_blocks` handle (§1.2): the record name → block(s) of every
+  // named fence a document declares, in name order. Members are getters, so a
+  // member read and the whole record go through the same path.
+  const docNamedBlockBag = (ref: ViewsRef): Record<string, unknown> => {
+    const names = [...new Set(docFenceNodes(ref.docId, ref.path).map((n) => String(n.name)))].sort();
+    return Object.defineProperties(
+      Object.create(null) as Record<string, unknown>,
+      Object.fromEntries(names.map((name) => [name, { enumerable: true, get: () => docNamedBlockRead(ref, name) }])),
+    );
+  };
+  // `_source` on a code block (§1.2): the authored body cut from the row's
+  // `raw` (graph/views.ts `fenceSource`). The blockquote markers of the
+  // block's `blockquote` ancestors are not the body's; a top-level block has
+  // none and asks nothing.
+  const blockSource = (row: Row): unknown => {
+    if (row.type !== "code_fence") return undefined;
+    if (typeof row.raw !== "string") return null;
+    const ancestors = String(row.ancestor_path ?? "").split("/").filter(Boolean);
+    const quoteDepth = ancestors.length === 0 ? 0
+      : Number(scalar(`SELECT COUNT(*) FROM blocks WHERE block_id IN (${ancestors.map(() => "?").join(",")}) AND type = 'blockquote'`, ...ancestors) ?? 0);
+    return fenceSource(row.raw, quoteDepth);
+  };
+  // `_name` on a block (§1.2): the name its fence declares; absent on an
+  // unnamed fence and on every other block.
+  const blockName = (row: Row): unknown => {
+    if (row.type !== "code_fence") return undefined;
+    const attrs = parseJson(row.attrs);
+    return attrs !== null && typeof attrs === "object" ? namedFence(attrs as Record<string, unknown>)?.name : undefined;
   };
 
   // ---- top-ordinal of a block's top-level ancestor (for section ranges) -----
@@ -731,7 +808,9 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
       case "_created_at": return row.created_at ?? null;
       case "_doc_id": return row.doc_id;
       case "_type": return row.type;
+      case "_name": return blockName(row);
       case "_text": return row.text;
+      case "_source": return blockSource(row);
       case "_attrs": return parseJson(row.attrs);
       case "_ordinal": return row.ordinal;
       case "_depth": return row.depth;
@@ -848,6 +927,8 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
       if (t === "docs" && SOURCE_HANDLES.has(key)) return { [PROP_SOURCE]: true, docId: String(r.doc_id), source: handleSource(key) } as PropSourceRef;
       // `_views`: the document's views alone (§1.6) — `_views.<name>`, `entries(_views)`.
       if (t === "docs" && key === VIEWS_HANDLE) return docViewBag({ docId: String(r.doc_id), path: String(r.path) });
+      // `_named_blocks`: the document's named fences as blocks (§1.6) — `_named_blocks.<name>`, `entries(_named_blocks)`.
+      if (t === "docs" && key === NAMED_BLOCKS_HANDLE) return docNamedBlockBag({ docId: String(r.doc_id), path: String(r.path) });
       // Any other `_name` is no engine name of this kind (names.ts refuses it
       // statically, before any row is read): absent.
       return undefined;
@@ -861,7 +942,7 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
     if (ROOTS.has(key)) throw new FilterInvalid(bareTargetMessage(key, null), "OQX");
 
     // the author's data — every bare name; on a document, merged with the
-    // views it declares under that name (§1.6).
+    // named fences it declares under that name (§1.6).
     if (t === "docs") return docRead(r, key);
     // blocks / nodes: a bare identifier flattens into attrs: `checked` reads
     // `_attrs.checked`. An absent key is undefined (silently false in a
@@ -1145,10 +1226,10 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
       if (collection === null || typeof collection !== "object") return undefined;
       const root = rootScans.get(collection);
       if (!root) return undefined;
-      // A bare docs name some document declares as a view (§1.6) has no store
-      // index: the properties table holds the authored half only, so the
-      // engine builds its own over the rows, whose reads merge the view.
-      if (root.target === "docs" && path.length === 1 && !/^[_$]/.test(path[0]!) && viewNames().has(path[0]!)) return undefined;
+      // A bare docs name some document declares as a named fence (§1.6) has
+      // no store index: the properties table holds the authored half only, so
+      // the engine builds its own over the rows, whose reads merge the fences.
+      if (root.target === "docs" && path.length === 1 && !/^[_$]/.test(path[0]!) && fenceNames().has(path[0]!)) return undefined;
       return storeIndex(collection, path);
     },
     // Free functions: oqx-js builtins (list/size/has) plus `range(s)`, which

@@ -2,6 +2,7 @@ import type { Store } from "./store.js";
 import { rebuildSections } from "./sections.js";
 import { rebuildDocEdges } from "./edges.js";
 import { ftsRebuild } from "./fts.js";
+import { rebuildFenceNodes } from "./nodes.js";
 import { captureFor } from "./manifest.js";
 
 // Rebuild derived tables from durable tables only (02 §6, invariant #8). Every
@@ -24,6 +25,14 @@ export function rebuildIndex(store: Store, target: RebuildTarget = "all"): void 
     if (target === "edges" || target === "all") {
       // doc_edges is a pure rollup of the open `edges` rows; rebuild per doc.
       for (const docId of docIds) rebuildDocEdges(db, docId);
+    }
+
+    if (target === "all") {
+      // The named-fence nodes (`md:view`, `md:named_fence`) are a pure function
+      // of a document's stored `code_fence` blocks (spec/graph §2.4; spec/store
+      // §7): re-derived per live doc, so a document ingested before the kinds
+      // existed gains them without being edited.
+      for (const docId of docIds) rebuildFenceNodes(db, docId);
     }
 
     if (target === "fts" || target === "all") {

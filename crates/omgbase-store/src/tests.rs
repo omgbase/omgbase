@@ -1597,6 +1597,117 @@ fn rebuild_reproduces_sections_block_changes_and_fts() {
     assert_eq!(snapshot(&store, "doc_edges"), edges);
 }
 
+/// `spec/graph` §2.4: the named-fence nodes are re-derived from the stored
+/// blocks by `rebuild_index(All)` — a document ingested before the kinds
+/// existed gains them without an edit; equal nodes are left untouched.
+#[test]
+fn rebuild_index_re_derives_named_fence_nodes_from_stored_blocks() {
+    let (mut store, repo) = fixture_store();
+    observe(
+        &mut store,
+        &repo,
+        "f.md",
+        "# Fences\n\n```liquid #packages\n{{ x }}\n```\n\n```liquid template #card\ny\n```\n\n> ```oqx view #leads\n> docs {\n>   // contacts\n>   where type == \"contact\"\n> }\n> ```\n\n```oqx view #total\ndocs count { where _title == \"caf\u{e9}\" }\n```\n\n```liquid\nplain\n```\n\nSee [b](/b.md) ^anchor\n",
+        T0,
+    );
+    let rows = |store: &Store, filter: &str| -> Vec<Vec<String>> {
+        let mut stmt = store
+            .conn()
+            .prepare(&format!(
+                "SELECT node_id, repo_id, doc_id, block_id, kind, name, value, span_start, span_end, attrs FROM nodes WHERE {filter} ORDER BY node_id"
+            ))
+            .unwrap();
+        let n = stmt.column_count();
+        stmt.query_map([], |r| {
+            (0..n)
+                .map(|i| {
+                    r.get::<_, rusqlite::types::Value>(i)
+                        .map(|v| format!("{v:?}"))
+                })
+                .collect()
+        })
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect()
+    };
+    const FENCES: &str = "kind IN ('md:view', 'md:named_fence')";
+    const OTHERS: &str = "kind NOT IN ('md:view', 'md:named_fence')";
+    let before = rows(&store, FENCES);
+    assert_eq!(before.len(), 4);
+    let others = rows(&store, OTHERS);
+    let fts_hits = |store: &Store| -> i64 {
+        store
+            .conn()
+            .query_row(
+                "SELECT count(*) FROM nodes_fts WHERE nodes_fts MATCH 'packages'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    assert_eq!(fts_hits(&store), 1);
+    // The state an older engine left: no named-fence node.
+    let stale: Vec<(i64, String, String)> = {
+        let conn = store.conn();
+        let mut stmt = conn
+            .prepare(&format!(
+                "SELECT rowid, coalesce(name, ''), coalesce(value, '') FROM nodes WHERE {FENCES}"
+            ))
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect()
+    };
+    for (rowid, name, value) in stale {
+        store
+            .conn()
+            .execute(
+                "INSERT INTO nodes_fts(nodes_fts, rowid, name, value) VALUES('delete', ?1, ?2, ?3)",
+                rusqlite::params![rowid, name, value],
+            )
+            .unwrap();
+    }
+    store
+        .conn()
+        .execute_batch(&format!("DELETE FROM nodes WHERE {FENCES}"))
+        .unwrap();
+    assert_eq!(fts_hits(&store), 0);
+    store.rebuild_index(RebuildTarget::All).unwrap();
+    assert_eq!(rows(&store, FENCES), before);
+    assert_eq!(rows(&store, OTHERS), others);
+    assert_eq!(fts_hits(&store), 1);
+    // Equal nodes are left as they are (the rowids do not move); a stale one
+    // is repaired; a single-family rebuild leaves the nodes alone.
+    let rowids = |store: &Store| -> Vec<i64> {
+        let conn = store.conn();
+        let mut stmt = conn
+            .prepare("SELECT rowid FROM nodes ORDER BY rowid")
+            .unwrap();
+        stmt.query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect()
+    };
+    let ids = rowids(&store);
+    store.rebuild_index(RebuildTarget::All).unwrap();
+    assert_eq!(rowids(&store), ids);
+    store
+        .conn()
+        .execute_batch(
+            "UPDATE nodes SET name = 'stale' WHERE kind = 'md:named_fence' AND name = 'card'",
+        )
+        .unwrap();
+    store.rebuild_index(RebuildTarget::All).unwrap();
+    assert_eq!(rows(&store, FENCES), before);
+    store
+        .conn()
+        .execute_batch("DELETE FROM nodes WHERE kind = 'md:named_fence'")
+        .unwrap();
+    store.rebuild_index(RebuildTarget::Sections).unwrap();
+    assert_eq!(rows(&store, FENCES).len(), 2);
+}
+
 #[test]
 fn gc_is_off_by_default_and_finds_nothing_unreachable_when_on() {
     let (mut store, repo) = fixture_store();

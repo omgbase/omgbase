@@ -5,7 +5,7 @@ import type { BlockTree, RawBlock } from "../core/parse/types.js";
 import { parseTree, assertFullCoverage } from "../core/parse/tree.js";
 import { render } from "../core/parse/render.js";
 import { extractFromBlock, extractFromFrontmatter, ownText, scanText, INLINE_FIELD_BRACKETED, INLINE_FIELD_LINE, type ExtractedEdge } from "../graph/extract.js";
-import { VIEW_KIND, viewName } from "../graph/views.js";
+import { VIEW_KIND, fenceNodeAttrs, fenceNodeKind, namedFence } from "../graph/views.js";
 import { stripBlockSyntax } from "../core/hash.js";
 
 export const MARKDOWN_FORMAT = "markdown";
@@ -137,14 +137,24 @@ export const markdownAdapter: FormatAdapter = {
           const end = (m.index ?? 0) + m[0].replace(/[ \t]+$/, "").length;
           nodes.push({ kind: "md:inline_field", name: m[2], value: m[3], blockId: id, spanStart: start, spanEnd: end });
         }
-        // Views (spec/graph §2.1, 3.1): a fence whose info string is exactly
-        // `oqx view #<name>` declares a named view — `name` the view's name,
-        // `value` the fence's body (the OQX source, line structure as written),
-        // the span the whole block. Every other fence projects nothing.
+        // Named fences (spec/graph §2.1, 3.2): a fence whose info string is
+        // `<language> #<name>` or `<language> <role> #<name>` declares a named
+        // fence. A view (the one pair that evaluates, `oqx view`) projects an
+        // `md:view` node — `name` the view's name, `value` the fence's body
+        // (the OQX source, line structure as written); every other named
+        // fence an `md:named_fence` node — `name`, `attrs` its language and
+        // role. The span is the whole block. Every other fence projects
+        // nothing.
         if (b.type === "code_fence") {
-          const name = viewName(b.attrs);
-          if (name !== null) {
-            nodes.push({ kind: VIEW_KIND, name, value: stripBlockSyntax(b.raw, "code_fence", quoteDepth), blockId: id, spanStart: 0, spanEnd: b.raw.length });
+          const fence = namedFence(b.attrs);
+          if (fence !== null) {
+            const kind = fenceNodeKind(fence);
+            const attrs = fenceNodeAttrs(fence);
+            nodes.push({
+              kind, name: fence.name, blockId: id, spanStart: 0, spanEnd: b.raw.length,
+              ...(kind === VIEW_KIND ? { value: stripBlockSyntax(b.raw, "code_fence", quoteDepth) } : {}),
+              ...(attrs ? { attrs } : {}),
+            });
           }
         }
         if (b.children.length > 0) walk(b.children, id, b.type === "blockquote" ? quoteDepth + 1 : quoteDepth);

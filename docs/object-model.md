@@ -115,6 +115,7 @@ is **derived and read-only**, with a deterministic id computed from
 
 Node **kinds** are format-qualified: `md:link`, `md:wikilink`, `md:task`,
 `md:inline_field`, `md:section`, `md:view` (a named view a fence declares),
+`md:named_fence` (any other named code fence),
 `json:ref`, `json:schema`, and so on. Where a
 block is "a paragraph of source bytes," its nodes are "the link to `/design.md`
 at offset 12" and "the task that is unchecked."

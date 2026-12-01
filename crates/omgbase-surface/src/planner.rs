@@ -34,7 +34,7 @@ use rusqlite::types::Value as SqlValue;
 
 use crate::context::{REVISION_COLS, REVISION_FROM, Target, fetch_rows, tag_rows};
 use crate::translate::{TranslateCtx, translate_predicate};
-use crate::views::{declared_view_names, reads_view_name};
+use crate::views::{declared_fence_names, reads_view_name};
 
 /// The SQL aliases of the scanned row (`self`) and its owning doc (`doc`).
 fn aliases(t: Target) -> (&'static str, &'static str) {
@@ -383,7 +383,7 @@ pub fn compile(query: &Query, params: &[Value], repo_id: &str) -> Option<Compile
 pub struct SqlitePlanner<'a> {
     conn: &'a Connection,
     repo_id: String,
-    /// The declared view names of the run ([`Self::with_view_names`]); read
+    /// The declared fence names of the run ([`Self::with_fence_names`]); read
     /// from the store when the runner lent none.
     view_names: Option<Rc<HashSet<String>>>,
 }
@@ -398,10 +398,10 @@ impl<'a> SqlitePlanner<'a> {
         }
     }
 
-    /// Plan with the run's set of declared view names (the context's — one
+    /// Plan with the run's set of declared fence names (the context's — one
     /// statement per run) instead of reading it again.
     #[must_use]
-    pub fn with_view_names(mut self, names: Rc<HashSet<String>>) -> Self {
+    pub fn with_fence_names(mut self, names: Rc<HashSet<String>>) -> Self {
         self.view_names = Some(names);
         self
     }
@@ -411,15 +411,17 @@ impl<'a> SqlitePlanner<'a> {
     /// residual, `Err` when the statement itself failed (a store error, not
     /// a decline — the runner reports it rather than silently rescanning).
     pub fn try_plan(&self, query: &Query, params: &[Value]) -> rusqlite::Result<Option<Plan>> {
-        // Views (`spec/surface` §1.6; decline (d)): a bare name some document
-        // declares as a view is answered by that view's query merged with the
-        // authored values, never by the properties table alone — and a view
+        // Named fences (`spec/surface` §1.6; decline (d)): a bare name some
+        // document declares as a named fence is answered by that fence — a
+        // view's query result, any other fence's block — merged with the
+        // authored values, never by the properties table alone; and a view
         // read may raise, which a pushed conjunct that empties the scan would
-        // hide. A query that reads such a name anywhere (or the `_views`
-        // handle) runs unplanned; the in-memory path merges the view.
+        // hide. A query that reads such a name anywhere (or the `_views` /
+        // `_named_blocks` handle) runs unplanned; the in-memory path merges
+        // the fences.
         let names = match &self.view_names {
             Some(names) => Rc::clone(names),
-            None => Rc::new(declared_view_names(self.conn, &self.repo_id)?),
+            None => Rc::new(declared_fence_names(self.conn, &self.repo_id)?),
         };
         if reads_view_name(query, &names) {
             return Ok(None);

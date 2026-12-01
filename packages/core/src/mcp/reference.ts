@@ -138,13 +138,14 @@ body #hashtags and \`tags\` the authored list alone; \`_title\` the computed tit
 first H1) and \`title\` your \`title:\`; \`_data.<k>\` ≡ \`<k>\` (the merged authored view —
 kept for \`entries(_data)\` and to reach an authored key that itself starts with
 \`_\`), \`_frontmatter.<k>\` / \`_inline.<k>\` one source each, \`_views.<k>\` a view the
-document declares (docs: views — where a view is named \`<k>\` the bare \`<k>\` is
-the authored value AND the view, and \`_data.<k>\` the authored value alone). Same value, same name
+document declares, \`_named_blocks.<k>\` a named code fence as a block (docs: named
+fences, views — where a fence is named \`<k>\` the bare \`<k>\` is the authored value AND
+the fence, and \`_data.<k>\` the authored value alone). Same value, same name
 everywhere: a hit's \`_id\` is docs_read's \`_id\` and the \`_id\` argument of blocks_read.
 
   Engine names per kind (attributes | handles | relations):
-    docs    _id _path _raw _hash _updated_at _created_at _title _tags _format | _data _frontmatter _inline _views | _blocks _nodes _out_links _in_links _revisions
-    blocks  _id _path _doc_id _raw _hash _updated_at _created_at _type _text _attrs _depth _ordinal | _doc | _children _nodes _out_links _section
+    docs    _id _path _raw _hash _updated_at _created_at _title _tags _format | _data _frontmatter _inline _views _named_blocks | _blocks _nodes _out_links _in_links _revisions
+    blocks  _id _path _doc_id _raw _hash _updated_at _created_at _type _name _text _source _attrs _depth _ordinal | _doc | _children _nodes _out_links _section
     nodes   _id _path _doc_id _block_id _kind _name _value _attrs | _doc _block | _blocks _subsections _children
     links   _id _path _doc_id _block_id _via_id _dst_id _dst_path _uri _field _dst_kind _predicate _provenance _anchor | _doc _dst _block | —
     revisions  _id _path _rev _seq _doc_id _commit _ts _origin _actor _reason _hash _is_current _archived | _doc | —
@@ -160,7 +161,7 @@ everywhere: a hit's \`_id\` is docs_read's \`_id\` and the \`_id\` argument of b
   them) a bare name is a filter_invalid error. A \`_x\` that is no engine name of
   the kind is filter_invalid naming the kind's engine names. A property some
   objects carry is known (partial presence is normal), and so is a name some
-  document declares as a view.
+  document declares as a named fence (a view included).
 
 docs:
   - bare identifier  = a document PROPERTY (frontmatter + inline \`key:: value\`,
@@ -171,6 +172,32 @@ docs:
                        bare key) / _frontmatter.<k> / _inline.<k>; the whole bag
                        as a collection via entries(_data) / entries(_frontmatter)
                        / entries(_inline) (see entries()).
+  - named fences     = a code fence whose info string is \`<language> #<name>\` or
+                       \`<language> <role> #<name>\` is a NAMED FENCE, an
+                       addressable block of its document (\`liquid #packages\`,
+                       \`liquid template #card\`, \`sql #totals\`, \`oqx #query\`).
+                       There the bare \`<name>\` reads as that fence's BLOCK — an
+                       ordinary blocks row (\`packages._id\`, \`packages._source\`,
+                       \`packages._attrs.lang\`, every block relation), the same
+                       row \`_blocks\` lists. Nothing is run: only \`oqx view\`
+                       evaluates (views, next); every other language and role
+                       is inert. \`_named_blocks.<name>\` is the block alone, and
+                       reads a VIEW's fence as a block too, without running it
+                       (\`_named_blocks.leads._source\` is the view's query text,
+                       even when the view is broken). A name declared twice is
+                       the list of its blocks in document order. A name an
+                       authored key ALSO defines reads as ONE flat list: the
+                       authored values first, then each fence of that name in
+                       document order — a view's rows, any other fence's block.
+                       entries(_named_blocks) is every named fence of the
+                       document as ($key the name, $it the block) — the way to
+                       a name with a hyphen, which is no bare OQX name. Another
+                       document's fence is a member of its row:
+                       @"/a.md"._named_blocks.packages._source. Name and role
+                       are \`[A-Za-z_][A-Za-z0-9_-]*\`; any other info string
+                       leaves the fence unnamed. Every named fence that is not
+                       a view is an md:named_fence node (\`_name\`, \`_attrs.lang\`,
+                       \`_attrs.role\`).
   - views            = a code fence whose info string is \`oqx view #<name>\` DECLARES
                        a view on its document: there the bare \`<name>\` reads as
                        the result of running the fence's body — an OQX query over
@@ -187,7 +214,8 @@ docs:
                        is every view of the document as ($key the name, $it the
                        value) — the one way to a name with a hyphen, which is no
                        bare OQX name. The name is \`[A-Za-z_][A-Za-z0-9_-]*\`. A
-                       plain \`oqx\` fence is an example and declares nothing.
+                       plain \`oqx\` fence is an example and declares nothing;
+                       \`oqx #name\`, with no \`view\` role, is a named fence.
                        A view whose body does not parse, or raises, makes the
                        READ raise (\`view /a.md#leads: …\`); a view that reads
                        itself, directly or through others, is \`circular view:
@@ -219,7 +247,17 @@ blocks:
                        siblings), _depth (0 at the top level), _raw (the block's
                        raw source — a container's raw holds its children), _hash
                        (its sha256 — the value update/split expect as
-                       expect.content_hash), _updated_at, _created_at, _attrs.
+                       expect.content_hash), _updated_at, _created_at, _attrs,
+                       _name (the name a named fence declares — see docs:
+                       named fences; absent on any other block), _source (a
+                       code block's authored body: the lines between the
+                       fence's delimiter lines exactly as written — blank
+                       lines, indentation, trailing spaces and line endings
+                       kept, the last content line's line ending included;
+                       "" for an empty fence; an unclosed fence runs to its
+                       end; an indented code block's is its raw. On every
+                       code_fence block, absent on every other type; \`_text\` is
+                       the normalized form).
   - reach-through    = _doc.<key> / _doc._path / _doc._id / _doc._format = the
                        CONTAINING doc (_doc._id and _doc._path cost nothing — they
                        read the row's own _doc_id / joined path, no lookup).
@@ -233,7 +271,7 @@ nodes:
                        first_ordinal; \`_attrs.<k>\` is the same read).
   - attributes       = _id, _path, _doc_id, _block_id (null for a block-less
                        node), _kind (md:task / md:link / md:section / md:view /
-                       yaml:…),
+                       md:named_fence / yaml:…),
                        _name, _value, _attrs.
   - reach-through    = _doc.<key> / _doc._id / _doc._path, _block._type /
                        _block._text / _block._id / _block._path.
@@ -619,6 +657,10 @@ text()/where prune the candidate set; only order by reweights.
   docs { select _path, n: leads count where _path == "/sales/sales-package-one.md" }
   docs { select former: ^docs[_path == "/sales/sales-package-one.md"].leads { select _title where customer_status == "former" } limit 1 }
   docs { select v: entries(_views) { name: $key, value: $it } where _path == "/sales/sales-package-one.md" }
+  docs { select _path, src: packages._source where type == "package" }
+  docs { select b: entries(_named_blocks) { name: $key, lang: $it._attrs.lang } where _path == "/sales/sales-package-one.md" }
+  docs { select src: _named_blocks.leads._source where _path == "/sales/sales-package-one.md" }
+  @"/sales/sales-package-one.md"._named_blocks.packages { select _name, _source }
   @"/sales/sales-package-one.md".leads { select _title where customer_status == "former" }
   docs { select name, who: @customer._title where type == "person" }
   docs { select name, employers: @jobs { @employer._title values } where type == "person" }
@@ -764,19 +806,19 @@ One OQX string; limit/cursor page the hits; bare: true drops the { _id, _path } 
   <target> count|exists|none|first|single [{ <block> }]   a scalar or one row; no block = the empty block (docs count)
 The collection (docs blocks nodes links revisions) heads the body; nothing follows its closing brace.
 CLAUSE ORDER IS FIXED: select, from, where, frontier, follow, flatten, group by, having, order by, limit, offset.
-and / or / not. Comparisons strict and typed; null == a missing field. A list key: "x" in tags, never tags == "x".
+and/or/not. Comparisons strict and typed; null == a missing field. A list key: "x" in tags, never tags == "x".
 A literal list is a tuple, not brackets: docs { type in ("lab-note", "hub") }
 Strings .contains("s") .startsWith("p") .lower(); x ~* "re" (ci regex), x !~ "re". Dates date("today"),
 date(due) < date("today").minus(dur("30 days")), _updated_at >= "2026-08-01".
 
 NAMES: a BARE name is YOURS (frontmatter, inline key:: value, a block's attrs); an UNDERSCORE name is the ENGINE's;
 $ is OQX's ($it $key $depth $stop $ordinal). title tags path id are your keys; _title _tags _path _id the engine's.
-  docs       _id _path _raw _hash _updated_at _created_at _title _tags _format | _data _frontmatter _inline _views | _blocks _nodes _out_links _in_links _revisions
-  blocks     _id _path _doc_id _raw _hash _type _text _attrs _depth _ordinal | _doc | _children _nodes _out_links _section
-  nodes      _id _path _doc_id _block_id _kind _name _value _attrs | _doc _block | _blocks _subsections _children
-  links      _id _path _doc_id _block_id _via_id _dst_id _dst_path _uri _dst_kind _predicate _provenance _anchor _field | _doc _dst _block
-  revisions  _id _path _rev _seq _doc_id _commit _ts _origin _actor _reason _hash _is_current _archived | _doc
-Handles _data.<k> ≡ <k>, _frontmatter.<k> / _inline.<k>; entries(_data) as rows ($key, $it). Reach-through
+  docs _id _path _raw _hash _updated_at _created_at _title _tags _format | _data _frontmatter _inline _views _named_blocks | _blocks _nodes _out_links _in_links _revisions
+  blocks _id _path _doc_id _raw _hash _type _name _text _source _attrs _depth _ordinal | _doc | _children _nodes _out_links _section
+  nodes _id _path _doc_id _block_id _kind _name _value _attrs | _doc _block | _blocks _subsections _children
+  links _id _path _doc_id _block_id _via_id _dst_id _dst_path _uri _dst_kind _predicate _provenance _anchor _field | _doc _dst _block
+  revisions _id _path _rev _seq _doc_id _commit _ts _origin _actor _reason _hash _is_current _archived | _doc
+Handles _data.<k> ≡ <k>, _frontmatter.<k>/_inline.<k>; entries(_data) as rows ($key, $it). Reach-through
 _doc.<k> the owning document, _dst.<k> a link's target. Scoping: a bare name is the CURRENT row; ^name one scope
 out; ^docs ^blocks ^nodes ^links the repository from a row. An unknown bare name is absent plus a hints line.
 
@@ -784,7 +826,7 @@ NESTED: <receiver> collect|exists|none|count|first|single { [select …] [where 
 relation, a list key, entries(x) or ^docs; no consumer = collect, a leading predicate = where: docs { type == "x" }.
 exists/none are WHERE-only tests, never a select projection; count/collect/first/single project in select:
 docs { select n: _nodes count { _kind == "md:task" } }
-FOLLOW: docs { where <seed> follow _out_links { from _dst depth 3 } }   links out; _in_links { from _doc }
+FOLLOW: docs { where <seed> follow _out_links { from _dst depth 3 } } links out; _in_links { from _doc }
 backlinks; refs(before) a property's documents; $depth per row. SEARCH: text("words") prunes; order by semantic("…") desc.
 
   docs { layer == "working" }

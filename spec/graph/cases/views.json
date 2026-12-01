@@ -110,8 +110,8 @@
       }
     },
     {
-      "name": "name-without-the-view-role-is-inert",
-      "notes": "A name without the role `view` declares nothing.",
+      "name": "name-without-the-view-role-is-no-view",
+      "notes": "A name without the role `view` declares no view: `oqx #leads` is a named fence (3.2), an `md:named_fence` node, and inert.",
       "steps": [
         {
           "observe": {
@@ -126,15 +126,29 @@
         }
       ],
       "expect": {
-        "nodes": [],
+        "nodes": [
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "leads",
+            "value": null,
+            "span_start": 0,
+            "span_end": 28,
+            "attrs": {
+              "lang": "oqx"
+            }
+          }
+        ],
         "external_nodes": [],
         "edges": [],
         "doc_edges": []
       }
     },
     {
-      "name": "other-info-strings-are-inert",
-      "notes": "Only `oqx view #<name>` declares: no `#`, a name starting with a digit, a trailing word, a doubled space, a tab, another language word, the `omg` fence and an upper-cased role all project nothing.",
+      "name": "other-info-strings-declare-no-view",
+      "notes": "Only `oqx view #<name>` declares a view: no `#`, a name starting with a digit, a trailing word, a doubled space and a tab project nothing; another language word (`sql view #e`, `omg view #f`) and an upper-cased role (`oqx View #g`) are named fences (3.2): `md:named_fence` nodes, inert.",
       "steps": [
         {
           "observe": {
@@ -149,7 +163,64 @@
         }
       ],
       "expect": {
-        "nodes": [],
+        "nodes": [
+          {
+            "node_id": "n_045e953a9f03",
+            "doc_id": "d_0",
+            "block_id": "b_5",
+            "kind": "md:named_fence",
+            "name": "e",
+            "value": null,
+            "span_start": 0,
+            "span_end": 29,
+            "attrs": {
+              "lang": "sql",
+              "role": "view"
+            }
+          },
+          {
+            "node_id": "n_53027c23e509",
+            "doc_id": "d_0",
+            "block_id": "b_9",
+            "kind": "md:named_fence",
+            "name": "h",
+            "value": null,
+            "span_start": 0,
+            "span_end": 29,
+            "attrs": {
+              "lang": "OQX",
+              "role": "view"
+            }
+          },
+          {
+            "node_id": "n_998a33ee9ea2",
+            "doc_id": "d_0",
+            "block_id": "b_6",
+            "kind": "md:named_fence",
+            "name": "f",
+            "value": null,
+            "span_start": 0,
+            "span_end": 29,
+            "attrs": {
+              "lang": "omg",
+              "role": "view"
+            }
+          },
+          {
+            "node_id": "n_ebdb3b5ea95e",
+            "doc_id": "d_0",
+            "block_id": "b_7",
+            "kind": "md:named_fence",
+            "name": "g",
+            "value": null,
+            "span_start": 0,
+            "span_end": 29,
+            "attrs": {
+              "lang": "oqx",
+              "role": "View"
+            }
+          }
+        ],
         "external_nodes": [],
         "edges": [],
         "doc_edges": []

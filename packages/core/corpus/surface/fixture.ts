@@ -214,9 +214,10 @@ export function carriesCorpus(kind: CaseKind): boolean {
  * the alchemy repository (README §6): `views` (6.9) — its documents declare
  * the views its cases read, and adding them to the shared corpus would move
  * every other suite's expectations; `deref` (6.10) — the documents its
- * addresses name (§1.7). */
+ * addresses name (§1.7); `named-blocks` (6.12) — the documents whose fences
+ * its cases read (§1.6). */
 export function ownsCorpus(suite: string): boolean {
-  return suite === "views" || suite === "deref";
+  return suite === "views" || suite === "deref" || suite === "named-blocks";
 }
 
 export const CASE_KEYS: Record<CaseKind, readonly string[]> = {

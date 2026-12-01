@@ -142,7 +142,10 @@ fn validate(file: &str, doc: &Json) -> Result<SpecFile, Vec<String>> {
         "profiles" => Kind::Profiles,
         // `views` (6.9) is a query suite over its own corpus (README §6).
         // `deref` (6.10) likewise (§1.7).
-        s if s.starts_with("query-") || s == "views" || s == "deref" => Kind::Query,
+        // `named-blocks` (6.12) likewise (§1.6).
+        s if s.starts_with("query-") || s == "views" || s == "deref" || s == "named-blocks" => {
+            Kind::Query
+        }
         _ => {
             problems.push(format!("{file}: unknown suite"));
             return Err(problems);

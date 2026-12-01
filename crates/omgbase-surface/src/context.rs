@@ -58,8 +58,9 @@ use crate::names::{UnknownNames, VocabularyCache, check_names};
 use crate::paths::{reference_path, storage_path};
 use crate::planner;
 use crate::views::{
-    VIEW_DEPTH_LIMIT, VIEW_KIND, VIEWS_HANDLE, ViewFrame, ViewRuntime, ViewValue,
-    circular_view_message, declared_view_names, view_depth_message, view_error_message, view_label,
+    NAMED_BLOCKS_HANDLE, NAMED_FENCE_KIND, VIEW_DEPTH_LIMIT, VIEW_KIND, VIEWS_HANDLE, ViewFrame,
+    ViewRuntime, ViewValue, circular_view_message, declared_fence_names, view_depth_message,
+    view_error_message, view_label,
 };
 
 /// The hidden column tagging a store row with its target.
@@ -171,7 +172,9 @@ const DOC_ATTRIBUTES: [&str; 9] = [
     "_tags",
     "_format",
 ];
-const BLOCK_ATTRIBUTES: [&str; 12] = [
+// `_name` and `_source` (6.12) are derived when read, from the row's `attrs`
+// and `raw`: the name a named fence declares, a code block's authored body.
+const BLOCK_ATTRIBUTES: [&str; 14] = [
     "_id",
     "_path",
     "_raw",
@@ -180,7 +183,9 @@ const BLOCK_ATTRIBUTES: [&str; 12] = [
     "_created_at",
     "_doc_id",
     "_type",
+    "_name",
     "_text",
+    "_source",
     "_attrs",
     "_depth",
     "_ordinal",
@@ -314,8 +319,9 @@ pub const VIEW_METHOD: &str = "__oqx_view";
 
 /// The collision rule (§1.6), the one frontmatter and inline already follow:
 /// one contributor is its value as it is; more than one is ONE FLAT LIST —
-/// the authored values first, then each view's rows in document order (a
-/// view that is not a list contributes one element).
+/// the authored values first, then each fence's contribution in document
+/// order (a view's rows spliced in; a view that is not a list, and a block,
+/// one element each).
 fn merge_views(authored: Value, mut values: Vec<Value>) -> Value {
     if values.is_empty() {
         return authored;
@@ -1205,15 +1211,15 @@ impl<'a> StoreContext<'a> {
     // roots — with no access to the row that asked), and remembered for the
     // rest of the run only.
 
-    /// The names any live document of the repository declares — one statement
-    /// per run, served by `idx_nodes_kind`. The planner and
-    /// [`crate::store_index`] stand aside for these names; a read of any
-    /// other name never looks for a view.
-    pub(crate) fn view_names(&self) -> oqx::Result<Rc<HashSet<String>>> {
+    /// The names any live document of the repository declares as a NAMED
+    /// FENCE — a view or any other (§1.6) — one statement per run, served by
+    /// `idx_nodes_kind`. The planner and [`crate::store_index`] stand aside
+    /// for these names; a read of any other name never looks for a fence.
+    pub(crate) fn fence_names(&self) -> oqx::Result<Rc<HashSet<String>>> {
         if let Some(names) = self.views.names.borrow().as_ref() {
             return Ok(Rc::clone(names));
         }
-        let names = Rc::new(declared_view_names(self.conn, &self.repo_id).map_err(sql_err)?);
+        let names = Rc::new(declared_fence_names(self.conn, &self.repo_id).map_err(sql_err)?);
         *self.views.names.borrow_mut() = Some(Rc::clone(&names));
         Ok(names)
     }
@@ -1227,7 +1233,7 @@ impl<'a> StoreContext<'a> {
         path: &str,
         name: Option<&str>,
     ) -> oqx::Result<Vec<Object>> {
-        let mut rows = match name {
+        let rows = match name {
             Some(n) => self.all(
                 "SELECT node_id, block_id, name, value FROM nodes WHERE doc_id = ?1 AND kind = ?2 AND name = ?3",
                 &[
@@ -1244,30 +1250,7 @@ impl<'a> StoreContext<'a> {
                 ],
             )?,
         };
-        if rows.len() < 2 {
-            return Ok(rows);
-        }
-        let rank: HashMap<String, usize> = self
-            .doc_blocks_preorder(doc_id, path)?
-            .iter()
-            .enumerate()
-            .map(|(i, b)| (col_str(b, "block_id"), i))
-            .collect();
-        let text = |r: &Object, k: &str| -> String {
-            r.get(k)
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned()
-        };
-        rows.sort_by_cached_key(|r| {
-            (
-                rank.get(&text(r, "block_id"))
-                    .copied()
-                    .unwrap_or(usize::MAX),
-                text(r, "node_id"),
-            )
-        });
-        Ok(rows)
+        self.in_document_order(rows, doc_id, path)
     }
 
     /// A view's source as the value its query yields: parsed, checked and
@@ -1396,24 +1379,208 @@ impl<'a> StoreContext<'a> {
             .collect()
     }
 
+    /// A document's named-fence declarations — every one, or those of one
+    /// name — views included, in DOCUMENT order. One keyed statement on the
+    /// document's nodes: no fence of any other document is read.
+    fn doc_fence_nodes(
+        &self,
+        doc_id: &str,
+        path: &str,
+        name: Option<&str>,
+    ) -> oqx::Result<Vec<Object>> {
+        let mut params = vec![
+            SqlValue::Text(doc_id.to_owned()),
+            SqlValue::Text(VIEW_KIND.to_owned()),
+            SqlValue::Text(NAMED_FENCE_KIND.to_owned()),
+        ];
+        let rows = match name {
+            Some(n) => {
+                params.push(SqlValue::Text(n.to_owned()));
+                self.all(
+                    "SELECT node_id, block_id, kind, name, value, attrs FROM nodes WHERE doc_id = ?1 AND kind IN (?2, ?3) AND name = ?4",
+                    &params,
+                )?
+            }
+            None => self.all(
+                "SELECT node_id, block_id, kind, name, value, attrs FROM nodes WHERE doc_id = ?1 AND kind IN (?2, ?3)",
+                &params,
+            )?,
+        };
+        self.in_document_order(rows, doc_id, path)
+    }
+
+    /// Declaring nodes in DOCUMENT order (the declaring fences' pre-order
+    /// rank, then the node id; a single declaration needs no ranking).
+    fn in_document_order(
+        &self,
+        mut rows: Vec<Object>,
+        doc_id: &str,
+        path: &str,
+    ) -> oqx::Result<Vec<Object>> {
+        if rows.len() < 2 {
+            return Ok(rows);
+        }
+        let rank: HashMap<String, usize> = self
+            .doc_blocks_preorder(doc_id, path)?
+            .iter()
+            .enumerate()
+            .map(|(i, b)| (col_str(b, "block_id"), i))
+            .collect();
+        let text = |r: &Object, k: &str| -> String {
+            r.get(k)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        rows.sort_by_cached_key(|r| {
+            (
+                rank.get(&text(r, "block_id"))
+                    .copied()
+                    .unwrap_or(usize::MAX),
+                text(r, "node_id"),
+            )
+        });
+        Ok(rows)
+    }
+
+    /// A named fence's BLOCK: the engine's own blocks row — the columns and
+    /// the tagging of the `_blocks` relation and of the `blocks` root — so
+    /// its `_id` is the block's, every block attribute and relation reads on
+    /// it, and it renders like any row. `None` when the block is gone.
+    fn fence_block(&self, node: &Object, path: &str) -> oqx::Result<Option<Value>> {
+        let id = node
+            .get("block_id")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        Ok(self
+            .one(
+                "SELECT b.*, ?1 AS __path FROM blocks b WHERE b.block_id = ?2 AND b.deleted_at IS NULL",
+                &[SqlValue::Text(path.to_owned()), SqlValue::Text(id.to_owned())],
+            )?
+            .map(|o| Self::tag(o, Target::Blocks)))
+    }
+
+    /// What ONE named fence contributes to its document's members: the single
+    /// dispatch on its (language, role) pair
+    /// ([`omgbase_graph::fence_evaluator`]). The pair that evaluates —
+    /// `oqx view` — contributes the view's value; every other named fence is
+    /// inert and contributes its block row (`None`: the block is gone).
+    fn fence_contribution(&self, node: &Object, path: &str) -> oqx::Result<Option<Value>> {
+        let text = |k: &str| node.get(k).and_then(Value::as_str).unwrap_or_default();
+        let attrs: serde_json::Value =
+            serde_json::from_str(text("attrs")).unwrap_or(serde_json::Value::Null);
+        let (lang, role) = omgbase_graph::fence_pair_of_node(text("kind"), &attrs);
+        match omgbase_graph::fence_evaluator(lang, role) {
+            Some(omgbase_graph::FenceEvaluator::OqxView) => self.view_value(node, path).map(Some),
+            None => self.fence_block(node, path),
+        }
+    }
+
     /// A bare name on a document: the authored property, merged with the
-    /// views of that name the document declares.
+    /// named fences of that name the document declares.
     fn doc_read(&self, row: &Value, key: &str) -> oqx::Result<Value> {
         let doc_id = col_str(row, "doc_id");
         let authored = self.doc_prop(&doc_id, key, None)?;
-        if !self.view_names()?.contains(key) {
+        if !self.fence_names()?.contains(key) {
             return Ok(authored);
         }
         let path = col_str(row, "path");
-        Ok(merge_views(
-            authored,
-            self.doc_view_values(&doc_id, &path, key)?,
-        ))
+        let mut contributions = Vec::new();
+        for node in self.doc_fence_nodes(&doc_id, &path, Some(key))? {
+            if let Some(v) = self.fence_contribution(&node, &path)? {
+                contributions.push(v);
+            }
+        }
+        Ok(merge_views(authored, contributions))
+    }
+
+    /// `_named_blocks.<name>` over the fences that declare one name, in
+    /// document order: one fence its block row, several the list of them,
+    /// none absent. A view's fence is its block: nothing is evaluated.
+    fn named_block_value(mut rows: Vec<Value>) -> Value {
+        match rows.len() {
+            0 => Value::Undefined,
+            1 => rows.pop().expect("one row"),
+            _ => Value::Array(rows),
+        }
+    }
+
+    /// The `_named_blocks` handle (§1.2): the record name → block(s) of every
+    /// named fence a document declares, in name order — what
+    /// `_named_blocks.<name>` reads a member of, `entries(_named_blocks)`
+    /// lists and a projected `_named_blocks` renders. Nothing is evaluated.
+    fn doc_named_block_bag(&self, doc_id: &str, path: &str) -> oqx::Result<Value> {
+        let mut by_name: std::collections::BTreeMap<String, Vec<Value>> =
+            std::collections::BTreeMap::new();
+        for node in self.doc_fence_nodes(doc_id, path, None)? {
+            let Some(name) = node.get("name").and_then(Value::as_str).map(str::to_owned) else {
+                continue;
+            };
+            if let Some(block) = self.fence_block(&node, path)? {
+                by_name.entry(name).or_default().push(block);
+            }
+        }
+        let mut out = Object::with_capacity(by_name.len());
+        for (name, rows) in by_name {
+            out.insert(name.as_str(), Self::named_block_value(rows));
+        }
+        Ok(Value::Object(out))
+    }
+
+    /// `_source` on a code block (§1.2): the authored body cut from the row's
+    /// `raw` ([`omgbase_graph::fence_source`]). The blockquote markers of the
+    /// block's `blockquote` ancestors are not the body's; a top-level block
+    /// has none and asks nothing. Absent on every other block type.
+    fn block_source(&self, row: &Value) -> oqx::Result<Value> {
+        if col_str(row, "type") != "code_fence" {
+            return Ok(Value::Undefined);
+        }
+        let Value::Str(raw) = col(row, "raw") else {
+            return Ok(Value::Null);
+        };
+        let ancestors: Vec<SqlValue> = col_str(row, "ancestor_path")
+            .split('/')
+            .filter(|s| !s.is_empty())
+            .map(|s| SqlValue::Text(s.to_owned()))
+            .collect();
+        let quote_depth = if ancestors.is_empty() {
+            0
+        } else {
+            let marks = vec!["?"; ancestors.len()].join(",");
+            let n = self.scalar(
+                &format!(
+                    "SELECT COUNT(*) FROM blocks WHERE block_id IN ({marks}) AND type = 'blockquote'"
+                ),
+                &ancestors,
+            )?;
+            // a count of ancestors: small and non-negative
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let n = n.as_f64().unwrap_or(0.0) as usize;
+            n
+        };
+        Ok(Value::Str(omgbase_graph::fence_source(raw, quote_depth)))
+    }
+
+    /// `_name` on a block (§1.2): the name its fence declares; absent on an
+    /// unnamed fence and on every other block.
+    fn block_name(row: &Value) -> Value {
+        if col_str(row, "type") != "code_fence" {
+            return Value::Undefined;
+        }
+        let text = |k: &str| match Self::jattr(row, k) {
+            Value::Str(s) => Some(s),
+            _ => None,
+        };
+        let (Some(lang), Some(info)) = (text("lang"), text("info")) else {
+            return Value::Undefined;
+        };
+        omgbase_graph::named_fence_of(&lang, &info)
+            .map_or(Value::Undefined, |f| Value::Str(f.name.to_owned()))
     }
 
     /// `_views.<name>`: the views alone.
     fn doc_view_read(&self, doc_id: &str, path: &str, key: &str) -> oqx::Result<Value> {
-        if !self.view_names()?.contains(key) {
+        if !self.fence_names()?.contains(key) {
             return Ok(Value::Undefined);
         }
         Ok(merge_views(
@@ -2090,6 +2257,10 @@ impl<'a> StoreContext<'a> {
             // The structural columns and the foreign keys under the surface's
             // names (§1.2).
             (Target::Blocks, "_doc_id" | "_type" | "_text" | "_ordinal" | "_depth") => c(column),
+            // Derived when read (6.12): the name a named fence declares, a
+            // code block's authored body.
+            (Target::Blocks, "_name") => Self::block_name(row),
+            (Target::Blocks, "_source") => self.block_source(row)?,
             (Target::Blocks | Target::Nodes, "_attrs") => parse_json(&c("attrs")),
             (Target::Nodes, "_id") => c("node_id"),
             (Target::Nodes, "_path") => rooted("__path"),
@@ -2589,6 +2760,12 @@ impl DataContext for StoreContext<'_> {
             if t == Target::Docs && key == VIEWS_HANDLE {
                 return self.doc_view_bag(&col_str(row, "doc_id"), &col_str(row, "path"));
             }
+            // `_named_blocks`: the document's named fences as blocks (§1.6)
+            // — the record name → block(s); `_named_blocks.<name>` is the
+            // ordinary member read of that record.
+            if t == Target::Docs && key == NAMED_BLOCKS_HANDLE {
+                return self.doc_named_block_bag(&col_str(row, "doc_id"), &col_str(row, "path"));
+            }
             // Any other `_name` is no engine name of this kind (the names pass
             // refuses it statically, before any row is read): absent.
             return Ok(Value::Undefined);
@@ -2606,7 +2783,7 @@ impl DataContext for StoreContext<'_> {
             )));
         }
         // the author's data — every bare name; on a document, merged with the
-        // views it declares under that name (§1.6).
+        // named fences it declares under that name (§1.6).
         Ok(match t {
             Target::Docs => self.doc_read(row, key)?,
             // blocks / nodes: a bare identifier flattens into `_attrs.<k>`; an

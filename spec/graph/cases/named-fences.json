@@ -1,0 +1,570 @@
+{
+  "suite": "named-fences",
+  "cases": [
+    {
+      "name": "language-and-name",
+      "notes": "`<language> #<name>`: a named fence. One `md:named_fence` node, `name` the name, `value` null, `attrs.lang` the language word, the span the whole block.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "# T\n\n```liquid #packages\n{% for p in packages %}{{ p.title }}{% endfor %}\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "T",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 1
+            }
+          },
+          {
+            "node_id": "n_dc3ff97c1dbc",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "packages",
+            "value": null,
+            "span_start": 0,
+            "span_end": 72,
+            "attrs": {
+              "lang": "liquid"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "language-role-and-name",
+      "notes": "`<language> <role> #<name>`: the role is kept on the node (`attrs.role`). Only `oqx view` evaluates; `liquid template`, `sql view` and `oqx example` are inert named fences.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```liquid template #packages\nx\n```\n\n```sql view #totals\nselect 1\n```\n\n```oqx example #sample\ndocs count\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_170636bb01f1",
+            "doc_id": "d_0",
+            "block_id": "b_2",
+            "kind": "md:named_fence",
+            "name": "sample",
+            "value": null,
+            "span_start": 0,
+            "span_end": 37,
+            "attrs": {
+              "lang": "oqx",
+              "role": "example"
+            }
+          },
+          {
+            "node_id": "n_dc3ff97c1dbc",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "totals",
+            "value": null,
+            "span_start": 0,
+            "span_end": 32,
+            "attrs": {
+              "lang": "sql",
+              "role": "view"
+            }
+          },
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "packages",
+            "value": null,
+            "span_start": 0,
+            "span_end": 34,
+            "attrs": {
+              "lang": "liquid",
+              "role": "template"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "named-oqx-fence-is-not-a-view",
+      "notes": "`oqx #query` is a named fence with no role: `md:named_fence`, never `md:view`.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```oqx #query\ndocs count\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "query",
+            "value": null,
+            "span_start": 0,
+            "span_end": 28,
+            "attrs": {
+              "lang": "oqx"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "view-is-not-also-a-named-fence-node",
+      "notes": "`oqx view #leads` projects its `md:view` node alone: one declaring node per named fence.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```oqx view #leads\ndocs count\n```\n\n```liquid #leads\nx\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_396e2ff69e02",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:view",
+            "name": "leads",
+            "value": "docs count",
+            "span_start": 0,
+            "span_end": 33,
+            "attrs": {}
+          },
+          {
+            "node_id": "n_dc3ff97c1dbc",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "leads",
+            "value": null,
+            "span_start": 0,
+            "span_end": 22,
+            "attrs": {
+              "lang": "liquid"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "unnamed-fences-project-nothing",
+      "notes": "No language word, a plain language, a bare `#name` as the language word, a name outside the grammar, a role outside the grammar, two roles, anything after the name, a doubled space or a tab inside the rest, and a space after `#`: unnamed, no node. Indented code is never named.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```\nx\n```\n\n```liquid\nx\n```\n\n``` #alone\nx\n```\n\n```liquid #1x\nx\n```\n\n```liquid 9role #x\nx\n```\n\n```liquid a b #x\nx\n```\n\n```liquid #x y\nx\n```\n\n```liquid role  #x\nx\n```\n\n```liquid role\t#x\nx\n```\n\n```liquid # x\nx\n```\n\n    indented #x\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "name-and-role-grammar",
+      "notes": "Name and role are `[A-Za-z_][A-Za-z0-9_-]*`: a hyphenated name, an underscore-led name, a hyphenated role. The language word is any word.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```liquid #open-leads\nx\n```\n\n```c++ #_x9\nx\n```\n\n```liquid my-role #Shout\nx\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_170636bb01f1",
+            "doc_id": "d_0",
+            "block_id": "b_2",
+            "kind": "md:named_fence",
+            "name": "Shout",
+            "value": null,
+            "span_start": 0,
+            "span_end": 30,
+            "attrs": {
+              "lang": "liquid",
+              "role": "my-role"
+            }
+          },
+          {
+            "node_id": "n_dc3ff97c1dbc",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "_x9",
+            "value": null,
+            "span_start": 0,
+            "span_end": 17,
+            "attrs": {
+              "lang": "c++"
+            }
+          },
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "open-leads",
+            "value": null,
+            "span_start": 0,
+            "span_end": 27,
+            "attrs": {
+              "lang": "liquid"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "duplicate-names",
+      "notes": "Two fences of one name are two nodes, each on its own block.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```liquid #n\na\n```\n\nBetween.\n\n```sql #n\nb\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_170636bb01f1",
+            "doc_id": "d_0",
+            "block_id": "b_2",
+            "kind": "md:named_fence",
+            "name": "n",
+            "value": null,
+            "span_start": 0,
+            "span_end": 15,
+            "attrs": {
+              "lang": "sql"
+            }
+          },
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "n",
+            "value": null,
+            "span_start": 0,
+            "span_end": 18,
+            "attrs": {
+              "lang": "liquid"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "tilde-and-nested",
+      "notes": "A tilde fence, a fence in a blockquote and a fence in a list item are named like any other.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "~~~liquid #t\nx\n~~~~\n\n> ```liquid #q\n> x\n> ```\n\n- item\n\n  ```liquid #li\n  x\n  ```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_170636bb01f1",
+            "doc_id": "d_0",
+            "block_id": "b_2",
+            "kind": "md:named_fence",
+            "name": "q",
+            "value": null,
+            "span_start": 0,
+            "span_end": 22,
+            "attrs": {
+              "lang": "liquid"
+            }
+          },
+          {
+            "node_id": "n_998a33ee9ea2",
+            "doc_id": "d_0",
+            "block_id": "b_6",
+            "kind": "md:named_fence",
+            "name": "li",
+            "value": null,
+            "span_start": 0,
+            "span_end": 23,
+            "attrs": {
+              "lang": "liquid"
+            }
+          },
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "t",
+            "value": null,
+            "span_start": 0,
+            "span_end": 19,
+            "attrs": {
+              "lang": "liquid"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "unclosed-and-empty",
+      "notes": "An unclosed fence and an empty one are named; the node carries no body.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```liquid #e\n```\n\n```liquid #u\nruns to the end\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_dc3ff97c1dbc",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "u",
+            "value": null,
+            "span_start": 0,
+            "span_end": 28,
+            "attrs": {
+              "lang": "liquid"
+            }
+          },
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "e",
+            "value": null,
+            "span_start": 0,
+            "span_end": 16,
+            "attrs": {
+              "lang": "liquid"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "renamed-and-removed-on-edit",
+      "notes": "An edit that renames one fence and un-names another: the nodes follow the document.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```liquid #old\nx\n```\n\n```liquid #gone\ny\n```\n"
+              }
+            ]
+          }
+        },
+        {
+          "observe": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```liquid #new\nx\n```\n\n```liquid\ny\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "new",
+            "value": null,
+            "span_start": 0,
+            "span_end": 20,
+            "attrs": {
+              "lang": "liquid"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "whitespace-after-the-language-word",
+      "notes": "The format layer splits the info string at the first run of spaces and tabs (`spec/format` §3), so the run between the language word and the rest is not part of `info`: a doubled space or a tab there still names the fence.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```liquid  #x\nx\n```\n\n```liquid\t#y\nx\n```\n\n```liquid \t role #z\nx\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_170636bb01f1",
+            "doc_id": "d_0",
+            "block_id": "b_2",
+            "kind": "md:named_fence",
+            "name": "z",
+            "value": null,
+            "span_start": 0,
+            "span_end": 25,
+            "attrs": {
+              "lang": "liquid",
+              "role": "role"
+            }
+          },
+          {
+            "node_id": "n_dc3ff97c1dbc",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "y",
+            "value": null,
+            "span_start": 0,
+            "span_end": 18,
+            "attrs": {
+              "lang": "liquid"
+            }
+          },
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "x",
+            "value": null,
+            "span_start": 0,
+            "span_end": 19,
+            "attrs": {
+              "lang": "liquid"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    }
+  ]
+}

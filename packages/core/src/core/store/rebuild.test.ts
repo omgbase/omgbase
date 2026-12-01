@@ -34,6 +34,55 @@ function ftsCount(): number {
   return (store.db.prepare("SELECT count(*) c FROM blocks_fts").get() as { c: number }).c;
 }
 
+const FENCES = "# Fences\n\n```liquid #packages\n{{ x }}\n```\n\n```liquid template #card\ny\n```\n\n> ```oqx view #leads\n> docs {\n>   // contacts\n>   where type == \"contact\"\n> }\n> ```\n\n```oqx view #caf\u00e9s_x\ndocs count\n```\n\n```oqx view #total\ndocs count { where _title == \"caf\u00e9\" }\n```\n\n```liquid\nplain\n```\n\nSee [b](/b.md) ^anchor\n";
+
+describe("rebuild-index — named-fence nodes from stored blocks (spec/graph §2.4)", () => {
+  const fenceNodes = (): unknown[] =>
+    store.db.prepare("SELECT node_id, repo_id, doc_id, block_id, kind, name, value, span_start, span_end, attrs FROM nodes WHERE kind IN ('md:view', 'md:named_fence') ORDER BY node_id").all();
+  const otherNodes = (): unknown[] =>
+    store.db.prepare("SELECT rowid, * FROM nodes WHERE kind NOT IN ('md:view', 'md:named_fence') ORDER BY rowid").all();
+  const ftsHits = (term: string): number =>
+    (store.db.prepare("SELECT count(*) c FROM nodes_fts WHERE nodes_fts MATCH ?").get(term) as { c: number }).c;
+  const seedFences = (): void => {
+    writeFileSync(join(dir, "f.md"), FENCES);
+    writeFileSync(join(dir, "b.md"), "# B\n");
+    processCheckpoint(store, repoId, dir, [{ path: "f.md" }, { path: "b.md" }]);
+  };
+
+  it("a document ingested before the kinds existed gains its nodes without an edit", () => {
+    seedFences();
+    const before = fenceNodes();
+    expect(before.length).toBe(4);
+    const others = otherNodes();
+    // the state an older engine left: no named-fence node, the rest as ingested
+    for (const r of store.db.prepare("SELECT rowid, name, value FROM nodes WHERE kind IN ('md:view', 'md:named_fence')").all() as { rowid: number; name: string | null; value: string | null }[]) {
+      store.db.prepare("INSERT INTO nodes_fts(nodes_fts, rowid, name, value) VALUES('delete', ?, ?, ?)").run(r.rowid, r.name ?? "", r.value ?? "");
+    }
+    store.db.prepare("DELETE FROM nodes WHERE kind IN ('md:view', 'md:named_fence')").run();
+    expect(ftsHits("packages")).toBe(0);
+    rebuildIndex(store, "all");
+    expect(fenceNodes()).toEqual(before);
+    expect(otherNodes()).toEqual(others);
+    expect(ftsHits("packages")).toBe(1);
+  });
+
+  it("is a no-op on nodes that already equal the derivation, and repairs a stale one", () => {
+    seedFences();
+    const before = fenceNodes();
+    const rowids = store.db.prepare("SELECT rowid FROM nodes ORDER BY rowid").all();
+    rebuildIndex(store, "all");
+    expect(fenceNodes()).toEqual(before);
+    expect(store.db.prepare("SELECT rowid FROM nodes ORDER BY rowid").all()).toEqual(rowids);
+    store.db.prepare("UPDATE nodes SET name = 'stale' WHERE kind = 'md:named_fence' AND name = 'card'").run();
+    rebuildIndex(store, "all");
+    expect(fenceNodes()).toEqual(before);
+    // a single-family rebuild leaves the nodes alone
+    store.db.prepare("DELETE FROM nodes WHERE kind = 'md:named_fence'").run();
+    rebuildIndex(store, "sections");
+    expect(fenceNodes().length).toBe(2);
+  });
+});
+
 describe("rebuild-index — drop-and-rebuild equivalence (02 §6, invariant #8)", () => {
   it("sections rebuild byte-identically", () => {
     seed();

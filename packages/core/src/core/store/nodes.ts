@@ -1,5 +1,6 @@
 import type { Database } from "better-sqlite3";
-import { hashHex } from "../hash.js";
+import { hashHex, stripBlockSyntax } from "../hash.js";
+import { FENCE_KINDS, VIEW_KIND, fenceNodeAttrs, fenceNodeKind, namedFence } from "../fences.js";
 import type { ProjectedNode } from "../../format/adapter.js";
 import { codeUnitSpanToBytes } from "../utf8.js";
 
@@ -104,4 +105,67 @@ export function writeDocNodes(
   }
 
   return projected.length;
+}
+
+/**
+ * Re-derive a document's NAMED-FENCE nodes — `md:view` and `md:named_fence`
+ * (spec/graph §2.4) — from its stored blocks. Those two kinds are a pure
+ * function of a `code_fence` block's own row (`attrs` names the fence, `raw`
+ * is the view's body and the span, the `blockquote` ancestors the markers to
+ * drop), so a document ingested before the kinds existed gains its nodes
+ * without being edited: `rebuild-index` runs this for every live document
+ * (spec/store §7). A document whose nodes already equal the derivation is
+ * left untouched; otherwise the rows of the two kinds (and their FTS entries)
+ * are replaced. Every other kind is the ingest's alone.
+ */
+export function rebuildFenceNodes(db: Database, docId: string): void {
+  const doc = db.prepare("SELECT repo_id FROM docs WHERE doc_id = ?").get(docId) as { repo_id: string } | undefined;
+  if (!doc) return;
+  const fences = db
+    .prepare("SELECT block_id, raw, attrs, ancestor_path FROM blocks WHERE doc_id = ? AND type = 'code_fence' AND deleted_at IS NULL ORDER BY ordinal, block_id")
+    .all(docId) as { block_id: string; raw: string | null; attrs: string | null; ancestor_path: string | null }[];
+  interface Row { nodeId: string; blockId: string | null; kind: string; name: string | null; value: string | null; spanStart: number | null; spanEnd: number | null; attrs: string | null }
+  const want: Row[] = [];
+  for (const b of fences) {
+    let attrs: unknown;
+    try { attrs = JSON.parse(b.attrs ?? "{}"); } catch { continue; }
+    if (attrs === null || typeof attrs !== "object") continue;
+    const fence = namedFence(attrs as Record<string, unknown>);
+    if (fence === null) continue;
+    const raw = b.raw ?? "";
+    const kind = fenceNodeKind(fence);
+    let value: string | null = null;
+    if (kind === VIEW_KIND) {
+      const ancestors = (b.ancestor_path ?? "").split("/").filter(Boolean);
+      const quoteDepth = ancestors.length === 0 ? 0
+        : (db.prepare(`SELECT COUNT(*) AS n FROM blocks WHERE block_id IN (${ancestors.map(() => "?").join(",")}) AND type = 'blockquote'`).get(...ancestors) as { n: number }).n;
+      value = stripBlockSyntax(raw, "code_fence", quoteDepth);
+    }
+    want.push({
+      nodeId: mintNodeId(docId, b.block_id, kind, 0), blockId: b.block_id, kind, name: fence.name, value,
+      spanStart: 0, spanEnd: Buffer.byteLength(raw, "utf8"), attrs: JSON.stringify(fenceNodeAttrs(fence) ?? {}),
+    });
+  }
+  const have = db
+    .prepare("SELECT rowid, node_id, block_id, kind, name, value, span_start, span_end, attrs FROM nodes WHERE doc_id = ? AND kind IN (?, ?)")
+    .all(docId, ...FENCE_KINDS) as { rowid: number; node_id: string; block_id: string | null; kind: string; name: string | null; value: string | null; span_start: number | null; span_end: number | null; attrs: string | null }[];
+  const key = (n: Row): string => JSON.stringify([n.nodeId, n.blockId, n.kind, n.name, n.value, n.spanStart, n.spanEnd, n.attrs]);
+  const wanted = want.map(key).sort();
+  const held = have.map((h) => key({ nodeId: h.node_id, blockId: h.block_id, kind: h.kind, name: h.name, value: h.value, spanStart: h.span_start, spanEnd: h.span_end, attrs: h.attrs })).sort();
+  if (wanted.length === held.length && wanted.every((w, i) => w === held[i])) return;
+  const ftsDelete = db.prepare("INSERT INTO nodes_fts(nodes_fts, rowid, name, value) VALUES('delete', ?, ?, ?)");
+  const remove = db.prepare("DELETE FROM nodes WHERE rowid = ?");
+  for (const h of have) {
+    ftsDelete.run(h.rowid, h.name ?? "", h.value ?? "");
+    remove.run(h.rowid);
+  }
+  const insert = db.prepare(
+    `INSERT INTO nodes (node_id, repo_id, doc_id, block_id, kind, name, value, span_start, span_end, attrs)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const ftsInsert = db.prepare("INSERT INTO nodes_fts(rowid, name, value) VALUES(?, ?, ?)");
+  for (const w of want) {
+    const info = insert.run(w.nodeId, doc.repo_id, docId, w.blockId, w.kind, w.name, w.value, w.spanStart, w.spanEnd, w.attrs);
+    ftsInsert.run(info.lastInsertRowid, w.name ?? "", w.value ?? "");
+  }
 }

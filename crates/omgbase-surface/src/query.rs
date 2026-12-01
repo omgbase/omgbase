@@ -1216,7 +1216,7 @@ impl Runner<'_> {
             // The declared view names are the run's: the context and the
             // planner share one read (`spec/surface` §1.6).
             SqlitePlanner::new(conn, self.repo_id)
-                .with_view_names(ctx.view_names()?)
+                .with_fence_names(ctx.fence_names()?)
                 .try_plan(q, &[])
                 .map_err(|e| SurfaceError::other(format!("sqlite: {e}")))?
         } else {

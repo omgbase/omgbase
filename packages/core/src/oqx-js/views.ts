@@ -20,6 +20,18 @@ import { FilterInvalid } from "../core/filter-invalid.js";
 /** The handle that reads a document's views alone (§1.2): `_views.<name>`, `entries(_views)`. */
 export const VIEWS_HANDLE = "_views";
 
+/** The handle that reads a document's named fences as blocks (§1.2, §1.6): `_named_blocks.<name>`, `entries(_named_blocks)` — a view's fence included, never evaluated. */
+export const NAMED_BLOCKS_HANDLE = "_named_blocks";
+
+/** The statement that lists the names any live document of a repository
+ * declares as a named fence — a view included (spec/graph §2.1: the `md:view`
+ * and `md:named_fence` nodes), served by `idx_nodes_kind`. `from` and `guard`
+ * are the nodes scan's (sql/scan.ts); the parameters are the guard's, then
+ * `FENCE_KINDS`. */
+export function fenceNamesSql(from: string, guard: string): string {
+  return `SELECT DISTINCT n.name AS name FROM ${from} WHERE ${guard} AND n.kind IN (?, ?) ORDER BY name`;
+}
+
 /** How many views may be under evaluation at once: a view reading a view reading a view … (§1.6). */
 export const VIEW_DEPTH_LIMIT = 8;
 
@@ -42,7 +54,7 @@ export interface ViewValue {
 
 /** What one query run shares about views. */
 export interface ViewRuntime {
-  /** The names any live document of the repository declares; null until first asked. */
+  /** The names any live document of the repository declares as a named fence — views and every other named fence; null until first asked. */
   names: ReadonlySet<string> | null;
   /** The views being evaluated, outermost first. */
   stack: ViewFrame[];
@@ -79,13 +91,14 @@ export function viewErrorMessage(label: string, inner: string): string {
 }
 
 /**
- * Does the query read a name a view may answer — the `_views` handle, or any
- * declared view name, as a bare name, a `^` name or a member (`leads`,
- * `^leads`, `_doc.leads`, `_data.leads`)? Judged over every name in the tree,
- * at any depth and whatever row it is read from: conservative (a block
- * attribute that happens to share a view's name counts), never wrong. The
- * pushdown planner declines such a query whole (planner.ts): the properties
- * table cannot answer a view, and a view read may raise.
+ * Does the query read a name a named fence may answer — the `_views` or
+ * `_named_blocks` handle, or any declared fence name (a view's or any other
+ * named fence's), as a bare name, a `^` name or a member (`leads`, `^leads`,
+ * `_doc.leads`, `_data.leads`)? Judged over every name in the tree, at any
+ * depth and whatever row it is read from: conservative (a block attribute
+ * that happens to share a fence's name counts), never wrong. The pushdown
+ * planner declines such a query whole (planner.ts): the properties table
+ * cannot answer a named fence, and a view read may raise.
  */
 export function readsViewName(q: Query, names: ReadonlySet<string>): boolean {
   let found = false;
@@ -93,7 +106,7 @@ export function readsViewName(q: Query, names: ReadonlySet<string>): boolean {
     enter(node) {
       if (found) return;
       if (node.kind !== "ident" && node.kind !== "outer" && node.kind !== "member") return;
-      if (node.name === VIEWS_HANDLE || names.has(node.name)) found = true;
+      if (node.name === VIEWS_HANDLE || node.name === NAMED_BLOCKS_HANDLE || names.has(node.name)) found = true;
     },
   });
   return found;

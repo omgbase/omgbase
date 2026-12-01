@@ -153,6 +153,14 @@ their children.
 Attribute values are booleans, integers or strings. `attrs` is compared as
 JSON with key order ignored.
 
+A `code_fence`'s info string is split at its first run of spaces and tabs:
+`lang` is the word before it, `info` everything after it, and the run itself
+belongs to neither (```` ```liquid  #x ```` has `lang: "liquid"`, `info:
+"#x"`). The layers above read both without changing the block: a fence whose
+`info` is `#<name>` or `<role> #<name>` is a *named fence* (`spec/graph`
+§2.1), and the query surface derives a code block's `_name` and `_source`
+from `attrs` and `raw` (`spec/surface` §1.2).
+
 **Nested `raw` is a source slice**, never a re-serialization: a paragraph
 inside a blockquote keeps the `> ` prefixes of its continuation lines
 (`"level one\n> still one"`) and a nested list item keeps its indentation.

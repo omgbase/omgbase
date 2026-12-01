@@ -51,6 +51,7 @@ pub enum NodeKind {
     Anchor,
     InlineField,
     View,
+    NamedFence,
     Section,
 }
 
@@ -65,6 +66,7 @@ impl NodeKind {
             NodeKind::Anchor => "md:anchor",
             NodeKind::InlineField => "md:inline_field",
             NodeKind::View => "md:view",
+            NodeKind::NamedFence => "md:named_fence",
             NodeKind::Section => "md:section",
         }
     }
@@ -79,6 +81,7 @@ impl NodeKind {
             "md:anchor" => Some(NodeKind::Anchor),
             "md:inline_field" => Some(NodeKind::InlineField),
             "md:view" => Some(NodeKind::View),
+            "md:named_fence" => Some(NodeKind::NamedFence),
             "md:section" => Some(NodeKind::Section),
             _ => None,
         }
@@ -144,29 +147,166 @@ impl ProjectedNode {
     }
 }
 
-/// The view a code fence declares (§2.1, since 3.1), from its attrs
-/// (`spec/format`: `lang` is the info string's first word, `info` the rest):
-/// its name when `lang` is `oqx` and `info` is exactly `view #<name>` with
-/// `<name>` = `[A-Za-z_][A-Za-z0-9_-]*`, else `None` — a plain `oqx` fence, a
-/// fence with a name and no `view` role, and every other info string are
-/// inert.
+/// `[A-Za-z_][A-Za-z0-9_-]*`: the grammar of a fence's name and of its role.
+fn is_fence_word(word: &str) -> bool {
+    let mut chars = word.chars();
+    matches!(chars.next(), Some(first) if first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// A named fence's declaration (§2.1, since 3.2): its language word, its
+/// role when it states one, its name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NamedFence<'a> {
+    pub lang: &'a str,
+    pub role: Option<&'a str>,
+    pub name: &'a str,
+}
+
+/// The named fence a code fence declares, from its attrs (`spec/format`:
+/// `lang` is the info string's first word, `info` the rest): `info` must be
+/// exactly `#<name>` or `<role> #<name>` — one space, role and name in the
+/// grammar `[A-Za-z_][A-Za-z0-9_-]*` — else `None`. A fence with no language
+/// word, a plain `oqx` fence and every other info string are unnamed.
 #[must_use]
-pub fn view_name(attrs: &Attrs) -> Option<&str> {
-    if !matches!(attrs.get("lang"), Some(AttrValue::Str(lang)) if lang == "oqx") {
+pub fn named_fence(attrs: &Attrs) -> Option<NamedFence<'_>> {
+    let Some(AttrValue::Str(lang)) = attrs.get("lang") else {
         return None;
-    }
+    };
     let Some(AttrValue::Str(info)) = attrs.get("info") else {
         return None;
     };
-    let name = info.strip_prefix("view #")?;
-    let mut chars = name.chars();
-    let first = chars.next()?;
-    if !(first.is_ascii_alphabetic() || first == '_') {
+    named_fence_of(lang, info)
+}
+
+/// [`named_fence`] over the two attrs as strings (a stored block's `attrs`
+/// JSON hands them over this way).
+#[must_use]
+pub fn named_fence_of<'a>(lang: &'a str, info: &'a str) -> Option<NamedFence<'a>> {
+    if lang.is_empty() {
         return None;
     }
-    chars
-        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-        .then_some(name)
+    let (role, name) = match info.strip_prefix('#') {
+        Some(name) => (None, name),
+        None => {
+            let (role, name) = info.split_once(" #")?;
+            (Some(role), name)
+        }
+    };
+    (role.is_none_or(is_fence_word) && is_fence_word(name)).then_some(NamedFence {
+        lang,
+        role,
+        name,
+    })
+}
+
+/// How a named fence's member value is produced. A pair with no evaluator is
+/// inert: the fence contributes its block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FenceEvaluator {
+    /// The fence's body runs as an OQX query; its result is the value
+    /// (`spec/surface` §1.6).
+    OqxView,
+}
+
+/// THE dispatch: the evaluator of a (language, role) pair, or `None` when the
+/// pair is inert. One entry: only `oqx view` evaluates. Every decision about
+/// what a named fence is — which node kind declares it, what it contributes
+/// to its document's members — goes through here.
+#[must_use]
+pub fn fence_evaluator(lang: &str, role: Option<&str>) -> Option<FenceEvaluator> {
+    match (lang, role) {
+        ("oqx", Some("view")) => Some(FenceEvaluator::OqxView),
+        _ => None,
+    }
+}
+
+impl NamedFence<'_> {
+    /// The node kind that declares this fence: `md:view` for a pair that
+    /// evaluates as a view, else `md:named_fence`.
+    #[must_use]
+    pub fn node_kind(&self) -> NodeKind {
+        match fence_evaluator(self.lang, self.role) {
+            Some(FenceEvaluator::OqxView) => NodeKind::View,
+            None => NodeKind::NamedFence,
+        }
+    }
+}
+
+/// The (language, role) pair a declaring node stands for: an `md:view` node
+/// is (`oqx`, `view`); an `md:named_fence` node carries its pair in `attrs`
+/// (`lang`, `role`).
+#[must_use]
+pub fn fence_pair_of_node<'a>(kind: &str, attrs: &'a Json) -> (&'a str, Option<&'a str>) {
+    if kind == NodeKind::View.as_str() {
+        return ("oqx", Some("view"));
+    }
+    (
+        attrs.get("lang").and_then(Json::as_str).unwrap_or(""),
+        attrs.get("role").and_then(Json::as_str),
+    )
+}
+
+/// The view a code fence declares (§2.1, since 3.1): its name when the fence
+/// is named and its (language, role) pair evaluates as a view — today
+/// `oqx view #<name>` alone — else `None`.
+#[must_use]
+pub fn view_name(attrs: &Attrs) -> Option<&str> {
+    named_fence(attrs)
+        .filter(|f| f.node_kind() == NodeKind::View)
+        .map(|f| f.name)
+}
+
+/// A code block's SOURCE (`spec/surface` §1.2, `_source`): the authored body
+/// between the delimiter lines, cut from the block's `raw` with every line
+/// ending kept as written.
+///
+/// 1. On every line after the first, up to `quote_depth` blockquote markers
+///    are removed (`spec/format` §4.1 step 1).
+/// 2. When the first line opens a fence (up to three spaces, then three or
+///    more backticks or tildes) that line and its line ending are dropped,
+///    and the last line is dropped when it closes the fence: after its
+///    leading spaces and tabs, the opener's character at least as many
+///    times, then only spaces and tabs. The line ending BEFORE a closing
+///    line stays — it ends the last content line.
+/// 3. Otherwise (indented code) nothing is dropped.
+///
+/// An empty fence is `""`; an unclosed fence runs to the end of `raw`, which
+/// never ends in a line ending (`spec/format` §1 inv. 4).
+#[must_use]
+pub fn fence_source(raw: &str, quote_depth: usize) -> String {
+    let unquoted = strip_quote_markers(raw, quote_depth);
+    let text: &str = &unquoted;
+    // The first line and what follows its line ending.
+    let (first, rest) = match text.find(['\r', '\n']) {
+        Some(i) => {
+            let width = if text[i..].starts_with("\r\n") { 2 } else { 1 };
+            (&text[..i], Some(&text[i + width..]))
+        }
+        None => (text, None),
+    };
+    let indent = first.len() - first.trim_start_matches(' ').len();
+    let run = &first[indent..];
+    let Some(ch) = run.chars().next().filter(|c| *c == '`' || *c == '~') else {
+        return text.to_owned();
+    };
+    let len = run.len() - run.trim_start_matches(ch).len();
+    if indent > 3 || len < 3 {
+        return text.to_owned();
+    }
+    let Some(body) = rest else {
+        return String::new();
+    };
+    // The last line: after the last line ending, or the whole body.
+    let last_start = body.rfind(['\r', '\n']).map_or(0, |i| i + 1);
+    let last = body[last_start..].trim_start_matches([' ', '\t']);
+    let closing = last.len() - last.trim_start_matches(ch).len();
+    let closes = closing >= len && last[closing..].chars().all(|c| c == ' ' || c == '\t');
+    if closes {
+        body[..last_start].to_owned()
+    } else {
+        body.to_owned()
+    }
 }
 
 /// A code fence's body (§2.1): its `raw` after `spec/format` §4.1 steps 1–2
@@ -249,15 +389,27 @@ fn scan_block(b: &DocBlock<'_>, quote_depth: usize, out: &mut Vec<ProjectedNode>
             None => next,
         };
     }
-    // §2.1 (3.1): a fence whose info string is exactly `oqx view #<name>`
-    // declares a view — `name` the view's name, `value` the body, the span
-    // the whole block.
+    // §2.1 (3.2): a fence whose info string is `<language> #<name>` or
+    // `<language> <role> #<name>` declares a named fence. A view (the one
+    // pair that evaluates) projects `md:view` — `value` the body; every other
+    // named fence `md:named_fence` — `attrs` its language and role. The span
+    // is the whole block.
     if b.kind == BlockKind::CodeFence
-        && let Some(name) = view_name(b.attrs)
+        && let Some(fence) = named_fence(b.attrs)
     {
-        let mut n = ProjectedNode::new(NodeKind::View, id);
-        n.name = Some(name.to_owned());
-        n.value = Some(fence_body(b.raw, quote_depth));
+        let kind = fence.node_kind();
+        let mut n = ProjectedNode::new(kind, id);
+        n.name = Some(fence.name.to_owned());
+        if kind == NodeKind::View {
+            n.value = Some(fence_body(b.raw, quote_depth));
+        } else {
+            n.attrs
+                .insert("lang".to_owned(), Json::from(fence.lang.to_owned()));
+            if let Some(role) = fence.role {
+                n.attrs
+                    .insert("role".to_owned(), Json::from(role.to_owned()));
+            }
+        }
         n.span = Some((0, b.raw.len()));
         out.push(n);
     }
@@ -273,8 +425,8 @@ fn scan_block(b: &DocBlock<'_>, quote_depth: usize, out: &mut Vec<ProjectedNode>
 
 /// §2.1: the Markdown adapter's nodes over the body blocks in pre-order —
 /// per block, over its own text, all links, all wikilinks, the task, all
-/// anchors, then the inline fields (bracketed, then line form), then the view
-/// a fence declares (3.1). A container's
+/// anchors, then the inline fields (bracketed, then line form), then the named
+/// fence a code fence declares (3.1 a view, 3.2 any named fence). A container's
 /// own text excludes its children, so a feature inside a list item is
 /// projected once, for the item (1.1; §8). Spans are bytes into the block's
 /// `raw`.
@@ -635,6 +787,7 @@ mod tests {
             NodeKind::Anchor,
             NodeKind::InlineField,
             NodeKind::View,
+            NodeKind::NamedFence,
             NodeKind::Section,
         ] {
             assert_eq!(NodeKind::parse(k.as_str()), Some(k));
@@ -664,22 +817,72 @@ mod tests {
             n.iter().map(|n| n.name.as_deref()).collect::<Vec<_>>(),
             [Some("open-leads"), Some("_x9")]
         );
-        // everything else is inert
+        // an info string that names nothing declares nothing
         for info in [
             "oqx",
-            "oqx #leads",
             "oqx view leads",
             "oqx view #1x",
             "oqx view #a b",
             "oqx view  #c",
-            "sql view #e",
-            "omg view #f",
-            "oqx View #g",
             "oqx view #",
+            "#alone",
+            "liquid 9role #x",
+            "liquid a b #x",
         ] {
             let n = nodes_of(&format!("```{info}\ndocs count\n```\n"));
             assert!(n.is_empty(), "{info} should declare nothing");
         }
+    }
+
+    #[test]
+    fn a_named_fence_that_is_no_view_is_an_inert_named_fence_node() {
+        for (info, name, lang, role) in [
+            ("oqx #leads", "leads", "oqx", None),
+            ("liquid #packages", "packages", "liquid", None),
+            (
+                "liquid template #open-leads",
+                "open-leads",
+                "liquid",
+                Some("template"),
+            ),
+            ("sql view #e", "e", "sql", Some("view")),
+            ("omg view #f", "f", "omg", Some("view")),
+            ("oqx View #g", "g", "oqx", Some("View")),
+            ("c++ my-role #_x", "_x", "c++", Some("my-role")),
+        ] {
+            let n = nodes_of(&format!("```{info}\nbody\n```\n"));
+            assert_eq!(n.len(), 1, "{info}");
+            assert_eq!(n[0].kind, NodeKind::NamedFence, "{info}");
+            assert_eq!(n[0].name.as_deref(), Some(name));
+            assert_eq!(n[0].value, None);
+            assert_eq!(n[0].attrs.get("lang").and_then(Json::as_str), Some(lang));
+            assert_eq!(n[0].attrs.get("role").and_then(Json::as_str), role);
+            assert_eq!(fence_evaluator(lang, role), None);
+        }
+        // the one pair that evaluates
+        assert_eq!(
+            fence_evaluator("oqx", Some("view")),
+            Some(FenceEvaluator::OqxView)
+        );
+        assert_eq!(fence_evaluator("oqx", None), None);
+    }
+
+    #[test]
+    fn a_fence_source_is_the_body_with_its_line_endings() {
+        assert_eq!(fence_source("```js\na\n```", 0), "a\n");
+        assert_eq!(fence_source("```js\na\n\n  b  \n```", 0), "a\n\n  b  \n");
+        assert_eq!(fence_source("```js\r\na\r\nb\r\n```", 0), "a\r\nb\r\n");
+        assert_eq!(
+            fence_source("~~~~js\na\n```\n~~~\n~~~~~  ", 0),
+            "a\n```\n~~~\n"
+        );
+        assert_eq!(fence_source("```js\n```", 0), "");
+        assert_eq!(fence_source("```js", 0), "");
+        assert_eq!(fence_source("```js\na\nb", 0), "a\nb");
+        assert_eq!(fence_source("```js\n> a\n> ```", 1), "a\n");
+        assert_eq!(fence_source("```js\n    a\n    ```", 0), "    a\n");
+        // indented code: its raw
+        assert_eq!(fence_source("    a\n      b", 0), "    a\n      b");
     }
 
     #[test]

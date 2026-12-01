@@ -53,12 +53,16 @@ pub use edges::{
     extract_doc_edges, extract_frontmatter_edges, split_fragment,
 };
 pub use mask::mask_code_bytes;
-pub use nodes::{NodeKind, NodeRow, ProjectedNode, node_id, node_rows, project_nodes};
+pub use nodes::{
+    FenceEvaluator, NamedFence, NodeKind, NodeRow, ProjectedNode, fence_evaluator,
+    fence_pair_of_node, fence_source, named_fence, named_fence_of, node_id, node_rows,
+    project_nodes,
+};
 pub use path::{canonical_path, doc_dir, resolve_relative};
 pub use uri::normalize_uri;
 
 /// The `spec/graph/VERSION` this crate implements (`major.minor`).
-pub const SPEC_VERSION: &str = "3.1";
+pub const SPEC_VERSION: &str = "3.2";
 
 /// This crate's own version (`Cargo.toml`), for the surface's `version` tool.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
