@@ -187,6 +187,12 @@ shared by the planner and the context. The rule is conservative — a block
 attribute that happens to share a view's name declines too — and never
 wrong; `views.json` runs every case planned and in memory.
 
+**Dereference (6.10, §1.7).** `@x` asks the context's resolver and may raise
+(an ambiguous address), so it is never translated and a residual `where`
+that holds one declines the query (the "could raise" decline above). A dereference outside the
+`where` does not stop a plan: the residual context resolves it over the
+produced rows. `deref.json` runs every case planned and in memory.
+
 ### 1.1 Roots and rows
 
 `docs | blocks | nodes | links | revisions { … }` — the collection heading the
@@ -962,6 +968,13 @@ three tiers of 4.6 — engine attribute, carried authored property, absent name
    view names alone: declared → known (what follows navigates the value);
    otherwise the complaint, its hint naming the handle. Under a source
    handle a view name is not known (`_data.leads` reads the authored key).
+5. (6.10, §1.7) **what a dereference yields is not judged**: a member
+   navigated from `@x` and the names of a block over `@x` are read on a row
+   whose kind only the data decides, so they are never a hint or a refusal —
+   except over a **string literal** operand, whose form names the kind
+   (`@"/a.md" { … }` is a `docs` scope, `@"b_1x2y3z4" { … }` a `blocks`
+   scope, `@"/a.md"._blocks { … }` a `blocks` scope). The operand itself is
+   judged as any expression is.
 
 **Severity.**
 
@@ -1238,6 +1251,123 @@ the handle (one view, the record, a hyphenated name, an undeclared name),
 navigation and identity of the rows, reach-throughs and outer scopes, the
 planner and index rules (planned = in-memory on every case), each error, the
 cycle from both sides, the bound at eight, nine and in either read order.
+
+### 1.7 Dereference: `@` (6.10)
+
+OQX's dereference operator (`spec/oqx` SEMANTICS §26) hands the **value** of
+its operand to the host and yields what that value refers to. The language
+owns the syntax, the binding strength (`@"/a.md".leads` is
+`(@"/a.md").leads`), absent handling (an absent operand is absent, a target
+the host does not find is absent, `@x!` requires it) and the pointwise lift
+over a list. This section is the host's half: **what an address means in a
+repository**. Both engines' store contexts offer the resolver, so `@` is
+available wherever omgbase evaluates OQX: a query, the body of a view (§1.6),
+a write selector and the `-> ` expressions of a write effect (`spec/mutate`
+§11.8).
+
+```
+@"/sales/sales-package-one.md"                          the document row at that path
+@"/sales/sales-package-one.md".leads                    that document's view (or any member)
+@"/sales/sales-package-one.md".leads { select _title where customer_status == "former" }
+@"d_16byebn"   @"b_1x2y3z4"   @"n_7181c36533e1"         a document, block or node row by id
+@"/guide.md#Setup"   @"/guide.md#^intro"                the heading block, the block carrying the anchor
+docs { select _path, who: @customer._title }            `customer` holds a document path
+docs { select name, employers: @jobs { @employer._title values } }    a list of paths, each job's employer path
+```
+
+**The rule.** Given one present, non-list value, the resolver answers:
+
+1. **A row** — a docs, blocks, nodes, links or revisions row this engine
+   handed out — **comes back unchanged** (pass-through: `@$it`, `@_doc`,
+   `@@customer`). **Any other object** — a nested frontmatter map, a record a
+   query projected — resolves to **nothing**.
+2. **A string is an address**, read in this order; the first form that
+   applies decides:
+   1. a string beginning `d_`, `b_` or `n_` that is a **well-formed id of
+      that kind** (`d_` / `b_` and one to seven characters of the id alphabet,
+      `spec/store` §2.1; `n_` and twelve lower-case hex digits): the **live
+      document, block or node row with that id in this repository**, else
+      nothing — it is not then read as a path;
+   2. otherwise **a document path**, in either accepted form (`/a.md` or
+      `a.md`, §1 "Paths"): the **live document row at that path**;
+   3. otherwise, when the string contains `#`, it is split at its **first**
+      `#` into `path#fragment`, and resolves to the **block the fragment
+      locates** in the live document at `path` (either form):
+      - `^name` — the live block carrying an `md:anchor` node named `name`
+        (`spec/graph` §2.1);
+      - anything else — the live **heading** block whose normalized text
+        equals the fragment's, by the rule `docs_append`'s `section` matches
+        a heading with (§4: text normalization on both sides; a fragment in
+        ATX spelling, `## Setup`, loses its hashes). The match is **exact**
+        (case included), never a search.
+
+      No such document, an empty fragment, or no such block is nothing. A
+      fragment that locates **more than one** block is the host's eval error
+      naming the address (`filter_invalid`), the blocks' ids in id order:
+      `` `@` cannot resolve "/a.md#Notes": the fragment locates 2 blocks (b_3, b_5) — address one by its id ``.
+3. **Anything else** — a number, a boolean, an inner list — resolves to
+   **nothing**.
+
+"Nothing" is absent to the language (§26): `@"/nope.md"` is absent,
+`@"/nope.md"._title` is absent, a block over it has no rows, `@x!` raises.
+
+**A fragment does not name a view.** A view is reached as a **member of the
+resolved document** — `@"/x.md".leads`, `@"/x.md"._views.total`,
+`@customer.leads` — exactly as on any document row (§1.6); `@"/x.md#leads"`
+is the heading whose text is `leads`, or nothing. (`omg run <path>#<view>`,
+`spec/cli` §6, is a CLI argument, not an address; the `locator` strings
+`blocks_resolve` returns, `<path>#<type>[<ordinal>]`, are display strings
+and resolve to nothing unless a heading has that text.)
+
+**The rows.** A resolved row is exactly the row a root scan hands out — the
+same columns, the same tagging, the same identity (§1.1) — so every engine
+name, relation, handle, view member and `$key` reads on it, `@a is @b` holds
+for two addresses of one row (`/a.md`, `a.md`, its id), and `distinct` keeps
+one. The lookup runs under the scan's own guards: a **deleted document** (its
+blocks and nodes with it) and a **row of another repository** are nothing,
+by path and by id. Link and revision rows have no address; they only pass
+through.
+
+**In row position** the language's cardinality rule applies (§26 rule 7): a
+resolved row is one row, so `@"/a.md" { select _title }` as a whole query is
+**one hit** (or none), `@customer { _title, city }` in a `select` one record,
+and `@jobs { … }` over a list one row per member. The hit rule of §1.4
+stands: a whole query over `@…` must yield store rows — a view with no
+`select` does, a view that projects is read as a member or with `values`.
+
+**Cost.** One keyed lookup per **distinct address per run**, misses
+included: resolutions are remembered for the length of the run (the store
+does not change under a query), as scalar property reads are. The lookups
+are the store indexes' own probes on `_id` and `_path` (§1, the equality probes);
+a root is never read to resolve an address.
+
+**The planner** never pushes a dereference down and declines a query whose
+residual `where` holds one (§1: it could raise); a dereference in
+a `select` or an `order by` beside pushed conjuncts is evaluated over the
+produced rows by a context with the same resolver. Every case of
+`deref.json` runs planned and in memory.
+
+**Unknown names** (§1.5): the operand is judged like any other expression
+(`@customer` reads `customer`). What is navigated **from** a dereference is
+not judged, and a block over a dereference is a scope of unknown kind — no
+hint, no refusal — with one exception that costs nothing: a **string literal**
+operand names its kind by its form (a well-formed `d_` / `b_` / `n_` id that
+kind; a string with a `#` unknown; any other string a document), so
+`@"/a.md" { select nope }` and `@"/a.md"._blocks { select nope }` are judged
+as the `docs` and `blocks` scopes they are.
+
+`refs(x)` (§1.3) and a bracket join (`^docs[_path == ^customer]`) are
+unchanged; `@x` differs from `refs(x)` in keeping a list's length and
+positions (a dangling member is an absent in its place, `@x?` drops them)
+and in resolving ids of blocks and nodes and fragments.
+
+Pinned by `deref.json` (§6) — every branch of the rule, both path forms, ids
+of each kind, the pass-through of every row kind, a list with a dangling
+member, the nested example, each fragment outcome, views through `@` and
+`@` inside a view (the cycle included), `@x!`, `is` and `distinct` over
+several addresses of one row, `@` as a whole-query source and as a block
+receiver, the names rules — and by `reads::deref` (a deleted document, by
+path and by id; a write effect's `-> ` expression dereferencing).
 
 ## 2. Reads
 
@@ -2123,6 +2253,15 @@ necessary.
   every shape, broken views, two cycles, a nine-deep chain), not the alchemy
   repository: adding documents to the shared corpus would move every other
   suite's expectations. Regeneration leaves its `corpus` as authored.
+- **`deref.json`** (6.10, §1.7): a query suite over **its own corpus**, as
+  `views.json` is (two companies — one with headings, a repeated heading,
+  anchors and a view — two jobs, four people whose `customer` and `jobs`
+  hold paths in both forms, dangling ones and non-strings, a document whose
+  path holds a `#`, one whose path begins `d_`, a package declaring views
+  whose bodies dereference). The ids in its queries are the fixture
+  minter's (`d_0` is `companies/acme.md`; node ids are content hashes over
+  them). `reads::deref` is the script half: a document deleted between two
+  reads, and an `apply` whose effect dereferences in a `-> ` expression.
 - **corpus-backed query cases**: a suite carries `corpus: { "<path>":
   "<source>", … }` (the reference's alchemy repository, 20 documents since
   1.5 — the two `timeline/` milestones carry the `before` / `after` /
@@ -3015,6 +3154,25 @@ both and runs both harnesses.
 
 ## Decisions
 
+- 2026-11-30, surface 6.10: **`@` is bound** (§1.7; `spec/oqx` 0.31 §26).
+  Both store contexts offer the resolver: a row passes through, a string is
+  an id (`d_` / `b_` / `n_`), a document path in either form, or
+  `path#fragment` — a block — and everything else is nothing; one lookup per
+  distinct address per run. Decided in the implementation: **the fragment
+  forms are a heading's text and `^anchor`** — the engine had no locator
+  resolver to reuse (`resolve_ref` reads ids and paths only, `blocks_resolve`
+  is a ranked search whose `locator` is a display string), so the heading
+  form is the one exact heading match the surface already had
+  (`docs_append`'s `section`) and the anchor form reads the `md:anchor`
+  nodes; **the whole string is tried as a document path before it is split
+  at `#`**, so a path that holds a `#` stays addressable; **a well-formed id
+  that names no live row is nothing** and is not retried as a path; **a
+  literal operand names its kind** to the unknown-names pass, everything else
+  navigated from a dereference is unjudged; **a whole query whose source is
+  one row is one hit** (the Rust runner read the engine's record result as
+  no rows until now — no query reached it before `@`). `refs(x)` and bracket
+  joins are unchanged. Fixtures: `deref.json` (new, own corpus),
+  `reads::deref`. Additive: a minor.
 - 2026-11-30, surface 6.9 (`spec/graph` 3.1, `spec/cli` 5.7): **named views**
   (§1.6). A fence `oqx view #<name>` declares a name on its document whose
   value is the fence's query, produced when read; a third source under the

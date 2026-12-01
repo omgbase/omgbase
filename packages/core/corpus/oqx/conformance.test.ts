@@ -261,6 +261,85 @@ describe("OQX differential conformance — planned == in-memory", () => {
     });
   });
 
+  // spec/surface §1.7 (6.10): `@x` asks the store context's resolver. A
+  // dereference in a `where` is never pushed down (it may raise); one in a
+  // `select` or `order by` beside a pushed conjunct is evaluated by the
+  // residual context, which carries the same resolver — so planned must equal
+  // in-memory either way.
+  describe("dereference (spec/surface §1.7)", () => {
+    let ds: Store, dsRepo: string, otherRepo: string;
+    const fence = (name: string, body: string): string => "```oqx view #" + name + "\n" + body + "\n```\n";
+    beforeAll(() => {
+      ds = new Store({ path: ":memory:" });
+      dsRepo = ensureRepo(ds, "deref", null);
+      otherRepo = ensureRepo(ds, "other", null);
+      ingestFile(ds, dsRepo, "co/acme.md", "---\ntype: company\ntitle: Acme\ncity: Paris\n---\n# Acme\n\n## Offices\n\nParis. ^hq\n\n" + fence("staff", 'docs { where type == "person" and @customer is @"/co/acme.md" }'));
+      ingestFile(ds, dsRepo, "co/globex.md", "---\ntype: company\ntitle: Globex\ncity: Berlin\n---\n# Globex\n");
+      ingestFile(ds, dsRepo, "jobs/j1.md", "---\ntype: job\ntitle: Engineer\nemployer: /co/acme.md\n---\n# Engineer\n");
+      ingestFile(ds, dsRepo, "people/ada.md", "---\ntype: person\nname: Ada\ncustomer: /co/acme.md\njobs: [/jobs/j1.md, /jobs/nope.md]\n---\n# Ada\n");
+      ingestFile(ds, dsRepo, "people/ben.md", "---\ntype: person\nname: Ben\ncustomer: co/globex.md\n---\n# Ben\n");
+      ingestFile(ds, dsRepo, "people/cy.md", "---\ntype: person\nname: Cy\ncustomer: /co/nope.md\n---\n# Cy\n");
+      ingestFile(ds, otherRepo, "co/elsewhere.md", "---\ntype: company\ntitle: Elsewhere\n---\n# Elsewhere\n");
+    });
+    afterAll(() => ds.close());
+    const DEREF_QUERIES = [
+      '@"/co/acme.md" { select _title, city }',
+      '@"/co/acme.md".staff { select name }',
+      '@"/co/acme.md#Offices" { select _text }',
+      '@"/co/acme.md#^hq" { select _text }',
+      'docs { select name, who: @customer._title where type == "person" }',
+      'docs { select name, who: @customer._title where _path.startsWith("people/") }',
+      'docs { select name, who: @customer._title where _path == "/people/ada.md" }',
+      'docs { select name where _path.startsWith("people/") and @customer.city == "Paris" }',
+      'docs { select name where _path.startsWith("people/") and @customer! }',
+      'docs { select name where @customer.city == "Berlin" }',
+      'docs { select name, employers: @jobs { @employer._title values } where _path.startsWith("people/") }',
+      'docs { select name values where _path.startsWith("people/") order by @customer._title desc, name }',
+      'docs { select name, n: @customer.staff count where _path.startsWith("people/") }',
+      'docs { select _path, same: @_path is $it where _path.startsWith("co/") }',
+      'blocks { select _text, d: @_doc_id._title where _path == "/co/acme.md" and _type == "heading" }',
+      'nodes { select _name, t: @_block_id._text where _path.startsWith("co/") and _kind == "md:anchor" }',
+      'links { select _dst_path, t: @_dst_path._title where _path.startsWith("jobs/") }',
+      'docs count { where _path.startsWith("people/") and @customer }',
+      'docs exists { where @customer.city == "Paris" }',
+    ];
+    for (const q of DEREF_QUERIES) {
+      it(q, () => {
+        const run = (plan: boolean): unknown => {
+          try { return oqxRun(ds, dsRepo, q, { limit: 100, ...(plan ? {} : { plan: false }) }); } catch (e) { return { error: (e as Error).message }; }
+        };
+        expect(run(true)).toEqual(run(false));
+      });
+    }
+    it("resolves what the scans would find, and nothing of another repository", () => {
+      const who = (q: string): unknown[] => oqxRun(ds, dsRepo, q, { limit: 10 }).values ?? [];
+      expect(who('docs { select @customer._title values where _path.startsWith("people/") }')).toEqual(["Acme", "Globex", undefined]);
+      expect(oqxRun(ds, dsRepo, '@"/co/elsewhere.md" count').count).toBe(0);
+      expect(oqxRun(ds, otherRepo, '@"/co/elsewhere.md" count').count).toBe(1);
+      const elsewhere = oqxRun(ds, otherRepo, '@"/co/elsewhere.md" { select _title }').hits[0]!._id;
+      expect(oqxRun(ds, dsRepo, `@"${elsewhere}" count`).count).toBe(0);
+      expect(oqxRun(ds, otherRepo, `@"${elsewhere}" count`).count).toBe(1);
+    });
+    it("looks each distinct address up once per run, misses included", () => {
+      const prepare = ds.db.prepare.bind(ds.db);
+      let lookups = 0;
+      const spy = (sql: string): unknown => {
+        const stmt = prepare(sql);
+        if (!/d\.path = \?/.test(sql)) return stmt;
+        return new Proxy(stmt, { get(t, p) { const v = Reflect.get(t, p, t); return typeof v !== "function" ? v : (...a: unknown[]) => { if (p === "all") lookups++; return (v as (...x: unknown[]) => unknown).apply(t, a); }; } });
+      };
+      (ds.db as unknown as { prepare: unknown }).prepare = spy;
+      try {
+        // Six document rows read two distinct addresses (one of them dangling).
+        const res = oqxRun(ds, dsRepo, 'docs { select a: @"/co/acme.md"._title, b: @"/co/nope.md"._title, c: @"/co/acme.md".city }', { limit: 100, plan: false });
+        expect(res.hits.length).toBe(6);
+        expect(lookups).toBe(2);
+      } finally {
+        (ds.db as unknown as { prepare: unknown }).prepare = prepare;
+      }
+    });
+  });
+
   it("agrees across a paginated sweep (cursor continuity)", () => {
     // walk the whole docs set in pages of 5, both ways, comparing each page.
     let curP: string | null = null, curM: string | null = null;

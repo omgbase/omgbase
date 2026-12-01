@@ -207,7 +207,7 @@ is gone outright — a query sees open edges only.]**
 (`[x](/projects/oqx.md)`, `before: [/timeline/kickoff.md]`). The surface
 speaks the reference form: `_path` on every target, `_dst_path` on links, the
 `_path` of every hit and of a row rendered as `{ _id, _path }` are `/`-rooted.
-Every path the surface accepts tolerates both forms — tool arguments, `refs(x)`,
+Every path the surface accepts tolerates both forms — tool arguments, `refs(x)`, `@x`,
 `within(…)`, and a **string literal** compared with `_path`/`_dst_path` by
 `==`/`!=` or passed to their `.startsWith(…)`, which is rooted before
 evaluation (`_path == "a.md"` and `_path == "/a.md"` both match; write the
@@ -518,6 +518,7 @@ parser** (the AST, `print`, the planner and the optimizer see the explicit form)
 | `(a, b)` | a tuple (spec/oqx 0.20): two or more expressions, concatenated one level flat — a value (`size((tags, aliases))`, `"x" in (tags, aliases)`) and a receiver (`(mom, dad) { _title }`, `follow (before, after) { depth 2 }`); one parenthesized expression is grouping. |
 | `refs(x)[0]`, `refs(x)[${i}]` | `refs(x) first { offset 0 }` — positional (an integer literal or a binding; out of range ⇒ absent); `refs(x)[0]._title` navigates the row |
 | `^docs[_path == ^company]` | `^docs first { where _path == ^company }` — the first match or absent |
+| `@company`, `@"/a.md"`, `@(meta.owner)` | not sugar — the dereference operator (0.31; §5 `@x`): the row the value refers to, absent when nothing is there; `@company._title` is `(@company)._title`. The join `^docs[_path == ^company]` reads the same document |
 | `^docs[_path == ^company]!` | `^docs single { where _path == ^company }!` — exactly one match; zero or many is `filter_invalid` |
 | `_title!` | required: `_title`, or `filter_invalid` naming the expression (`` `_title!` is absent on "d_…" ``). Never a filter, never a coercion (`0!`, `""!` are values); tightest precedence (`refs(c)[0]!._name` vs `refs(c)[0]._name!`). `docs { select _id!, status }` insists on identity before a write. |
 | `tags?` | present (OQX 0.30): over an array, its present elements — absent when none survive, including an array that started empty (never `[]`); over anything else, unchanged. Scope-polymorphic — `weapon?` is a no-op at a row scope, the present per-row list at a group scope (spec/oqx §24); `having weapon?` reads "some row in this group has one" with no bespoke grammar. |
@@ -585,6 +586,44 @@ nested/correlated scopes:
   needs no function: `_path` is already the reference form, so
   `^docs { ^_path in list(after) }` is "the documents whose
   `after` names me".
+- **`@x` — dereference** (OQX 0.31; surface 6.10, `spec/surface` §1.7 is
+  normative) — the row the **value** of `x` refers to. `x` is a name
+  (`@customer`), a string (`@"/sales/sales-package-one.md"`), an outer name
+  (`@^owner`) or a parenthesized expression (`@(meta.owner)`); a suffix
+  applies to the result, so `@customer._title` is `(@customer)._title`. The
+  language owns the operator (`spec/oqx` SEMANTICS §26); omgbase says what an
+  address means. Given one value:
+  - **a row** (a document, block, node, link or revision row) comes back
+    unchanged — `@$it`, `@_doc`, `@@customer`; any other object is nothing;
+  - **a string** is an address, read in this order: a well-formed `d_…`,
+    `b_…` or `n_…` **id** → the live document, block or node with that id; a
+    **document path** in either form (`/a.md`, `a.md`) → the live document
+    there; `path#fragment` → the **block** the fragment locates in that
+    document — the heading whose text is exactly the fragment
+    (`@"/guide.md#Setup"`; the match `docs_append`'s `section` uses), or the
+    block carrying an anchor (`@"/guide.md#^intro"`);
+  - **anything else** (a number, a boolean) is nothing.
+
+  Nothing — no such path, id or fragment, a deleted document, a row of
+  another repository — is **absent**, never the string and never an error:
+  `@x._title` is absent, a block over it has no rows, `@x!` requires the
+  target. A fragment that matches several blocks is `filter_invalid` naming
+  the address. A **list lifts pointwise**, keeping its length and order:
+  `@jobs { _title values }` holds a `null` where a path dangles, `@jobs? { …
+  }` drops those. The result is the row a root scan yields, so every engine
+  name, relation and handle reads on it, `@a is @b` holds for two addresses of
+  one row and `distinct` keeps one. A **view** is a member of the document it
+  resolves to — `@"/sales/sales-package-one.md".leads { select _title where
+  customer_status == "former" }`, `@"/x.md"._views.total`, `@customer.leads`
+  — and a `#name` fragment never names a view. It stands wherever a value or
+  a receiver does and may head the whole query (`@"/a.md" { select _title }`
+  is one hit); `docs { select name, employers: @jobs { @employer._title
+  values } }` resolves each job of a list and then each job's employer. Each
+  distinct address is one indexed lookup per query, misses included. It
+  works in a view's body and in the `-> ` expressions of a write effect.
+  **The older forms are unchanged**: `refs(x)` (documents only; a dangling
+  element is dropped rather than kept as an absent) and the bracket join
+  `^docs[_path == ^company]`.
 - **A hit is a store row.** Every top-level row of a `collect`/`first`/`single`
   query must be a document, block, node or link; `follow before` over a list of
   paths reaches the list's *strings* and fails loud — `filter_invalid: a hit
@@ -962,7 +1001,10 @@ flattened row — the hit is the parent row, templates read the bound name
   name some document declares as a view (surface 6.9) has no store index
   either, and a query that reads such a name — or `_views` — anywhere is
   not planned at all: the properties table holds the authored half only, so
-  the in-memory path, which merges the view, answers. With several
+  the in-memory path, which merges the view, answers. A dereference (`@x`,
+  surface 6.10) is never pushed down — a `where` that holds one runs in
+  memory — and resolves through these same probes on `_id` and `_path`, once
+  per distinct address per run. With several
   equalities the varying one is probed and the rest stay residual conjuncts in
   their original order. Nothing here changes a result: `corpus/oqx/
   conformance.test.ts` runs the correlated shapes planned vs. in-memory, and

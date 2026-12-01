@@ -91,6 +91,8 @@ blocks_resolve { query, limit? }                             // hybrid ranker �
 
 **Views (surface 6.9, `spec/surface` §1.6).** No tool is needed for a document's named views: a fence `oqx view #<name>` makes `<name>` a name on its document, so `query` reaches it — `docs { select _path, n: leads count where _path == "/sales/sales-package-one.md" }` — and lists every declaration as an `md:view` node (`nodes { select _path, _name, _value where _kind == "md:view" }`). The value is produced by the read and never stored; a view that fails makes that read `filter_invalid` naming the view (`view /path.md#name: …`, `circular view: …`). `query_syntax { section: "targets" }` carries the rules.
 
+**Dereference (surface 6.10, `spec/surface` §1.7).** No tool is needed to follow a reference a property holds either: `@x` in any OQX string resolves a value to its row — a document path in either form, a `d_` / `b_` / `n_` id, `path#Heading` or `path#^anchor` for a block — so `query` answers `docs { select _path, who: @customer._title }` and `@"/sales/sales-package-one.md".leads { select _title }`, and a write effect's `-> ` expression may dereference too. What is not there is absent; only a fragment that matches several blocks is `filter_invalid`. `refs(x)` and bracket joins are unchanged. `query_syntax { section: "predicates" }` carries the rules.
+
 ### Graph
 
 ```

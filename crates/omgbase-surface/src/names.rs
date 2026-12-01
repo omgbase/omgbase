@@ -379,6 +379,11 @@ fn kind_of_expr(
             kind_of_path(outer_base(read_depth, *levels, by_depth), &[name])
         }
         Expr::Member { .. } => {
+            // A chain headed by a literal address (`@"/a.md"._blocks`): the
+            // address's kind, then the path.
+            if let Some((kind, rest)) = address_chain(e) {
+                return kind_of_path(Some(RowKind::Of(kind)), &rest);
+            }
             let (head, rest) = dotted(e)?;
             let (base, name) = match head {
                 Expr::Ident { name, .. } => (on, name.as_str()),
@@ -395,6 +400,10 @@ fn kind_of_expr(
         Expr::Call {
             recv: None, name, ..
         } if name == "refs" => Some(Target::Docs),
+        // `@x` (§1.7): the kind of the row an address resolves to is the
+        // data's — unknown — unless the operand is a string LITERAL, whose
+        // form names it.
+        Expr::Deref { .. } => address_chain(e).map(|(kind, _)| kind),
         // A value-position block with no projection passes its receiver's rows through (then its own `from`).
         Expr::Op(op) => kind_of_op(op, on, read_depth, by_depth),
         _ => None, // a literal, a binding, a tuple (mixed), a template, an operator, a call
@@ -423,6 +432,44 @@ fn outer_base(read_depth: usize, levels: usize, by_depth: &ByDepth) -> Option<Ro
         Some(RowKind::Root)
     } else {
         by_depth.get(&(read_depth - levels)).copied().flatten()
+    }
+}
+
+/// The kind of the row a literal address names by its form (`spec/surface`
+/// §1.7): a well-formed `d_` / `b_` / `n_` id its kind, a string with a `#`
+/// unknown (a document path that holds one, or a block in a document), any
+/// other string a document path.
+#[must_use]
+pub fn kind_of_address(address: &str) -> Option<Target> {
+    if address.starts_with("d_") && omgbase_store::is_id_ref(address, "d") {
+        return Some(Target::Docs);
+    }
+    if address.starts_with("b_") && omgbase_store::is_id_ref(address, "b") {
+        return Some(Target::Blocks);
+    }
+    if crate::read::is_node_id(address) {
+        return Some(Target::Nodes);
+    }
+    (!address.contains('#')).then_some(Target::Docs)
+}
+
+/// A member chain headed by a dereferenced literal address whose kind is
+/// known (`@"/a.md"`, `@"/a.md"._blocks`): that kind and the path after it.
+fn address_chain(e: &Expr) -> Option<(Target, Vec<&str>)> {
+    match e {
+        Expr::Deref { expr, .. } => match expr.as_ref() {
+            Expr::Lit {
+                value: oqx::Value::Str(address),
+                ..
+            } => Some((kind_of_address(address)?, Vec::new())),
+            _ => None,
+        },
+        Expr::Member { recv, name, .. } => {
+            let (kind, mut rest) = address_chain(recv)?;
+            rest.push(name);
+            Some((kind, rest))
+        }
+        _ => None,
     }
 }
 

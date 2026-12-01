@@ -100,9 +100,20 @@ describe("query_syntax (reference.ts)", () => {
   it("every view example of the manual is a case the views suite runs", () => {
     const suite = JSON.parse(readFileSync(fileURLToPath(new URL("../../../../spec/surface/cases/views.json", import.meta.url)), "utf8")) as { cases: { query: string }[] };
     const run = new Set(suite.cases.map((c) => c.query));
-    const views = queries.filter((q) => q.section === "Examples" && /\bleads\b|_views\b|md:view/.test(q.query));
+    const views = queries.filter((q) => q.section === "Examples" && !q.query.includes("@") && /\bleads\b|_views\b|md:view/.test(q.query));
     expect(views.length).toBeGreaterThanOrEqual(4);
     for (const { line, query } of views) expect(run.has(query), `line ${line}: ${query} is not a views.json case`).toBe(true);
+  });
+
+  // spec/surface §1.7 (6.10): likewise the dereference examples, over the
+  // `deref` suite's corpus — each is the `query` of a case of
+  // spec/surface/cases/deref.json.
+  it("every dereference example of the manual is a case the deref suite runs", () => {
+    const suite = JSON.parse(readFileSync(fileURLToPath(new URL("../../../../spec/surface/cases/deref.json", import.meta.url)), "utf8")) as { cases: { query: string }[] };
+    const run = new Set(suite.cases.map((c) => c.query));
+    const derefs = queries.filter((q) => q.section === "Examples" && q.query.includes("@"));
+    expect(derefs.length).toBeGreaterThanOrEqual(4);
+    for (const { line, query } of derefs) expect(run.has(query), `line ${line}: ${query} is not a deref.json case`).toBe(true);
   });
 
   it("every extracted example parses", () => {

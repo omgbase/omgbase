@@ -1493,8 +1493,11 @@ fn run_resolved(engine: &Runner<'_>, raw: &Query, opts: QueryOptions<'_>) -> Res
     }
 
     // collect: keyset pagination on (path, id) when the order is the default.
+    // A source that is ONE row (`@"/a.md" { … }`, spec/surface §1.7) collects
+    // to a record: the one hit, or none when the row is absent.
     let rows: Vec<Value> = match res {
         oqx::OqxResult::Collect(rows) => rows,
+        oqx::OqxResult::Record(row) => row.into_iter().collect(),
         _ => Vec::new(),
     };
     let custom = parsed.order_by.as_ref().is_some_and(|o| !o.is_empty()) || flattened;
@@ -1630,6 +1633,7 @@ fn run_grouped(
     }
     let mut groups: Vec<oqx::Object> = match res {
         oqx::OqxResult::Collect(rows) => rows.into_iter().map(project).collect(),
+        oqx::OqxResult::Record(row) => row.into_iter().map(project).collect(),
         _ => Vec::new(),
     };
     let offset = const_bound(top_offset.as_ref(), "offset")?.unwrap_or(0);

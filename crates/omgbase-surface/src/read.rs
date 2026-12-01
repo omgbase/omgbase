@@ -109,7 +109,7 @@ impl ResolvedRef {
     }
 }
 
-fn is_node_id(s: &str) -> bool {
+pub(crate) fn is_node_id(s: &str) -> bool {
     s.len() == 14
         && s.starts_with("n_")
         && s[2..]

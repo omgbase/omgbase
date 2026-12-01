@@ -23,6 +23,8 @@ import type { Store } from "../core/store/store.js";
 import { detectRange } from "../core/store/properties.js";
 import { docsRead } from "../core/read/document.js";
 import { referencePath, storagePath } from "../core/paths.js";
+import { isValidId } from "../core/ids.js";
+import { normalizeText, normalizeVisibleText } from "../core/hash.js";
 import { FilterInvalid } from "../core/filter-invalid.js";
 import { sanitizeFtsQuery } from "../search/fts-query.js";
 import { semanticOf } from "../core/capabilities/registry.js";
@@ -1009,6 +1011,19 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
   // Store indexes by (target, path) — one object, one set of prepared statements,
   // for the whole run (`null`: the path is not indexable).
   const indexes = new Map<string, RowIndex | null>();
+  const storeIndex = (collection: object, path: readonly string[]): RowIndex | undefined => {
+    const root = rootScans.get(collection);
+    // The revisions scan has no store index (4.7): the engine builds its own
+    // over the materialized rows (one SELECT per context).
+    if (!root || root.target === "revisions") return undefined;
+    const key = `${root.target}\u0000${JSON.stringify(path)}`;
+    let index = indexes.get(key);
+    if (index === undefined) {
+      index = storeIndexFor(root.target, path, { db, repoId, tag: (rows, t) => tagAll(rows, t), get: getFrom, rows: root.rows, identity }) ?? null;
+      indexes.set(key, index);
+    }
+    return index ?? undefined;
+  };
   // A row's identity — `$key` (spec/oqx §16, 0.20): its id column for every
   // kind; anything else (a property bag, a lifted value) is known structurally.
   const identity = (row: unknown): unknown => {
@@ -1019,6 +1034,75 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
     if (t === "links") return (row as Row).edge_id;
     if (t === "revisions") return (row as Row).rev_id;
     return row;
+  };
+
+  // ---- the resolver behind `@` (spec/surface §1.7, 6.10; spec/oqx §26) -------
+  // Given one present, non-list value: a row this context handed out comes
+  // back unchanged; a string is an ADDRESS — a `d_` / `b_` / `n_` id, a
+  // document path in either form, or `path#fragment` (the block a heading's
+  // text or a `^anchor` locates in that document) — and everything else is
+  // nothing. A row is fetched through the store indexes of the root scans
+  // (store-index.ts: the same statements, guards, columns and tagging as a
+  // probe on `_id` / `_path`), so it is indistinguishable from a scanned row,
+  // a deleted document or another repository's row is nothing, and the root
+  // is never read. Each distinct address is looked up ONCE per run, misses
+  // included (the store does not change under a query), and two addresses of
+  // one row hand out ONE object.
+  const resolved = new Map<string, Row | undefined>();
+  const canonical = new Map<string, Row>();
+  const rowBy = (t: "docs" | "blocks" | "nodes", key: "_id" | "_path", value: string): Row | undefined => {
+    for (const r of storeIndex(lazyRoot(t), [key])!.lookupRows!(value)) {
+      const id = `${t}\u0000${String(identity(r))}`;
+      const known = canonical.get(id);
+      if (known) return known;
+      canonical.set(id, r as Row);
+      return r as Row;
+    }
+    return undefined;
+  };
+  const NODE_ID = /^n_[0-9a-f]{12}$/;
+  const resolveAddress = (address: string): Row | undefined => {
+    if (address.startsWith("d_") && isValidId(address, "d")) return rowBy("docs", "_id", address);
+    if (address.startsWith("b_") && isValidId(address, "b")) return rowBy("blocks", "_id", address);
+    if (address.startsWith("n_") && NODE_ID.test(address)) return rowBy("nodes", "_id", address);
+    const doc = rowBy("docs", "_path", referencePath(address));
+    if (doc) return doc;
+    const at = address.indexOf("#");
+    if (at < 0) return undefined;
+    const owner = rowBy("docs", "_path", referencePath(address.slice(0, at)));
+    const fragment = address.slice(at + 1);
+    if (!owner || fragment === "") return undefined;
+    const ids = fragmentBlocks(String(owner.doc_id), fragment);
+    if (ids.length === 0) return undefined;
+    if (ids.length > 1) throw new FilterInvalid(ambiguousAddressMessage(address, ids), "OQX");
+    return rowBy("blocks", "_id", ids[0]!);
+  };
+  // The live blocks a fragment locates in a document, by id: `^name` — the
+  // blocks carrying an `md:anchor` node of that name; anything else — the
+  // headings whose normalized text equals the fragment's (the rule of
+  // `docs_append`'s `section`: an ATX spelling loses its hashes). Exact only.
+  const fragmentBlocks = (docId: string, fragment: string): string[] => {
+    if (fragment.startsWith("^")) {
+      return all(
+        `SELECT DISTINCT n.block_id AS block_id FROM nodes n JOIN blocks b ON b.block_id = n.block_id
+         WHERE n.doc_id = ? AND n.kind = 'md:anchor' AND n.name = ? AND b.deleted_at IS NULL ORDER BY n.block_id`,
+        docId, fragment.slice(1)).map((r) => String(r.block_id));
+    }
+    const needle = /^[ \t]*#/.test(fragment) ? normalizeVisibleText(fragment, "heading") : normalizeText(fragment);
+    return all(`SELECT block_id, text FROM blocks WHERE doc_id = ? AND type = 'heading' AND deleted_at IS NULL ORDER BY block_id`, docId)
+      .filter((r) => normalizeText(String(r.text ?? "")) === needle)
+      .map((r) => String(r.block_id));
+  };
+  const resolve = (value: unknown): unknown => {
+    if (typeof value === "string") {
+      if (resolved.has(value)) return resolved.get(value);
+      const row = resolveAddress(value);
+      resolved.set(value, row);
+      return row;
+    }
+    // Pass-through: a row of any kind this context handed out is itself.
+    if (value !== null && typeof value === "object" && (value as Row)[TARGET]) return value;
+    return undefined;
   };
 
   const self: DataContext = {
@@ -1051,6 +1135,8 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
       return value === ABSENT_SINGLE ? undefined : value;
     },
     identityOf: identity,
+    // `@x` (spec/surface §1.7): the resolver above.
+    resolve,
     // A store-backed equality index for a ROOT SCAN handle on a column or
     // property SQLite indexes (store-index.ts); `undefined` for any other
     // collection (a relation's rows, a lifted array) or path, so the engine
@@ -1058,20 +1144,12 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
     indexFor(collection: unknown, path: readonly string[]): RowIndex | undefined {
       if (collection === null || typeof collection !== "object") return undefined;
       const root = rootScans.get(collection);
-      // The revisions scan has no store index (4.7): the engine builds its own
-      // over the materialized rows (one SELECT per context).
-      if (!root || root.target === "revisions") return undefined;
+      if (!root) return undefined;
       // A bare docs name some document declares as a view (§1.6) has no store
       // index: the properties table holds the authored half only, so the
       // engine builds its own over the rows, whose reads merge the view.
       if (root.target === "docs" && path.length === 1 && !/^[_$]/.test(path[0]!) && viewNames().has(path[0]!)) return undefined;
-      const key = `${root.target}\u0000${JSON.stringify(path)}`;
-      let index = indexes.get(key);
-      if (index === undefined) {
-        index = storeIndexFor(root.target, path, { db, repoId, tag: (rows, t) => tagAll(rows, t), get: getFrom, rows: root.rows, identity }) ?? null;
-        indexes.set(key, index);
-      }
-      return index ?? undefined;
+      return storeIndex(collection, path);
     },
     // Free functions: oqx-js builtins (list/size/has) plus `range(s)`, which
     // coerces a string value to a range so `<point> in range(prop)` tests
@@ -1118,6 +1196,11 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
     },
   };
   return self;
+}
+
+/** The eval error of an address whose fragment locates more than one block (spec/surface §1.7): the address as written and the blocks' ids in id order. */
+export function ambiguousAddressMessage(address: string, ids: readonly string[]): string {
+  return `\`@\` cannot resolve ${JSON.stringify(address)}: the fragment locates ${ids.length} blocks (${ids.join(", ")}) — address one by its id`;
 }
 
 function requireTarget(t: Kind | undefined, want: Target, fn: string): void {

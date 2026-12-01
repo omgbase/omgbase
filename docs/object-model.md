@@ -175,7 +175,9 @@ https://example.com                  →  b_9 —references→ x_(example.com)  
 
 > **Surface:** `query "… follow _out_links { from _dst }"` (traverse the authored graph),
 > `query "… follow refs(before)"` (walk the document references a frontmatter
-> relation holds — `refs(field)` resolves them to live documents; the reverse is
+> relation holds — `refs(field)` resolves them to live documents, and `@field`
+> dereferences one value to its row: a document by path or id, a block or node
+> by id, a block by `path#Heading`; the reverse is
 > `^docs { ^_path in list(before) }`, `^docs` being the repository's documents
 > from inside a row), `links { … }` (the edges as `links` rows — one per
 > relation; the `md:link` node is the occurrence in the text, `_via_id` points at it),

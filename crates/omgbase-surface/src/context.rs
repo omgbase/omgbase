@@ -40,13 +40,15 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::error::SurfaceError;
+use omgbase_format::BlockKind;
+use omgbase_format::text::{normalize_text, normalize_visible_text};
 use omgbase_properties::Bound;
 use omgbase_search::{cosine_bytes, sanitize_fts_query};
-use omgbase_store::{HistoryReader, RevisionQueryRow, SemanticProvider};
+use omgbase_store::{HistoryReader, RevisionQueryRow, SemanticProvider, is_id_ref};
 use oqx::semantics::{builtin_function, builtin_method_with, make_range, string_form};
 use oqx::{
-    CompiledRegex, DataContext, Engine, InMemoryEngine, Object, OqxError, RegexDialect, RowIndex,
-    Value, compile_regex,
+    CompiledRegex, DataContext, Engine, InMemoryEngine, Object, OqxError, RegexDialect, Resolver,
+    RowIndex, Value, compile_regex,
 };
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::{Connection, params_from_iter};
@@ -374,6 +376,49 @@ impl DataContext for Borrowed<'_, '_> {
     fn index_for(&self, collection: &Value, path: &[String]) -> Option<Rc<dyn RowIndex + '_>> {
         self.0.index_for(collection, path)
     }
+    fn resolver(&self) -> Option<&dyn Resolver> {
+        self.0.resolver()
+    }
+}
+
+/// The eval error of an address whose fragment locates more than one block
+/// (`spec/surface` §1.7): the address as written (a JSON string) and the
+/// blocks' ids in id order. The reference's `ambiguousAddressMessage`.
+#[must_use]
+pub fn ambiguous_address_message(address: &str, ids: &[String]) -> String {
+    format!(
+        "`@` cannot resolve {}: the fragment locates {} blocks ({}) — address one by its id",
+        serde_json::Value::String(address.to_owned()),
+        ids.len(),
+        ids.join(", ")
+    )
+}
+
+/// The resolver behind `@` (`spec/surface` §1.7; `spec/oqx` §26). Given one
+/// present, non-list value: a row this context handed out comes back
+/// unchanged (and so does a lazy root scan — a list of rows, which the
+/// reference's engine lifts to the same rows); a string is an address
+/// ([`StoreContext::resolve_address`]), looked up once per run; everything
+/// else — a number, a boolean, any other object — is nothing.
+impl Resolver for StoreContext<'_> {
+    fn resolve(&self, value: &Value) -> oqx::Result<Value> {
+        match value {
+            Value::Str(address) => {
+                if let Some(hit) = self.resolved.borrow().get(address) {
+                    return Ok(hit.clone());
+                }
+                let row = self.resolve_address(address)?;
+                self.resolved
+                    .borrow_mut()
+                    .insert(address.clone(), row.clone());
+                Ok(row)
+            }
+            Value::Object(_) if target_of(value).is_some() || scan_of(value).is_some() => {
+                Ok(value.clone())
+            }
+            _ => Ok(Value::Undefined),
+        }
+    }
 }
 
 fn absent_single() -> Value {
@@ -438,6 +483,11 @@ pub struct StoreContext<'a> {
     /// enclosing row. Lists and objects are decoded afresh, as the reference
     /// does (there a shared object would change what `==` says).
     scalar_props: RefCell<HashMap<PropKey, Value>>,
+    /// The addresses `@` resolved during this run (`spec/surface` §1.7), by
+    /// the address as written — misses included (`Value::Undefined`): the
+    /// store does not change under a query, so each distinct address is one
+    /// lookup however many rows dereference it.
+    resolved: RefCell<HashMap<String, Value>>,
     /// Root scans read during this run, by target: a context lives for one
     /// run, during which the store does not change, so `^docs` read from
     /// every outer row is one SELECT, not one per row.
@@ -676,6 +726,7 @@ impl<'a> StoreContext<'a> {
             rows_root: None,
             regexes: RefCell::new(HashMap::new()),
             scalar_props: RefCell::new(HashMap::new()),
+            resolved: RefCell::new(HashMap::new()),
             scans: RefCell::new(HashMap::new()),
             scans_run: Cell::new(0),
             statements_run: Cell::new(0),
@@ -865,6 +916,105 @@ impl<'a> StoreContext<'a> {
             return lookup("doc_id", r);
         }
         Ok(None)
+    }
+
+    // ---- the resolver behind `@` (spec/surface §1.7, 6.10; spec/oqx §26) ----------------
+
+    /// The live row of `t` whose id column (or, for a document, whose storage
+    /// path) is `value`, or `Undefined`: ONE statement — the text, guards,
+    /// columns and tagging of the store index's probe on that column
+    /// ([`crate::store_index`]; the statement cache serves both) — so the row
+    /// is indistinguishable from a scanned one, a deleted document or another
+    /// repository's row is nothing, and the root is never read.
+    fn row_by(&self, t: Target, probe: &str, value: &str) -> oqx::Result<Value> {
+        let sql = format!(
+            "SELECT {} FROM {} WHERE {} AND {probe} ORDER BY {}",
+            planner::columns(t),
+            planner::from_clause(t),
+            planner::guards(t),
+            planner::order_clause(t)
+        );
+        let params = [
+            SqlValue::Text(self.repo_id.clone()),
+            SqlValue::Text(value.to_owned()),
+        ];
+        Ok(self
+            .one(&sql, &params)?
+            .map_or(Value::Undefined, |row| tag_row(row, t)))
+    }
+
+    /// One address resolved (§1.7): a well-formed `d_` / `b_` / `n_` id is the
+    /// live row with that id; any other string a document path in either
+    /// form; failing that, `path#fragment` is the block the fragment locates
+    /// in that document. Nothing found is `Undefined`; a fragment locating
+    /// more than one block is the eval error naming the address.
+    fn resolve_address(&self, address: &str) -> oqx::Result<Value> {
+        if address.starts_with("d_") && is_id_ref(address, "d") {
+            return self.row_by(Target::Docs, "d.doc_id = ?", address);
+        }
+        if address.starts_with("b_") && is_id_ref(address, "b") {
+            return self.row_by(Target::Blocks, "b.block_id = ?", address);
+        }
+        if crate::read::is_node_id(address) {
+            return self.row_by(Target::Nodes, "n.node_id = ?", address);
+        }
+        let doc = self.row_by(Target::Docs, "d.path = ?", storage_path(address))?;
+        if !doc.is_absent() {
+            return Ok(doc);
+        }
+        let Some((path, fragment)) = address.split_once('#') else {
+            return Ok(Value::Undefined);
+        };
+        if fragment.is_empty() {
+            return Ok(Value::Undefined);
+        }
+        let owner = self.row_by(Target::Docs, "d.path = ?", storage_path(path))?;
+        if owner.is_absent() {
+            return Ok(Value::Undefined);
+        }
+        let ids = self.fragment_blocks(&col_str(&owner, "doc_id"), fragment)?;
+        match ids.as_slice() {
+            [] => Ok(Value::Undefined),
+            [id] => self.row_by(Target::Blocks, "b.block_id = ?", id),
+            _ => Err(OqxError::eval(ambiguous_address_message(address, &ids))),
+        }
+    }
+
+    /// The live blocks a fragment locates in a document, by id: `^name` — the
+    /// blocks carrying an `md:anchor` node of that name; anything else — the
+    /// headings whose normalized text equals the fragment's (the rule of
+    /// `docs_append`'s `section`: an ATX spelling loses its hashes). Exact only.
+    fn fragment_blocks(&self, doc_id: &str, fragment: &str) -> oqx::Result<Vec<String>> {
+        let ids = |rows: Vec<Object>| -> Vec<String> {
+            rows.iter()
+                .filter_map(|r| r.get("block_id").and_then(Value::as_str).map(str::to_owned))
+                .collect()
+        };
+        if let Some(name) = fragment.strip_prefix('^') {
+            return Ok(ids(self.all(
+                "SELECT DISTINCT n.block_id AS block_id FROM nodes n JOIN blocks b ON b.block_id = n.block_id \
+                 WHERE n.doc_id = ? AND n.kind = 'md:anchor' AND n.name = ? AND b.deleted_at IS NULL ORDER BY n.block_id",
+                &[
+                    SqlValue::Text(doc_id.to_owned()),
+                    SqlValue::Text(name.to_owned()),
+                ],
+            )?));
+        }
+        let needle = if fragment.trim_start_matches([' ', '\t']).starts_with('#') {
+            normalize_visible_text(fragment, BlockKind::Heading, 0)
+        } else {
+            normalize_text(fragment)
+        };
+        let rows = self.all(
+            "SELECT block_id, text FROM blocks WHERE doc_id = ? AND type = 'heading' AND deleted_at IS NULL ORDER BY block_id",
+            &[SqlValue::Text(doc_id.to_owned())],
+        )?;
+        Ok(ids(rows
+            .into_iter()
+            .filter(|r| {
+                normalize_text(r.get("text").and_then(Value::as_str).unwrap_or("")) == needle
+            })
+            .collect()))
     }
 
     /// The tagged rows of one store-index probe statement (`store_index`).
@@ -2506,6 +2656,11 @@ impl DataContext for StoreContext<'_> {
 
     fn index_for(&self, collection: &Value, path: &[String]) -> Option<Rc<dyn RowIndex + '_>> {
         crate::store_index::index_for(self, scan_of(collection)?, path)
+    }
+
+    /// `@x` (`spec/surface` §1.7): this context resolves addresses itself.
+    fn resolver(&self) -> Option<&dyn Resolver> {
+        Some(self)
     }
 
     fn identity(&self, row: &Value) -> Value {

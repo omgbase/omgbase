@@ -81,6 +81,8 @@ Every form here is shorthand for an explicit directive (the AST is the explicit 
   ^docs[_path == ^company]!           ≡ … single { … } required: exactly one, else filter_invalid
   _title!                             required: _title, or an error naming the expression (and the row's $key — its _id)
                                        — never a filter, never a coercion (0!, ""! are values); tightest: a!.b vs a.b!
+  @customer  @"/a.md"  @(meta.owner)  the row the VALUE refers to (0.31; see @x under Domain predicates): a path, an id
+                                       or path#Heading; @customer._title is (@customer)._title; nothing there ⇒ absent
   is x / not x                        truthiness of x, and its negation (prefix; \`not\` ≡ \`!\`)
   x is y / x is not y                 identity ($key: a store row's id, else structural) — compares rows, which == does not;
                                        x is null = absent; for scalars is ≡ ==; comparison precedence, no chaining
@@ -107,7 +109,7 @@ via blocks_read/docs_read.
 Every path the surface returns is \`/\`-rooted — the form a reference is
 written in (\`[x](/projects/oqx.md)\`, \`before: [/timeline/kickoff.md]\`): a
 hit's \`_path\`, an edge's \`_dst_path\`, every tool's paths. Every path it
-accepts tolerates both forms (\`/a.md\` or \`a.md\`): tool arguments, \`refs(x)\`,
+accepts tolerates both forms (\`/a.md\` or \`a.md\`): tool arguments, \`refs(x)\`, \`@x\`,
 \`within(...)\`, and a string LITERAL compared with \`_path\`/\`_dst_path\` (on the row,
 or through a row handle: \`_doc._path\`, \`_dst._path\`, \`$it._path\`) by \`==\`/\`!=\` or
 passed to their \`.startsWith(...)\` (it is rooted first, so \`_path == "a.md"\` and
@@ -389,6 +391,33 @@ revisions:  (history as rows — one per stored revision of every document of th
                        _path is already the reference form, so
                        ^docs { ^_path in list(after) } is
                        "the documents whose \`after\` names me".
+  @x                   DEREFERENCE (OQX 0.31): the row the VALUE of x refers to. x is a
+                       name (@customer), a string (@"/a.md"), an outer name (@^owner)
+                       or a parenthesized expression (@(meta.owner)); a suffix applies
+                       to the result: @customer._title is (@customer)._title.
+                       A STRING is an address, read in this order:
+                         "d_…"  "b_…"  "n_…"     the live document, block or node with that id
+                         "/a/b.md"  "a/b.md"     the live document at that path (either form)
+                         "/a.md#Setup"           the heading block whose text is exactly Setup
+                         "/a.md#^ref"            the block carrying the anchor ^ref
+                       A row passes through unchanged (@$it, @_doc, @@x). A number, a
+                       boolean and any other object resolve to nothing. Nothing there
+                       — no such path, id or fragment, a deleted document — is ABSENT,
+                       never the string and never an error: @x._title is absent, a
+                       block over it has no rows, @x! requires the target. A fragment
+                       that matches several blocks IS an error, naming the address.
+                       A LIST lifts pointwise, keeping its length and order:
+                       @jobs { _title values } holds a null where a path dangles,
+                       @jobs? { _title values } drops those, @jobs count counts all.
+                       The result is the row a scan yields, so every _name, relation
+                       and handle reads on it and @a is @b holds for two addresses of
+                       one row. A VIEW is a member of the document it resolves to —
+                       @"/x.md".leads, @"/x.md"._views.total, @customer.leads — and a
+                       "#name" fragment never names a view. It stands wherever a value
+                       or a receiver does, and may head the whole query (one row: one
+                       hit). Each distinct address is looked up once per query.
+                       Older forms still work: refs(x) (documents only; drops what
+                       dangles) and the bracket join ^docs[_path == ^x].
   A HIT IS A STORE ROW: a top-level row that is not a doc/block/node/edge fails
                        (filter_invalid). \`follow before\` over a list of paths
                        reaches the STRINGS — write \`follow refs(before)\`.
@@ -437,7 +466,8 @@ revisions:  (history as rows — one per stored revision of every document of th
             docs { select _path, open where _nodes { ^open: _value where _kind == "md:task" and not checked } }
   joins     ^<t> exists { slug == ^ref }  semi-join; not … exists  anti-join;
             ^nodes single { _kind == "person" and _attrs.id == ^owner_id }  lookup;
-            x in ^keys  membership over a lifted set.
+            x in ^keys  membership over a lifted set;
+            @owner._title  lookup through a path or id the row holds (see @x).
 
 ## select — projection
 
@@ -589,6 +619,10 @@ text()/where prune the candidate set; only order by reweights.
   docs { select _path, n: leads count where _path == "/sales/sales-package-one.md" }
   docs { select former: ^docs[_path == "/sales/sales-package-one.md"].leads { select _title where customer_status == "former" } limit 1 }
   docs { select v: entries(_views) { name: $key, value: $it } where _path == "/sales/sales-package-one.md" }
+  @"/sales/sales-package-one.md".leads { select _title where customer_status == "former" }
+  docs { select name, who: @customer._title where type == "person" }
+  docs { select name, employers: @jobs { @employer._title values } where type == "person" }
+  @"/companies/acme.md#Offices" { select _type, _text, _path }
 
 Common mistake: \`$path\`/\`$id\` — omgbase has no $ names; the engine's location and
 identity are \`_path\`/\`_id\` (a \`$\` name no row carries, with a did-you-mean hint

@@ -735,3 +735,168 @@ fn the_planner_declines_a_query_that_reads_a_view() {
     assert!(plan("docs { select v: _views where type == \"board\" }").is_none());
     assert!(plan("blocks { where _type == \"heading\" and _doc.total == 4 }").is_none());
 }
+
+// ---- dereference (spec/surface §1.7, 6.10) ------------------------------------------------
+
+/// Two repositories in one store: `deref` — companies, a job, three people
+/// whose `customer` holds a path (rooted, bare, dangling), a view on
+/// `/co/acme.md` whose body dereferences — and `other`, one document.
+fn deref_store() -> (Store, String, String) {
+    let mut store = Store::open_in_memory_with_capabilities(
+        Box::new(SequentialMinter::new()),
+        omgbase_store::Capabilities::standard_from_env().expect("OMGBASE_CAPABILITIES"),
+    )
+    .expect("store");
+    let repo = store.create_repo("deref").expect("repo");
+    let other = store.create_repo("other").expect("repo");
+    let acme = format!(
+        "---\ntype: company\ntitle: Acme\ncity: Paris\n---\n# Acme\n\n## Offices\n\nParis. ^hq\n\n{}",
+        view_fence(
+            "staff",
+            "docs { where type == \"person\" and @customer is @\"/co/acme.md\" }"
+        ),
+    );
+    let docs: [(&str, &str); 6] = [
+        ("co/acme.md", &acme),
+        (
+            "co/globex.md",
+            "---\ntype: company\ntitle: Globex\ncity: Berlin\n---\n# Globex\n",
+        ),
+        (
+            "jobs/j1.md",
+            "---\ntype: job\ntitle: Engineer\nemployer: /co/acme.md\n---\n# Engineer\n",
+        ),
+        (
+            "people/ada.md",
+            "---\ntype: person\nname: Ada\ncustomer: /co/acme.md\njobs: [/jobs/j1.md, /jobs/nope.md]\n---\n# Ada\n",
+        ),
+        (
+            "people/ben.md",
+            "---\ntype: person\nname: Ben\ncustomer: co/globex.md\n---\n# Ben\n",
+        ),
+        (
+            "people/cy.md",
+            "---\ntype: person\nname: Cy\ncustomer: /co/nope.md\n---\n# Cy\n",
+        ),
+    ];
+    let items: Vec<BatchItem> = docs
+        .iter()
+        .map(|(p, s)| BatchItem::observed(p, s))
+        .collect();
+    store
+        .observe_batch(&repo, &items, CORPUS_TS, &Config::default())
+        .expect("deref corpus observed");
+    store
+        .observe_batch(
+            &other,
+            &[BatchItem::observed(
+                "co/elsewhere.md",
+                "---\ntype: company\ntitle: Elsewhere\n---\n# Elsewhere\n",
+            )],
+            CORPUS_TS,
+            &Config::default(),
+        )
+        .expect("other corpus observed");
+    (store, repo, other)
+}
+
+/// `@x` asks the store context's resolver. A dereference in a `where` is
+/// never pushed down (it may raise); one in a `select` or `order by` beside a
+/// pushed conjunct is evaluated by the residual context, which carries the
+/// same resolver — so planned must equal in-memory either way. Port of the
+/// reference's "dereference" block.
+#[test]
+fn planned_equals_in_memory_over_dereferences() {
+    let (store, repo, other) = deref_store();
+    let queries = [
+        "@\"/co/acme.md\" { select _title, city }",
+        "@\"/co/acme.md\".staff { select name }",
+        "@\"/co/acme.md#Offices\" { select _text }",
+        "@\"/co/acme.md#^hq\" { select _text }",
+        "docs { select name, who: @customer._title where type == \"person\" }",
+        "docs { select name, who: @customer._title where _path.startsWith(\"people/\") }",
+        "docs { select name, who: @customer._title where _path == \"/people/ada.md\" }",
+        "docs { select name where _path.startsWith(\"people/\") and @customer.city == \"Paris\" }",
+        "docs { select name where _path.startsWith(\"people/\") and @customer! }",
+        "docs { select name where @customer.city == \"Berlin\" }",
+        "docs { select name, employers: @jobs { @employer._title values } where _path.startsWith(\"people/\") }",
+        "docs { select name values where _path.startsWith(\"people/\") order by @customer._title desc, name }",
+        "docs { select name, n: @customer.staff count where _path.startsWith(\"people/\") }",
+        "docs { select _path, same: @_path is $it where _path.startsWith(\"co/\") }",
+        "blocks { select _text, d: @_doc_id._title where _path == \"/co/acme.md\" and _type == \"heading\" }",
+        "nodes { select _name, t: @_block_id._text where _path.startsWith(\"co/\") and _kind == \"md:anchor\" }",
+        "links { select _dst_path, t: @_dst_path._title where _path.startsWith(\"jobs/\") }",
+        "docs count { where _path.startsWith(\"people/\") and @customer }",
+        "docs exists { where @customer.city == \"Paris\" }",
+    ];
+    let mut failures = Vec::new();
+    for q in queries {
+        let planned = run(&store, &repo, q, 100, None, false);
+        let memory = run(&store, &repo, q, 100, None, true);
+        let agree = match (&planned, &memory) {
+            (Ok(p), Ok(m)) => p == m,
+            (Err(p), Err(m)) => p.code == m.code && p.message == m.message,
+            _ => false,
+        };
+        if !agree {
+            failures.push(format!(
+                "{q}\n    planned:   {}\n    in-memory: {}",
+                describe(&planned),
+                describe(&memory)
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} conformance failure(s):\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+
+    // What the scans would find — and nothing of another repository, by path or by id.
+    let json = |repo: &str, q: &str| {
+        run(&store, repo, q, 10, None, false)
+            .expect("runs")
+            .to_json()
+    };
+    assert_eq!(
+        json(
+            &repo,
+            "docs { select @customer._title values where _path.startsWith(\"people/\") }"
+        )["values"],
+        serde_json::json!(["Acme", "Globex", null])
+    );
+    assert_eq!(json(&repo, "@\"/co/elsewhere.md\" count")["count"], 0);
+    assert_eq!(json(&other, "@\"/co/elsewhere.md\" count")["count"], 1);
+    let elsewhere = json(&other, "@\"/co/elsewhere.md\" { select _title }")["hits"][0]["_id"]
+        .as_str()
+        .expect("_id")
+        .to_owned();
+    assert_eq!(json(&repo, &format!("@\"{elsewhere}\" count"))["count"], 0);
+    assert_eq!(json(&other, &format!("@\"{elsewhere}\" count"))["count"], 1);
+}
+
+/// Each distinct address is one keyed lookup per run, misses included: six
+/// document rows reading two addresses run the scan, two lookups and the two
+/// property reads of the one document found — whatever the number of rows.
+#[test]
+fn a_dereference_looks_each_address_up_once_per_run() {
+    use omgbase_surface::StoreContext;
+    use oqx::{Engine, InMemoryEngine};
+    use std::collections::HashMap;
+    let (store, repo, _) = deref_store();
+    let statements = |q: &str| -> usize {
+        let parsed = oqx::parse_string(q).expect("parses");
+        let engine = InMemoryEngine::new(StoreContext::new(store.conn(), &repo, HashMap::new()));
+        engine.run(&parsed, &[]).expect("runs");
+        engine.context().statements_run()
+    };
+    let scan = statements("docs { select _path }");
+    assert_eq!(scan, 1);
+    assert_eq!(
+        statements(
+            "docs { select a: @\"/co/acme.md\"._title, b: @\"/co/nope.md\"._title, c: @\"/co/acme.md\".city }"
+        ),
+        scan + 2 + 2
+    );
+}

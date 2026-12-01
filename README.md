@@ -144,6 +144,8 @@ An OQX bare key (`docs { layer == "canon" }`) queries the authored union (frontm
 
 A document can also declare a **named view**: a fenced code block whose info string is `oqx view #<name>`. On that document the name reads as the result of running the fence's body as an OQX query — produced when it is read, never stored — so `docs { select _path, n: leads count where _path == "/sales/sales-package-one.md" }` counts the rows of the `leads` view that document declares. A name an authored key also defines reads as one list (authored values, then the view's rows); `_views.<name>` is the view alone; `nodes { _kind == "md:view" }` lists every view; `omg run <path>#<name>` runs one (`docs/query-language.md` §2 "Views").
 
+A property that holds a document path is followed with **`@`**, OQX's dereference operator: `docs { select _path, who: @customer._title }` reads the title of the document each `customer` names, `@"/sales/sales-package-one.md".leads { select _title where customer_status == "former" }` starts from a document by its path and reads its view, and `@jobs { @employer._title values }` resolves a list of paths and then each one's own reference. An address is a document path (`/a.md` or `a.md`), a `d_` / `b_` / `n_` id, or `path#Heading` for a block; what is not there is absent, never an error (`docs/query-language.md` §5 "`@x`").
+
 ### Structural query functions
 
 In addition to the OQX query language (`@omgbase/oqx`; see `docs/query-language.md`), the store binding provides format-aware structural functions for the `blocks` target:

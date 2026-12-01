@@ -1,0 +1,1341 @@
+{
+  "suite": "deref",
+  "corpus": {
+    "companies/acme.md": "---\ntype: company\ntitle: Acme\ncity: Paris\n---\n# Acme\n\n## Offices\n\nParis and Lyon. ^hq\n\n## Notes\n\nFirst notes.\n\n## Notes\n\nSecond notes. ^dup\n\nA closing line. ^dup\n\n```oqx view #leads\ndocs { where type == \"person\" and customer == \"/companies/acme.md\" }\n```\n",
+    "companies/globex.md": "---\ntype: company\ntitle: Globex\ncity: Berlin\n---\n# Globex\n",
+    "d_notes.md": "---\ntype: note\ntitle: Notes on ids\n---\nA document whose path begins like an id.\n",
+    "jobs/j1.md": "---\ntype: job\ntitle: Engineer\nemployer: /companies/acme.md\n---\n# Engineer\n",
+    "jobs/j2.md": "---\ntype: job\ntitle: Analyst\nemployer: /companies/globex.md\n---\n# Analyst\n",
+    "notes/c#sharp.md": "---\ntype: note\ntitle: C sharp\n---\n# Sharp\n\nA path that holds a hash.\n",
+    "people/ada.md": "---\ntype: person\nname: Ada\ncustomer_status: former\ncustomer: /companies/acme.md\njobs:\n  - /jobs/j1.md\n  - /jobs/nope.md\n  - /jobs/j2.md\nmixed:\n  - /companies/acme.md\n  - 5\n  - true\n  - companies/globex.md\nn: 5\nflag: true\nmeta:\n  owner: /companies/globex.md\n---\n# Ada\n",
+    "people/ben.md": "---\ntype: person\nname: Ben\ncustomer_status: active\ncustomer: companies/globex.md\njobs:\n  - /jobs/j2.md\n---\n# Ben\n",
+    "people/cy.md": "---\ntype: person\nname: Cy\ncustomer_status: former\n---\n# Cy\n",
+    "people/dee.md": "---\ntype: person\nname: Dee\ncustomer_status: active\ncustomer: /companies/nope.md\njobs: []\n---\n# Dee\n",
+    "sales/sales-package-one.md": "---\ntype: package\ntitle: Package\n---\n# Package\n\n```oqx view #leads\ndocs { where type == \"person\" }\n```\n\n```oqx view #total\ndocs count { where type == \"company\" }\n```\n\n```oqx view #acme_people\ndocs { select name values where type == \"person\" and @customer is @\"/companies/acme.md\" }\n```\n\n```oqx view #employers\ndocs { select name, employers: @jobs? { @employer._title values } where type == \"person\" }\n```\n\n```oqx view #loop\n@\"/sales/sales-package-one.md\".loop count\n```\n\n```oqx view #ambiguous\ndocs { select x: @\"/companies/acme.md#Notes\" where type == \"package\" }\n```\n"
+  },
+  "cases": [
+    {
+      "name": "path-rooted",
+      "notes": "A string that is no id is a document path: the live document row at it. As the source of a whole query the row is the one hit.",
+      "query": "@\"/companies/acme.md\" { select _title, city }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/companies/acme.md",
+            "_title": "Acme",
+            "city": "Paris"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "path-bare",
+      "notes": "Both accepted forms of a path (§1 \"Paths\") name the document.",
+      "query": "@\"companies/acme.md\" { select _title, city }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/companies/acme.md",
+            "_title": "Acme",
+            "city": "Paris"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "path-missing",
+      "notes": "No live document at the path: nothing — a block over it has no rows.",
+      "query": "@\"/companies/nope.md\" { select _title }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "path-missing-is-absent-as-a-value",
+      "notes": "As a value a missing target is absent, and so is anything navigated from it.",
+      "query": "docs { select row: @\"/companies/nope.md\", t: @\"/companies/nope.md\"._title, n: @\"/companies/nope.md\" count where _path == \"/companies/acme.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/companies/acme.md",
+            "n": 0
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "path-missing-required",
+      "notes": "`@x!` requires the target.",
+      "query": "docs { select x: @\"/companies/nope.md\"! where _path == \"/companies/acme.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`@\"/companies/nope.md\"!` is absent on \"d_0\""
+      }
+    },
+    {
+      "name": "path-present-required",
+      "notes": "`@x!` over a present target is the target.",
+      "query": "docs { select t: @\"/jobs/j1.md\"!._title where _path == \"/companies/acme.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/companies/acme.md",
+            "t": "Engineer"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "path-with-a-hash-is-a-document-first",
+      "notes": "The whole string is tried as a document path before it is split at `#`.",
+      "query": "@\"/notes/c#sharp.md\" { select _title }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/notes/c#sharp.md",
+            "_title": "Sharp"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "path-that-looks-like-an-id",
+      "notes": "A string beginning `d_` that is not a well-formed id is a path.",
+      "query": "@\"d_notes.md\" { select _title }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/d_notes.md",
+            "_title": null
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "row-columns-are-the-scan's",
+      "notes": "A resolved row is the row a root scan hands out: every engine name, relation and handle reads on it.",
+      "query": "@\"/jobs/j1.md\" { select _id, _path, _title, _format, _tags, employer, f: _frontmatter.title, blocks: _blocks count, links: _out_links { select _dst_path values }, k: $key }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/jobs/j1.md",
+            "_title": "Engineer",
+            "_format": "markdown",
+            "_tags": null,
+            "employer": "/companies/acme.md",
+            "f": "Engineer",
+            "blocks": 1,
+            "links": [
+              "/companies/acme.md"
+            ],
+            "k": "d_3"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "id-document",
+      "notes": "A well-formed `d_` id: the live document with that id.",
+      "query": "@\"d_0\" { select _path, _title }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/companies/acme.md",
+            "_title": "Acme"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "id-document-missing",
+      "notes": "A well-formed id no live document has: nothing — it is not then read as a path.",
+      "query": "@\"d_zzzzzzz\" { select _path }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "id-block-missing",
+      "notes": "A well-formed block id no live block has: nothing.",
+      "query": "@\"b_zzzzzzz\" count",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "count",
+        "count": 0
+      }
+    },
+    {
+      "name": "id-node-missing",
+      "notes": "A well-formed node id no node has: nothing.",
+      "query": "@\"n_0123456789ab\" count",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "count",
+        "count": 0
+      }
+    },
+    {
+      "name": "member-of-a-reference",
+      "notes": "`customer` is a frontmatter property holding a document path, in either form; a missing key and a dangling path are absent.",
+      "query": "docs { select name, who: @customer._title where type == \"person\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "name": "Ada",
+            "who": "Acme"
+          },
+          {
+            "_id": "d_7",
+            "_path": "/people/ben.md",
+            "name": "Ben",
+            "who": "Globex"
+          },
+          {
+            "_id": "d_8",
+            "_path": "/people/cy.md",
+            "name": "Cy"
+          },
+          {
+            "_id": "d_9",
+            "_path": "/people/dee.md",
+            "name": "Dee"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "reference-in-where",
+      "notes": "A dereference in `where`.",
+      "query": "docs { select name where @customer.city == \"Paris\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "name": "Ada"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "reference-in-order-by",
+      "notes": "A dereference as an `order by` key; a missing target sorts last.",
+      "query": "docs { select name values where type == \"person\" order by @customer._title desc, name }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "values": [
+          "Ben",
+          "Ada",
+          "Cy",
+          "Dee"
+        ]
+      }
+    },
+    {
+      "name": "alias-inside-an-operand",
+      "notes": "A `select` alias inside the operand is substituted.",
+      "query": "docs { select addr: customer, co: @addr._title where type == \"person\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "addr": "/companies/acme.md",
+            "co": "Acme"
+          },
+          {
+            "_id": "d_7",
+            "_path": "/people/ben.md",
+            "addr": "companies/globex.md",
+            "co": "Globex"
+          },
+          {
+            "_id": "d_8",
+            "_path": "/people/cy.md"
+          },
+          {
+            "_id": "d_9",
+            "_path": "/people/dee.md",
+            "addr": "/companies/nope.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "parenthesized-operand",
+      "notes": "A nested property's value through a parenthesized operand.",
+      "query": "docs { select owner: @(meta.owner)._title where name == \"Ada\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "owner": "Globex"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "block-over-one-reference",
+      "notes": "A block over one resolved document is one record.",
+      "query": "docs { select name, co: @customer { _title, city } where type == \"person\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "name": "Ada",
+            "co": {
+              "_title": "Acme",
+              "city": "Paris"
+            }
+          },
+          {
+            "_id": "d_7",
+            "_path": "/people/ben.md",
+            "name": "Ben",
+            "co": {
+              "_title": "Globex",
+              "city": "Berlin"
+            }
+          },
+          {
+            "_id": "d_8",
+            "_path": "/people/cy.md",
+            "name": "Cy",
+            "co": []
+          },
+          {
+            "_id": "d_9",
+            "_path": "/people/dee.md",
+            "name": "Dee",
+            "co": []
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "list-lifts-pointwise",
+      "notes": "A frontmatter list of paths lifts pointwise: the same length, the dangling one an absent in its position.",
+      "query": "docs { select name, n: @jobs count, titles: @jobs { _title values }, present: @jobs? { _title values } where type == \"person\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "name": "Ada",
+            "n": 3,
+            "titles": [
+              "Engineer",
+              null,
+              "Analyst"
+            ],
+            "present": [
+              "Engineer",
+              "Analyst"
+            ]
+          },
+          {
+            "_id": "d_7",
+            "_path": "/people/ben.md",
+            "name": "Ben",
+            "n": 1,
+            "titles": [
+              "Analyst"
+            ],
+            "present": [
+              "Analyst"
+            ]
+          },
+          {
+            "_id": "d_8",
+            "_path": "/people/cy.md",
+            "name": "Cy",
+            "n": 0,
+            "titles": [],
+            "present": []
+          },
+          {
+            "_id": "d_9",
+            "_path": "/people/dee.md",
+            "name": "Dee",
+            "n": 0,
+            "titles": [],
+            "present": []
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "list-of-mixed-values",
+      "notes": "Each member by the rule: a path in either form its document, a number and a boolean nothing.",
+      "query": "docs { select paths: @mixed { _path values }, n: @mixed? count where name == \"Ada\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "paths": [
+              "/companies/acme.md",
+              null,
+              null,
+              "/companies/globex.md"
+            ],
+            "n": 2
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "nested-references",
+      "notes": "Each job of the list resolves its own employer.",
+      "query": "docs { select name, employers: @jobs { @employer._title values } where type == \"person\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "name": "Ada",
+            "employers": [
+              "Acme",
+              null,
+              "Globex"
+            ]
+          },
+          {
+            "_id": "d_7",
+            "_path": "/people/ben.md",
+            "name": "Ben",
+            "employers": [
+              "Globex"
+            ]
+          },
+          {
+            "_id": "d_8",
+            "_path": "/people/cy.md",
+            "name": "Cy",
+            "employers": []
+          },
+          {
+            "_id": "d_9",
+            "_path": "/people/dee.md",
+            "name": "Dee",
+            "employers": []
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "references-of-references",
+      "notes": "The same, over the present members.",
+      "query": "docs { select name, cities: @jobs? { @employer.city values } where name == \"Ada\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "name": "Ada",
+            "cities": [
+              "Paris",
+              "Berlin"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "flatten-over-references",
+      "notes": "A dereference in `flatten`.",
+      "query": "docs { select name, t: j._title where type == \"person\" flatten @jobs? as j }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "name": "Ada",
+            "t": "Engineer"
+          },
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "name": "Ada",
+            "t": "Analyst"
+          },
+          {
+            "_id": "d_7",
+            "_path": "/people/ben.md",
+            "name": "Ben",
+            "t": "Analyst"
+          },
+          {
+            "_id": "d_8",
+            "_path": "/people/cy.md",
+            "name": "Cy"
+          },
+          {
+            "_id": "d_9",
+            "_path": "/people/dee.md",
+            "name": "Dee"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "a-number-resolves-to-nothing",
+      "notes": "A number and a boolean held in data resolve to nothing.",
+      "query": "docs { select a: @n, b: @flag, c: @n count where name == \"Ada\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "c": 0
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "an-object-resolves-to-nothing",
+      "notes": "An object that is no row of this engine — a nested frontmatter map — resolves to nothing.",
+      "query": "docs { select a: @meta, n: @meta count where name == \"Ada\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "n": 0
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "pass-through-a-document-row",
+      "notes": "A row this engine handed out comes back unchanged: `@$it` is the row, `@@x` the document.",
+      "query": "docs { select same: @$it is $it, p: @$it._path, twice: @@customer._title where name == \"Ada\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "same": true,
+            "p": "/people/ada.md",
+            "twice": "Acme"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "pass-through-other-kinds",
+      "notes": "Block, node and revision rows pass through; a list of rows lifts to the same rows.",
+      "query": "docs { select blocks: @_blocks count, nodes: @_nodes count, revisions: @_revisions count, first: @_blocks first { _type } where _path == \"/companies/acme.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/companies/acme.md",
+            "blocks": 9,
+            "nodes": 8,
+            "revisions": 1,
+            "first": {
+              "_type": "heading"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "pass-through-link-rows",
+      "notes": "Link rows pass through.",
+      "query": "docs { select dst: @_out_links { _dst_path values } where _path == \"/jobs/j1.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/jobs/j1.md",
+            "dst": [
+              "/companies/acme.md"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "pass-through-a-reach-through",
+      "notes": "A reach-through's row passes through.",
+      "query": "links { select a: @_dst._title, b: @_doc._title where _doc._path == \"/jobs/j1.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "e_0",
+            "_path": "/jobs/j1.md",
+            "a": "Acme",
+            "b": "Engineer"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "pass-through-a-root-collection",
+      "notes": "A root collection is a list of rows: it lifts to itself.",
+      "query": "docs { select n: @(^docs) count where _path == \"/companies/acme.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/companies/acme.md",
+            "n": 11
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fragment-heading",
+      "notes": "`path#fragment`: the heading block whose text is the fragment.",
+      "query": "@\"/companies/acme.md#Offices\" { select _type, _text, _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_1",
+            "_path": "/companies/acme.md",
+            "_type": "heading",
+            "_text": "Offices"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fragment-heading-bare-path",
+      "notes": "The path half takes either form.",
+      "query": "@\"companies/acme.md#Offices\" { select _text }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_1",
+            "_path": "/companies/acme.md",
+            "_text": "Offices"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fragment-heading-atx",
+      "notes": "An ATX spelling of the heading loses its hashes.",
+      "query": "@\"/companies/acme.md### Offices\" { select _text }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_1",
+            "_path": "/companies/acme.md",
+            "_text": "Offices"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fragment-heading-is-exact",
+      "notes": "Exact match only: another case is another heading.",
+      "query": "@\"/companies/acme.md#offices\" count",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "count",
+        "count": 0
+      }
+    },
+    {
+      "name": "fragment-missing",
+      "notes": "No such fragment: nothing.",
+      "query": "@\"/companies/acme.md#Nowhere\" count",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "count",
+        "count": 0
+      }
+    },
+    {
+      "name": "fragment-of-a-missing-document",
+      "notes": "No such document: nothing.",
+      "query": "@\"/companies/nope.md#Offices\" count",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "count",
+        "count": 0
+      }
+    },
+    {
+      "name": "fragment-empty",
+      "notes": "An empty fragment locates nothing.",
+      "query": "@\"/companies/acme.md#\" count",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "count",
+        "count": 0
+      }
+    },
+    {
+      "name": "fragment-ambiguous",
+      "notes": "A fragment that locates more than one block is the host's eval error, naming the address.",
+      "query": "@\"/companies/acme.md#Notes\" { select _text }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`@` cannot resolve \"/companies/acme.md#Notes\": the fragment locates 2 blocks (b_3, b_5) — address one by its id"
+      }
+    },
+    {
+      "name": "fragment-anchor",
+      "notes": "`#^name`: the block carrying that anchor.",
+      "query": "@\"/companies/acme.md#^hq\" { select _type, _text }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_2",
+            "_path": "/companies/acme.md",
+            "_type": "paragraph",
+            "_text": "Paris and Lyon. ^hq"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fragment-anchor-missing",
+      "notes": "No such anchor: nothing.",
+      "query": "@\"/companies/acme.md#^nope\" count",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "count",
+        "count": 0
+      }
+    },
+    {
+      "name": "fragment-anchor-ambiguous",
+      "notes": "An anchor two blocks carry is ambiguous.",
+      "query": "docs { select x: @\"/companies/acme.md#^dup\"._text where _path == \"/companies/acme.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`@` cannot resolve \"/companies/acme.md#^dup\": the fragment locates 2 blocks (b_6, b_7) — address one by its id"
+      }
+    },
+    {
+      "name": "fragment-is-not-a-view",
+      "notes": "A fragment never names a view: `leads` is no heading of the document, so nothing.",
+      "query": "@\"/sales/sales-package-one.md#leads\" count",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "count",
+        "count": 0
+      }
+    },
+    {
+      "name": "fragment-block-navigates",
+      "notes": "The resolved block is a blocks row: its document, its section.",
+      "query": "@\"/companies/acme.md#Offices\" { select d: _doc._title, s: _section { _name values } }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_1",
+            "_path": "/companies/acme.md",
+            "d": "Acme",
+            "s": [
+              "Acme",
+              "Offices"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "view-through-an-address",
+      "notes": "A view is a member of the resolved document; a block over its rows.",
+      "query": "@\"/sales/sales-package-one.md\".leads { select _title where customer_status == \"former\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "_title": "Ada"
+          },
+          {
+            "_id": "d_8",
+            "_path": "/people/cy.md",
+            "_title": "Cy"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "view-count-through-an-address",
+      "notes": "A consumer over a view reached through an address.",
+      "query": "@\"/sales/sales-package-one.md\".leads count",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "count",
+        "count": 4
+      }
+    },
+    {
+      "name": "views-handle-through-an-address",
+      "notes": "`_views.<name>` on the resolved document.",
+      "query": "docs { select n: @\"/sales/sales-package-one.md\"._views.total, leads: @\"/sales/sales-package-one.md\"._views.leads count where _path == \"/companies/acme.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/companies/acme.md",
+            "n": 2,
+            "leads": 4
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "view-through-a-reference",
+      "notes": "A view of the document a property names.",
+      "query": "docs { select name, leads: @customer.leads { name values } where type == \"person\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "name": "Ada",
+            "leads": [
+              "Ada"
+            ]
+          },
+          {
+            "_id": "d_7",
+            "_path": "/people/ben.md",
+            "name": "Ben",
+            "leads": []
+          },
+          {
+            "_id": "d_8",
+            "_path": "/people/cy.md",
+            "name": "Cy",
+            "leads": []
+          },
+          {
+            "_id": "d_9",
+            "_path": "/people/dee.md",
+            "name": "Dee",
+            "leads": []
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "view-body-dereferences",
+      "notes": "A view whose body uses `@`.",
+      "query": "docs { select who: @\"/sales/sales-package-one.md\".acme_people where _path == \"/companies/acme.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/companies/acme.md",
+            "who": [
+              "Ada"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "view-body-nested-references",
+      "notes": "The nested example as a view.",
+      "query": "docs { select e: @\"/sales/sales-package-one.md\".employers where _path == \"/companies/acme.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/companies/acme.md",
+            "e": [
+              {
+                "name": "Ada",
+                "employers": [
+                  "Acme",
+                  "Globex"
+                ]
+              },
+              {
+                "name": "Ben",
+                "employers": [
+                  "Globex"
+                ]
+              },
+              {
+                "name": "Cy",
+                "employers": []
+              },
+              {
+                "name": "Dee",
+                "employers": []
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "view-cycle-through-an-address",
+      "notes": "A view that dereferences its own document's view is a cycle.",
+      "query": "@\"/sales/sales-package-one.md\".loop count",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "circular view: /sales/sales-package-one.md#loop -> /sales/sales-package-one.md#loop"
+      }
+    },
+    {
+      "name": "view-error-through-an-address",
+      "notes": "An ambiguous address inside a view is that view's error.",
+      "query": "docs { select x: @\"/sales/sales-package-one.md\".ambiguous where _path == \"/companies/acme.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "view /sales/sales-package-one.md#ambiguous: `@` cannot resolve \"/companies/acme.md#Notes\": the fragment locates 2 blocks (b_3, b_5) — address one by its id"
+      }
+    },
+    {
+      "name": "is-over-two-addresses",
+      "notes": "Two addresses of one document are that document: `is` holds; another document is another.",
+      "query": "docs { select forms: @\"/companies/acme.md\" is @\"companies/acme.md\", by_id: @\"d_0\" is @\"/companies/acme.md\", self: @\"/companies/acme.md\" is $it, other: @\"/companies/acme.md\" is @\"/companies/globex.md\", string: @\"/companies/acme.md\" is \"/companies/acme.md\" where _path == \"/companies/acme.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/companies/acme.md",
+            "forms": true,
+            "by_id": true,
+            "self": true,
+            "other": false,
+            "string": false
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "distinct-over-two-addresses",
+      "notes": "`distinct` keeps one row per identity.",
+      "query": "docs { select n: @(\"/companies/acme.md\", \"companies/acme.md\", \"d_0\", \"/companies/globex.md\") count, d: @(\"/companies/acme.md\", \"companies/acme.md\", \"d_0\", \"/companies/globex.md\") distinct { _path values } where _path == \"/companies/acme.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/companies/acme.md",
+            "n": 4,
+            "d": [
+              "/companies/acme.md",
+              "/companies/globex.md"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "distinct-over-data-references",
+      "notes": "The employers of every job, once each.",
+      "query": "docs distinct { @employer._title values where type == \"job\" }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "values": [
+          "Acme",
+          "Globex"
+        ]
+      }
+    },
+    {
+      "name": "literal-address-knows-its-kind",
+      "notes": "A literal document address is a document scope: an unknown bare name is hinted as on `docs`.",
+      "query": "@\"/companies/acme.md\" { select _title, nope }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/companies/acme.md",
+            "_title": "Acme"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `nope`; did you mean `name`?"
+        ]
+      }
+    },
+    {
+      "name": "literal-address-unknown-engine-name",
+      "notes": "And an unknown engine name is refused.",
+      "query": "@\"/companies/acme.md\" { select _nope }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `name`?"
+      }
+    },
+    {
+      "name": "data-reference-gives-no-hint",
+      "notes": "The kind of a row a data-held reference resolves to is not known statically: no hint for a member or a block over it.",
+      "query": "docs { select a: @customer.nope, b: @customer { nope } where name == \"Ada\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "b": {}
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "exists-over-an-address",
+      "notes": "A consumer over an address.",
+      "query": "@\"/companies/acme.md\" exists",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "exists",
+        "exists": true
+      }
+    },
+    {
+      "name": "none-over-a-missing-address",
+      "notes": "`none` over a missing target.",
+      "query": "@\"/companies/nope.md\" none",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "none",
+        "none": true
+      }
+    },
+    {
+      "name": "relation-of-an-address",
+      "notes": "A relation of the resolved document heads the query: its rows are the hits.",
+      "query": "@\"/jobs/j1.md\"._blocks { select _type }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_11",
+            "_path": "/jobs/j1.md",
+            "_type": "heading"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "clause-form",
+      "notes": "The clause form reads a dereference as its source.",
+      "query": "select _title from @\"/sales/sales-package-one.md\".leads where customer_status == \"active\"",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/people/ben.md",
+            "_title": "Ben"
+          },
+          {
+            "_id": "d_9",
+            "_path": "/people/dee.md",
+            "_title": "Dee"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "older-forms-still-work",
+      "notes": "`refs(x)` and a bracket join give the same documents.",
+      "query": "docs { select name, a: @customer._title, b: refs(customer) { _title values }, c: ^docs[_path == ^customer]._title where name == \"Ada\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "name": "Ada",
+            "a": "Acme",
+            "b": [
+              "Acme"
+            ],
+            "c": "Acme"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "id-block",
+      "notes": "A well-formed `b_` id: the live block with that id — the same row its `path#fragment` address names.",
+      "query": "@\"b_1\" { select _type, _text, same: $it is @\"/companies/acme.md#Offices\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_1",
+            "_path": "/companies/acme.md",
+            "_type": "heading",
+            "_text": "Offices",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "id-node",
+      "notes": "A well-formed `n_` id: the node with that id.",
+      "query": "@\"n_7847d4560c86\" { select _kind, _name, b: _block._text }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_7847d4560c86",
+            "_path": "/companies/acme.md",
+            "_kind": "md:anchor",
+            "_name": "hq",
+            "b": "Paris and Lyon. ^hq"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "id-as-a-value",
+      "notes": "An id in value position: the row's members read through it.",
+      "query": "docs { select d: @\"d_1\"._title, b: @\"b_1\"._text, n: @\"n_7847d4560c86\"._name where _path == \"/companies/acme.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/companies/acme.md",
+            "d": "Globex",
+            "b": "Offices",
+            "n": "hq"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "relation-of-a-literal-address-knows-its-kind",
+      "notes": "A relation navigated from a literal address is a scope of the relation's kind: an unknown bare name is hinted as on `blocks`.",
+      "query": "@\"/jobs/j1.md\"._blocks { select _type, nope }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_11",
+            "_path": "/jobs/j1.md",
+            "_type": "heading"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no block in this repository carries a property `nope`; did you mean `_type`?"
+        ]
+      }
+    },
+    {
+      "name": "views-of-a-missing-document",
+      "notes": "A view, and the views handle, of a document that is not there are absent — and so is a view the resolved document does not declare.",
+      "query": "docs { select a: @\"/companies/nope.md\"._views.total, b: @\"/companies/nope.md\".leads, c: @customer._views.total, d: @customer._views.leads count where name == \"Ada\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "d": 1
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "write-selector-shape",
+      "notes": "The clause a write selector uses: documents whose reference resolves.",
+      "query": "docs { select name where type == \"person\" and @customer }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/people/ada.md",
+            "name": "Ada"
+          },
+          {
+            "_id": "d_7",
+            "_path": "/people/ben.md",
+            "name": "Ben"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    }
+  ]
+}

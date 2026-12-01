@@ -49,6 +49,7 @@ import { FROM, guards } from "./sql/scan.js";
 import type { Store } from "../core/store/store.js";
 import { feedStatus } from "../core/store/feed.js";
 import { FilterInvalid } from "../core/filter-invalid.js";
+import { isValidId } from "../core/ids.js";
 
 /** What to do with an unknown bare name on an open kind: record it in `hints` (every read) or refuse the query (a write selector). */
 export type UnknownNames = "hint" | "refuse";
@@ -192,6 +193,9 @@ function kindOfExpr(e: Expr, on: RowKind | null, readDepth: number, byDepth: Rea
       return kindOfPath(k <= 0 ? "root" : byDepth.get(k) ?? null, [e.name]);
     }
     case "member": {
+      // A chain headed by a literal address (`@"/a.md"._blocks`): the address's kind, then the path.
+      const addressed = addressChain(e);
+      if (addressed !== null) return kindOfPath(addressed.kind, addressed.rest);
       const path = dotted(e);
       if (path === null) return null;
       const head = path.head;
@@ -200,6 +204,9 @@ function kindOfExpr(e: Expr, on: RowKind | null, readDepth: number, byDepth: Rea
     }
     // `refs(x)` resolves document references to live document rows (§1.3).
     case "call": return e.recv === null && e.name === "refs" ? "docs" : null;
+    // `@x` (§1.7): the kind of the row an address resolves to is the data's —
+    // unknown — unless the operand is a string LITERAL, whose form names it.
+    case "deref": return addressChain(e)?.kind ?? null;
     // A value-position block with no projection passes its receiver's rows through (then its own `from`).
     case "op": {
       if (e.sub.select.some((it) => it.name !== "$key") || e.sub.values) return null;
@@ -209,6 +216,28 @@ function kindOfExpr(e: Expr, on: RowKind | null, readDepth: number, byDepth: Rea
     }
     default: return null; // a literal, a binding, a tuple (mixed), a template, an operator
   }
+}
+
+/** The kind of the row a literal address names by its form (spec/surface §1.7):
+ * a well-formed `d_` / `b_` / `n_` id its kind, a string with a `#` unknown (a
+ * document path that holds one, or a block in a document), any other string a
+ * document path. */
+export function kindOfAddress(address: string): Kind | null {
+  if (address.startsWith("d_") && isValidId(address, "d")) return "docs";
+  if (address.startsWith("b_") && isValidId(address, "b")) return "blocks";
+  if (/^n_[0-9a-f]{12}$/.test(address)) return "nodes";
+  return address.includes("#") ? null : "docs";
+}
+
+/** A member chain headed by a dereferenced literal address whose kind is known (`@"/a.md"`, `@"/a.md"._blocks`): that kind and the path after it. */
+function addressChain(e: Expr): { kind: Kind; rest: string[] } | null {
+  if (e.kind === "deref") {
+    const kind = e.expr.kind === "lit" && typeof e.expr.value === "string" ? kindOfAddress(e.expr.value) : null;
+    return kind === null ? null : { kind, rest: [] };
+  }
+  if (e.kind !== "member") return null;
+  const inner = addressChain(e.recv);
+  return inner === null ? null : { kind: inner.kind, rest: [...inner.rest, e.name] };
 }
 
 /** A dotted navigation headed by a name. */
