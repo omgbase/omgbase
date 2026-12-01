@@ -127,8 +127,13 @@ struct ReadsView<'n> {
 impl Visitor<'_> for ReadsView<'_> {
     fn enter(&mut self, node: Node<'_>, _ctx: &VisitContext<'_>) -> bool {
         match node {
+            // A string key (`$it["open-leads"]`, `_views["open-leads"]`; oqx
+            // 0.32) names a member as `.name` does.
             Node::Expr(
-                Expr::Ident { name, .. } | Expr::Outer { name, .. } | Expr::Member { name, .. },
+                Expr::Ident { name, .. }
+                | Expr::Outer { name, .. }
+                | Expr::Member { name, .. }
+                | Expr::Lookup { name, .. },
             ) if name == VIEWS_HANDLE || self.names.contains(name) => self.found = true,
             // `_views.<name>` as the runner rewrote it (`crate::query`).
             Node::Expr(Expr::Call { name, .. }) if name == VIEW_METHOD => self.found = true,
@@ -139,8 +144,8 @@ impl Visitor<'_> for ReadsView<'_> {
 }
 
 /// Does the query read a name a view may answer — the `_views` handle, or any
-/// declared view name, as a bare name, a `^` name or a member (`leads`,
-/// `^leads`, `_doc.leads`, `_data.leads`)? Judged over every name in the
+/// declared view name, as a bare name, a `^` name, a member or a string key
+/// (`leads`, `^leads`, `_doc.leads`, `_data.leads`, `$it["open-leads"]`)? Judged over every name in the
 /// tree, at any depth and whatever row it is read from: conservative (a block
 /// attribute that happens to share a view's name counts), never wrong. The
 /// pushdown planner declines such a query whole ([`crate::planner`]): the
@@ -172,6 +177,8 @@ mod tests {
             "docs { select _data.leads }",
             "docs { select x: _views.other }",
             "docs { order by leads count }",
+            "docs { select x: $it[\"leads\"] }",
+            "docs { select x: _views[\"other\"] }",
         ] {
             let q = oqx::parse_string(src).unwrap();
             assert!(reads_view_name(&q, &names()), "{src}");

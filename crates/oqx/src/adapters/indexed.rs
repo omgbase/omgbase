@@ -89,6 +89,11 @@ impl IndexedCollection {
     /// seam, which [`IndexedCollection::context`] wires up.
     pub fn index_for(&self, collection: &Value, path: &[String]) -> Option<Rc<dyn RowIndex>> {
         let [field] = path else { return None };
+        // `$key` is the rows' IDENTITY (the key lookup asks for it, SEMANTICS
+        // §27), never a property: this collection indexes properties only.
+        if field == "$key" {
+            return None;
+        }
         let idx = self.indexes.get(field)?;
         match collection {
             Value::Array(items)
@@ -178,6 +183,10 @@ impl QueryPlanner for IndexedCollection {
         }
         // A dereference anywhere is the fallback context's to answer (SEMANTICS §26).
         if crate::plan::has_deref(query) {
+            return None;
+        }
+        // A key lookup anywhere is the fallback context's too (SEMANTICS §27).
+        if crate::plan::has_lookup(query) {
             return None;
         }
 

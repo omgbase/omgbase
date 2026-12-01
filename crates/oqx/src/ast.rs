@@ -444,6 +444,16 @@ pub enum Expr {
         name: String,
         span: Span,
     },
+    /// `x["name"]` — the key lookup (since 0.32): a bracket whose whole content
+    /// is one string literal. `name` is the decoded string. The receiver's
+    /// VALUE decides what it reads (SEMANTICS §27): over one object the member
+    /// `name`, exactly what `.name` reads; over a collection the first row
+    /// whose `$key` equals `name`.
+    Lookup {
+        recv: Box<Expr>,
+        name: String,
+        span: Span,
+    },
     /// fn / method: `recv` is `None` for a free function `name(args)`.
     Call {
         recv: Option<Box<Expr>>,
@@ -534,6 +544,7 @@ impl Expr {
             | Expr::Outer { span, .. }
             | Expr::Binding { span, .. }
             | Expr::Member { span, .. }
+            | Expr::Lookup { span, .. }
             | Expr::Call { span, .. }
             | Expr::Unary { span, .. }
             | Expr::Required { span, .. }
@@ -563,6 +574,7 @@ impl Expr {
             | Expr::Outer { span, .. }
             | Expr::Binding { span, .. }
             | Expr::Member { span, .. }
+            | Expr::Lookup { span, .. }
             | Expr::Call { span, .. }
             | Expr::Unary { span, .. }
             | Expr::Required { span, .. }
@@ -586,6 +598,7 @@ impl Expr {
             Expr::Outer { .. } => "outer",
             Expr::Binding { .. } => "binding",
             Expr::Member { .. } => "member",
+            Expr::Lookup { .. } => "lookup",
             Expr::Call { .. } => "call",
             Expr::Unary { .. } => "unary",
             Expr::Required { .. } => "required",

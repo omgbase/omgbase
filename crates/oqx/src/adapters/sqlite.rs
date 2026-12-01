@@ -161,6 +161,11 @@ impl<'c> SqliteTable<'c> {
         if crate::plan::has_deref(query) {
             return None;
         }
+        // A key lookup anywhere is the fallback context's too (SEMANTICS §27):
+        // a row's identity is the context's, and the residual's rows are plain.
+        if crate::plan::has_lookup(query) {
+            return None;
+        }
 
         let (pushed, residual) =
             partition_pushable(query.r#where.as_ref(), |e| self.translatable(e));

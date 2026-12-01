@@ -279,6 +279,10 @@ fn expr_may_raise(e: &Expr, target: Target, root: bool) -> bool {
         // `@x` (oqx 0.31) asks the data context's resolver, and raises when the
         // context offers none: never pushed down.
         Expr::Deref { .. } => true,
+        // `x["name"]` (oqx 0.32) reads a member or picks a row by the context's
+        // identity, decided by the receiver's value at run time: never pushed
+        // down.
+        Expr::Lookup { .. } => true,
         Expr::Op(op) => op_may_raise(op, target, root),
         // A regex operator (oqx 0.22) is a `matches` call: an invalid pattern
         // raises, exactly as the call would.

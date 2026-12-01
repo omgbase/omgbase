@@ -188,6 +188,61 @@ fn a_correlated_block_over_repo_docs_probes_sqlite_and_never_runs_the_docs_scan(
     );
 }
 
+/// A key lookup over a root is one id probe (`spec/surface` §1.8):
+/// `docs["<id>"]` never reads the root whole. The identity index is the `_id`
+/// index; the revisions scan has none.
+#[test]
+fn a_key_lookup_over_a_root_is_one_id_probe_and_never_runs_the_scan() {
+    let Some((store, repo)) = alchemy() else {
+        return;
+    };
+    let ctx = StoreContext::new(store.conn(), &repo, HashMap::new());
+    let repo_root = ctx.root_object();
+    let key = vec!["$key".to_owned()];
+    for root in ["docs", "blocks", "nodes", "links"] {
+        assert!(
+            ctx.index_for(&ctx.get(&repo_root, root).unwrap(), &key)
+                .is_some(),
+            "{root}"
+        );
+    }
+    assert!(
+        ctx.index_for(&ctx.get(&repo_root, "revisions").unwrap(), &key)
+            .is_none()
+    );
+    let (id, _, _) = run(
+        &store,
+        &repo,
+        "docs first { select _id values where _path == \"/texts/emerald-tablet.md\" }",
+    );
+    let id = id.to_string();
+    for (q, same, want_scans) in [
+        (
+            format!("docs[\"{id}\"] {{ select _title }}"),
+            format!("docs first {{ select _title where _id == \"{id}\" }}"),
+            0,
+        ),
+        (
+            format!("blocks {{ select t: ^docs[\"{id}\"]._title where _type == \"heading\" }}"),
+            format!(
+                "blocks {{ select t: ^docs[_id == \"{id}\"]._title where _type == \"heading\" }}"
+            ),
+            1,
+        ),
+        (
+            "docs[\"d_nope\"] first { select _title }".to_owned(),
+            "docs first { select _title where _id == \"d_nope\" }".to_owned(),
+            0,
+        ),
+    ] {
+        let (out, scans, naive) = run(&store, &repo, &q);
+        assert_eq!(out, naive, "{q}");
+        assert_eq!(scans, want_scans, "{q}: at most the top-level source");
+        // The same rows as the `_id` predicate finds.
+        assert_eq!(out, run(&store, &repo, &same).0, "{q}");
+    }
+}
+
 #[test]
 fn the_other_targets_are_probed_from_their_indexes() {
     let Some((store, repo)) = alchemy() else {

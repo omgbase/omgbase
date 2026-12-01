@@ -154,6 +154,16 @@ pub(crate) fn index_for<'c, 'a>(
     target: Target,
     path: &[String],
 ) -> Option<Rc<dyn RowIndex + 'c>> {
+    // The key lookup `docs["d_14"]` (`spec/oqx` §27, `spec/surface` §1.8) asks
+    // for an index on the rows' IDENTITY, the path `$key`: every kind is known
+    // by its id column, so the `_id` index is that index (and the revisions
+    // scan, which has none, is scanned).
+    let id_path = ["_id".to_owned()];
+    let path: &[String] = if matches!(path, [key] if key == "$key") {
+        &id_path
+    } else {
+        path
+    };
     // A bare docs name some document declares as a view (`spec/surface` §1.6)
     // has no store index: the properties table holds the authored half only,
     // so the engine builds its own over the rows, whose reads merge the view.

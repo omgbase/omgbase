@@ -57,6 +57,18 @@ export function hasDeref(query: Query): boolean {
   return found;
 }
 
+/** Whether a query holds a key lookup (`x["name"]`, SEMANTICS §27) anywhere. A
+ * planner must DECLINE such a query (return `null` from `plan`): what the key
+ * refers to is decided by the receiver's value at run time — a member of one
+ * object, or the row of a collection known by that `$key` — and a row's
+ * identity belongs to the data context the in-memory engine runs under, which a
+ * plan's residual context does not carry. */
+export function hasLookup(query: Query): boolean {
+  let found = false;
+  visit(query, { enter(node) { if (node.kind === "lookup") found = true; return !found; } });
+  return found;
+}
+
 /** A literal or binding — a value known without a row context. */
 export function isConst(e: Expr): boolean {
   return e.kind === "lit" || e.kind === "binding";

@@ -16,6 +16,8 @@ export const ident = (name: string): Expr => ({ kind: "ident", span: span(), nam
 export const outer = (levels: number, name: string): Expr => ({ kind: "outer", span: span(), levels, name });
 export const binding = (index: number): Expr => ({ kind: "binding", span: span(), index });
 export const member = (recv: Expr, name: string): Expr => ({ kind: "member", span: span(), recv, name });
+/** `recv["name"]` — the key lookup (SEMANTICS §27): the member `name` of one object, or the row of a collection whose `$key` is `name`. */
+export const lookup = (recv: Expr, name: string): Expr => ({ kind: "lookup", span: span(), recv, name });
 /** `a.b.c` from a dotted path. */
 export const path = (first: string, ...rest: string[]): Expr => rest.reduce<Expr>((e, n) => member(e, n), ident(first));
 export const call = (recv: Expr | null, name: string, args: Expr[] = []): Expr => ({ kind: "call", span: span(), recv, name, args });

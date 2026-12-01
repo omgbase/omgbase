@@ -165,6 +165,31 @@ describe("store-backed indexes for correlated blocks over a root scan", () => {
     }
   });
 
+  it("a key lookup over a root is one id probe: `docs[\"<id>\"]` never reads the root whole (spec/surface §1.8)", () => {
+    const ctx = makeStoreContext(store, repoId);
+    const docs = ctx.get(ctx.rootObject!(), "docs");
+    // The identity index IS the `_id` index; the revisions scan has none.
+    expect(ctx.indexFor!(docs, ["$key"])).toBe(ctx.indexFor!(docs, ["_id"]));
+    expect(ctx.indexFor!(ctx.get(ctx.rootObject!(), "blocks"), ["$key"])?.lookupRows).toBeTypeOf("function");
+    expect(ctx.indexFor!(ctx.get(ctx.rootObject!(), "revisions"), ["$key"])).toBeUndefined();
+    const id = String(oqxRun(store, repoId, 'docs first { select _id values where _path == "/texts/emerald-tablet.md" }').values![0]);
+    const cases: [string, string, number][] = [
+      [`docs["${id}"] { select _title }`, `docs { select _title where _id == "${id}" }`, 0],
+      [`blocks { select t: ^docs["${id}"]._title where _type == "heading" }`, `blocks { select t: ^docs[_id == "${id}"]._title where _type == "heading" }`, 1],
+      [`docs["d_nope"] { select _title }`, `docs { select _title where _id == "d_nope" }`, 0],
+    ];
+    for (const [q, same, scans] of cases) {
+      let out!: { result: OqxResult; events: TraceEvent[] };
+      const sql = prepared(store, () => { out = engineRun(store, repoId, q); });
+      expect(sql.filter(isScan), q).toHaveLength(scans); // at most the top-level source
+      expect(sql.some((s) => /d\.doc_id = \? ORDER BY/.test(s)), q).toBe(true);
+      expect(out.events.filter((e) => e.kind === "lookup" && e.path.join() === "$key").length, q).toBeGreaterThan(0);
+      // The same rows as the `_id` predicate finds (one row is one record: `single`).
+      const rows = (r: OqxResult): unknown[] => (r.consumer === "collect" ? r.rows : []);
+      expect(rows(out.result), q).toEqual(rows(engineRun(store, repoId, same, { naive: true }).result));
+    }
+  });
+
   it("typed equality: a number probe reaches val_num, a string val_text, a boolean val_bool; other kinds match nothing", () => {
     const ctx = makeStoreContext(store, repoId);
     const docs = ctx.get(ctx.rootObject!(), "docs");

@@ -239,7 +239,7 @@ export function rebase(e: Expr, name: string): Expr {
       if (e.name.startsWith("$")) return e;
       return member(ident(name), e.name);
     case "lit": case "outer": case "binding": return e;
-    case "member": return { ...e, recv: r(e.recv) };
+    case "member": case "lookup": return { ...e, recv: r(e.recv) };
     case "call": return { ...e, recv: e.recv ? r(e.recv) : null, args: e.args.map(r) };
     case "unary": case "required": case "present": case "deref": return { ...e, expr: r(e.expr) };
     case "binary": case "logical": case "in": return { ...e, left: r(e.left), right: r(e.right) };

@@ -133,6 +133,8 @@ export interface InMemoryEngineOptions {
 
 const RECUR = new Set(["$depth", "$stop", "$leaf", "$frontier", "$ordinal"]);
 const KEY = "$key";
+// The path a context is asked for an index on its rows' IDENTITY by (0.32).
+const KEY_PATH: readonly string[] = [KEY];
 const ROWS = "$rows";
 const HARD_DEPTH_CAP = 8;
 
@@ -1048,6 +1050,9 @@ export class InMemoryEngine implements Engine {
         const r = this.evalExpr(e.recv, scope);
         return r == null ? undefined : this.ctx.get(r, e.name);
       }
+      // `x["name"]` — the key lookup (SEMANTICS §27, since 0.32). The receiver is
+      // read as the context handed it out (row position), and its value decides.
+      case "lookup": return this.lookupKey(this.evalRaw(e.recv, scope), e.name, scope);
       case "call": return this.evalCall(e, scope);
       case "unary": {
         const v = this.evalExpr(e.expr, scope);
@@ -1160,6 +1165,40 @@ export class InMemoryEngine implements Engine {
       }
       // An aggregate (SEMANTICS §24) over the group of the current scope.
     }
+  }
+
+  // The key lookup `recv["name"]` over the receiver's value (SEMANTICS §27),
+  // told apart by §3's cardinality rule:
+  //   • a COLLECTION (an array, or an object the context says is not single) —
+  //     the first row, in collection order, whose `$key` (§16: an entry's key,
+  //     the host's identity, else the structural value) equals the string
+  //     under `==` (§5); absent when none. The row is what a block's `$it`
+  //     would be — an entry's value. A context that offers an index on its
+  //     rows' identity (`indexFor(collection, ["$key"])` with `lookupRows`)
+  //     answers without the collection being read;
+  //   • anything else — the member `name`, read as `.name` reads it: through
+  //     the context's `get` on the VALUE (a lazy stand-in resolved), absent
+  //     from an absent receiver. A scalar has no members, so it is absent too,
+  //     never the scalar-in-row-position error.
+  private lookupKey(recv: unknown, name: string, scope: Scope): unknown {
+    const collection = Array.isArray(recv)
+      || (recv !== null && typeof recv === "object" && !isEntry(recv) && !isRange(recv)
+        && (this.ctx.isSingle ? !this.ctx.isSingle(recv) : Symbol.iterator in recv));
+    if (!collection) {
+      const r = this.ctx.materialize ? this.ctx.materialize(recv) : recv;
+      return r == null ? undefined : this.ctx.get(r, name);
+    }
+    const index = this.ctx.indexFor?.(recv, KEY_PATH);
+    if (index?.lookupRows) {
+      const rows = Array.from(index.lookupRows(name));
+      scope.run.trace?.({ kind: "lookup", path: KEY_PATH, candidates: rows.length });
+      return rows.length > 0 ? this.enter(rows[0], scope).row : undefined;
+    }
+    for (const row of Array.isArray(recv) ? recv : this.ctx.toRows(recv)) {
+      const s = this.enter(row, scope);
+      if (relate("==", this.scopeIdentity(s), name)) return s.row;
+    }
+    return undefined;
   }
 
   // Resolve a name against ONE scope — never its ancestors. A scope provides,
@@ -1371,7 +1410,7 @@ function whereHasRecur(w: Where): boolean {
 function exprHasRecur(e: Expr): boolean {
   switch (e.kind) {
     case "ident": return RECUR.has(e.name);
-    case "member": return exprHasRecur(e.recv);
+    case "member": case "lookup": return exprHasRecur(e.recv);
     case "call": return (e.recv ? exprHasRecur(e.recv) : false) || e.args.some(exprHasRecur);
     case "unary": case "required": case "present": case "deref": return exprHasRecur(e.expr);
     case "binary": case "logical": case "in": return exprHasRecur(e.left) || exprHasRecur(e.right);

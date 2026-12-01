@@ -410,7 +410,9 @@ pub fn rewrite_query(q: &Query, now_ms: i64) -> Query {
     })
 }
 
-/// `<row>._views.<name>` → `<row>.__oqx_view("<name>")` (`spec/surface` §1.6):
+/// `<row>._views.<name>` — and, since 6.11, `<row>._views["<name>"]`, the
+/// spelling a hyphenated view name needs (§1.8) — →
+/// `<row>.__oqx_view("<name>")` (`spec/surface` §1.6):
 /// one view of the row's document, produced alone — the handle `_views` on
 /// its own is the record of every view. The row is the scope's (`_views.x` →
 /// `$it`, `^_views.x` → `^$it`) or whatever `_views` was navigated from
@@ -418,8 +420,10 @@ pub fn rewrite_query(q: &Query, now_ms: i64) -> Query {
 /// ([`crate::context::VIEW_METHOD`]) and falls back to the plain navigation
 /// when the receiver is not a document.
 fn view_member(e: Expr) -> Expr {
-    let Expr::Member { recv, name, span } = e else {
-        return e;
+    let (recv, name, span, key) = match e {
+        Expr::Member { recv, name, span } => (recv, name, span, false),
+        Expr::Lookup { recv, name, span } => (recv, name, span, true),
+        other => return other,
     };
     let row = match *recv {
         Expr::Ident {
@@ -435,6 +439,13 @@ fn view_member(e: Expr) -> Expr {
             name: ref handle,
             ..
         } if handle == VIEWS_HANDLE => *row,
+        other if key => {
+            return Expr::Lookup {
+                recv: Box::new(other),
+                name,
+                span,
+            };
+        }
         other => {
             return Expr::Member {
                 recv: Box::new(other),

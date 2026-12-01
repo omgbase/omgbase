@@ -193,6 +193,16 @@ that holds one declines the query (the "could raise" decline above). A dereferen
 `where` does not stop a plan: the residual context resolves it over the
 produced rows. `deref.json` runs every case planned and in memory.
 
+**Key lookup (6.11, §1.8).** `x["name"]` reads a member or picks a row by the
+context's identity, decided by the receiver's value at run time, so it is
+never translated: a conjunct that holds one stays in memory, and a residual
+`where` that holds one declines the query (the "could raise" decline above —
+a member read through the bracket may be a view, which may raise). A query
+whose **source** is a key lookup (`docs["d_14"] { … }`) is not a root scan
+and is never planned. The view rule above reads a key as it reads a name:
+`$it["open-leads"]` and `_views["open-leads"]` decline as `open-leads` and
+`_views.x` do. `key-lookup.json` runs every case planned and in memory.
+
 ### 1.1 Roots and rows
 
 `docs | blocks | nodes | links | revisions { … }` — the collection heading the
@@ -975,6 +985,19 @@ three tiers of 4.6 — engine attribute, carried authored property, absent name
    (`@"/a.md" { … }` is a `docs` scope, `@"b_1x2y3z4" { … }` a `blocks`
    scope, `@"/a.md"._blocks { … }` a `blocks` scope). The operand itself is
    judged as any expression is.
+6. (6.11, §1.8) **a name read through the string-key bracket is judged as
+   the same name read through `.name`**: `$it["my-kye"]` is the bare
+   `my-kye` (tier 2), `_frontmatter["my-kye"]` the name under the handle
+   (tier 3), `_views["x"]` the name under the views handle (tier 4),
+   `$it["_nope"]` the loud engine-name error (tier 1), `meta["ownr"]` the
+   dotted `meta.ownr`. Two keys are **not names** and are not judged: a key
+   on a **relation's rows** is a row id (`_blocks["b_1"]`; what follows it,
+   and a block over it, is judged against the relation's kind), and a key
+   looked up in an authored **value** — a property that holds a scalar or a
+   list, as opposed to the prefix of a nested map — names an element
+   (`owners["kim"]`). A key on a **root** (`docs["d_14"]`, `^docs["d_14"]`)
+   is a root read like every chain headed by a root name; a block over it is
+   a scope of the root's kind.
 
 **Severity.**
 
@@ -1190,10 +1213,15 @@ value alone, so the three handles take a collision apart. Observed as a
 whole — `entries(_views)`, a projected `_views` — the handle is the record
 *name → value* of every view the document declares, in name order (bytewise;
 as `entries(_frontmatter)` is in key order), and producing it produces them
-all. `entries(_views)` is the one way to a view whose name is no bare OQX
-name: the name grammar is `[A-Za-z_][A-Za-z0-9_-]*`, and a name with a
-hyphen (`open-leads`) is declared, listed as a node and runnable
-(`omg run <path>#open-leads`), but `open-leads` in a query is a subtraction.
+all. A view whose name is no bare OQX name — the name grammar is
+`[A-Za-z_][A-Za-z0-9_-]*`, and `open-leads` in a query is a subtraction — is
+read through the **string-key bracket** (6.11, §1.8): `_views["open-leads"]`
+is that view alone, exactly as `_views.<name>` is for a bare name, and
+`$it["open-leads"]` (or `^docs[…]["open-leads"]`, `@"/x.md"["open-leads"]`) is
+the row's read of the name, with the collision rule above. Such a view is
+also listed by `entries(_views)`, listed as a node and runnable
+(`omg run <path>#open-leads`). Through 6.10 `entries(_views)` and `omg run`
+were the only ways to it.
 
 **The value** is what the view's query yields, in the language's own shapes:
 a collection query → the list of its rows; `count` → a number; `exists` /
@@ -1368,6 +1396,88 @@ member, the nested example, each fragment outcome, views through `@` and
 several addresses of one row, `@` as a whole-query source and as a block
 receiver, the names rules — and by `reads::deref` (a deleted document, by
 path and by id; a write effect's `-> ` expression dereferencing).
+
+### 1.8 Key lookup: `x["name"]` (6.11)
+
+OQX's key lookup (`spec/oqx` GRAMMAR §4, SEMANTICS §27) — a bracket whose
+whole content is one string literal — reads **what the string refers to in
+the value of its receiver**: over one object the member of that name,
+exactly what `.name` reads; over a collection the first row whose `$key`
+equals the string. The language owns the syntax and the rule; this section
+is what the two cases are in a repository. Both store contexts already
+answer them — the member read is the context's `get`, the row's `$key` its
+identity (§1.1) — so the bracket is available wherever omgbase evaluates
+OQX: a query, the body of a view, a write selector, a `-> ` expression.
+
+```
+docs { select k: $it["my-key"], by: meta["created-by"] }       an authored key that is no identifier
+docs { select $it["my-key"] }                                  …projected under its own name
+docs { select f: _frontmatter["my-key"], d: _data["my-key"] }  under a source handle: the authored value alone
+docs { select n: _views["active-workstreams"] count }          a hyphenated view, that view alone
+docs { select ws: $it["active-workstreams"] { select _title } }  …and as the row reads the name
+docs["d_14"] { select _title }                                 the document with that id
+docs { select t: ^docs["d_14"]._title }                        …from inside a row
+@"/notes/alpha.md"["my-key"]                                   a key of the row an address resolves to
+```
+
+**On a row** — a docs, blocks, nodes, links or revisions row, a
+reach-through (`_doc["k"]`), a row an address resolves to (`@x["k"]`) —
+`row["name"]` is `row.name` for every name, with the name written as a
+string: an **authored key** of any spelling (`my-key`, `review-by`, a
+keyword such as `from`), merged with the views of that name on a document
+(§1.6: the authored values first, then the view's rows); an **engine
+name** (`$it["_title"]` is `_title`); a **source handle's** member
+(`_frontmatter["my-key"]`, `_data["my-key"]`, `_inline["my-key"]` — the
+authored value alone, as `_frontmatter.x` is); the **views handle's** member
+(`_views["active-workstreams"]` — that view alone, produced without its
+siblings, as `_views.x` is); a **nested map's** member
+(`meta["created-by"]`; the flattened dotted key reads too,
+`$it["meta.created-by"]`). A name the row does not have is absent.
+
+**On a collection** the key is a **row id**, because a row's `$key` is its
+id (§1.1: `_id` for every kind): over a **root** — `docs["d_14"]`,
+`blocks["b_1x2y3z4"]`, `nodes["n_7181c36533e1"]`, `links[…]`,
+`revisions[…]`, and `^docs["d_14"]` from inside a row — the live row with
+that id in this repository, else absent; over a **relation**
+(`_blocks["b_1"]`, `_out_links["<link id>"]`) the row of that relation with that
+id; over a **view's rows** (a list of rows) likewise. Over an authored
+**list** it is the element equal to the string (`owners["kim"]`, the
+language's rule for a list of strings). It is never a path: a path is an
+**address**, resolved by `@` (§1.7) — `docs["/a.md"]` is absent,
+`@"/a.md"` is the document.
+
+**In row position** the language's cardinality rule applies: the row a key
+names is one row, so `docs["d_14"] { select _title }` as a whole query is
+**one hit** (or none), and `^docs["d_14"] { _title }` in a `select` one
+record. A lone `docs["d_14"]` is not a whole query (`spec/oqx` GRAMMAR §4:
+write `docs["d_14"] { }` or `docs["d_14"] first`). The hit rule of §1.4
+stands: a whole query must yield store rows.
+
+**Cost.** `docs["d_14"]` over a root **does not scan the root**: the engine
+asks the context for an index on the rows' identity (`spec/oqx` §27: the
+index seam, on the path `$key`), and both contexts answer with the store's
+`_id` probe (§1, the equality probes) — one indexed statement per lookup,
+under the scan's own live-row and repository guards; the root is never
+read. The `revisions` root has no store index (§1) and a relation's rows
+are already in memory: those are scanned, in collection order. A member
+read costs what `.name` costs; `_views["name"]` produces one view.
+
+**The planner** never translates a key lookup (§1 "Key lookup"); **unknown
+names** judge the key as the name (§1.5, tier 6); a template literal alone
+in a bracket (`` x[`${name}`] ``) is the language's reserved computed key, a
+parse error (`filter_invalid`).
+
+Pinned by `key-lookup.json` (§6): a hyphenated frontmatter key (projected,
+named by its key, in `where` beside a pushed conjunct, in `order by`), a
+nested map by key and by its dotted key, the three source handles, an
+authored list, a hyphenated view through `_views[…]` and through the row
+(its rows, their identity, absent elsewhere), the collision read through
+the bracket and taken apart by the handles, a sibling view that does not
+parse left unread, a view whose body reads a key, a root row by id (as a
+whole query, with a consumer, missing, not by path, from a row, `is` the
+row a predicate and an address find), a relation row by id, a key through a
+dereference, every unknown-name outcome, the reserved computed key, and a
+compared string staying a predicate.
 
 ## 2. Reads
 
@@ -2262,6 +2372,12 @@ necessary.
   minter's (`d_0` is `companies/acme.md`; node ids are content hashes over
   them). `reads::deref` is the script half: a document deleted between two
   reads, and an `apply` whose effect dereferences in a `-> ` expression.
+- **`key-lookup.json`** (6.11, §1.8): a query suite over **its own corpus**,
+  as `views.json` is (two notes — one with hyphenated frontmatter keys, a
+  nested map, a list, and views with hyphenated names, one of them colliding
+  with an authored key and one that does not parse — and two workstreams).
+  The ids in its queries are the fixture minter's (`d_0` is
+  `notes/alpha.md`, `b_0` its heading).
 - **corpus-backed query cases**: a suite carries `corpus: { "<path>":
   "<source>", … }` (the reference's alchemy repository, 20 documents since
   1.5 — the two `timeline/` milestones carry the `before` / `after` /
@@ -3154,6 +3270,24 @@ both and runs both harnesses.
 
 ## Decisions
 
+- 2026-12-01, surface 6.11: **the string-key bracket is bound** (§1.8;
+  `spec/oqx` 0.32 §27). `row["name"]` reads any member of a row — a
+  hyphenated authored key, an engine name, a member of a handle
+  (`_frontmatter["my-key"]`, `_views["active-workstreams"]`) — and over a
+  root collection the key is the row id (`docs["d_14"]`). Nothing in either
+  context's `get` or identity changed: the language's new node reaches
+  them. Decided in the implementation: **a root lookup is one `_id` probe**
+  — both contexts answer the engine's identity-index request (the path
+  `$key`) with the store's `_id` index, so the root is not scanned;
+  **`_views["name"]` produces one view** (the Rust runner's
+  `_views.<name>` rewrite takes the bracket too); **the planner never
+  translates the bracket** and the view rule reads a key as a name; **the
+  unknown-names pass judges a key as the name**, except a key on a
+  relation's rows (a row id) and a key looked up in an authored scalar or
+  list (an element), which are not names. §1.6's statement that a
+  hyphenated view is reachable only through `entries(_views)` and `omg run`
+  is withdrawn. Fixtures: `key-lookup.json` (new, own corpus). Additive: a
+  minor.
 - 2026-11-30, surface 6.10: **`@` is bound** (§1.7; `spec/oqx` 0.31 §26).
   Both store contexts offer the resolver: a row passes through, a string is
   an id (`d_` / `b_` / `n_`), a document path in either form, or

@@ -591,6 +591,11 @@ where
             name,
             span,
         },
+        Expr::Lookup { recv, name, span } => Expr::Lookup {
+            recv: go(recv)?,
+            name,
+            span,
+        },
         Expr::Call {
             recv,
             name,
@@ -733,7 +738,7 @@ fn alias_refs(it: &SelectItem, index: &HashMap<&str, usize>) -> Vec<String> {
                 }
             }
             Expr::Lit { .. } | Expr::Outer { .. } | Expr::Binding { .. } => {}
-            Expr::Member { recv, .. } => visit(recv, own, index, out),
+            Expr::Member { recv, .. } | Expr::Lookup { recv, .. } => visit(recv, own, index, out),
             Expr::Call { recv, args, .. } => {
                 if let Some(r) = recv {
                     visit(r, own, index, out);

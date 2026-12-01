@@ -34,7 +34,9 @@ destination is that destination's block with the implicit `collect` (`follow
 children { depth 2 }`, `follow ^docs { where … }`). Since 0.31 `@x` is the
 **dereference**: the value of `x` handed to the host, which returns what it
 refers to — `@"/sales/x.md".leads`, `@customer.name`, `@(customer.path)`,
-`@jobs { @employer values }` (below). The TypeScript README's tutorial (§10 "Sugar") and `spec/oqx`
+`@jobs { @employer values }` (below). Since 0.32 a bracket whose whole content
+is one string literal is the **key lookup** — `$it["my-property"]`,
+`meta["created-by"].name`, `rows["r2"] { name }` (below). The TypeScript README's tutorial (§10 "Sugar") and `spec/oqx`
 (`GRAMMAR.md` §4, `SEMANTICS.md`) are the full account; both implementations
 run the same fixtures.
 
@@ -242,6 +244,43 @@ function sees only addresses). `run_query_with` / `execute_with` are
 `run_query` / `execute` over a context you built. The planners decline a query
 that holds a dereference (`plan::has_deref`), so it is always answered in memory
 under the fallback context, which has the resolver.
+
+## Key lookup: `x["name"]`
+
+`x["name"]` (since 0.32, GRAMMAR §4, SEMANTICS §27) — a bracket holding exactly
+one string literal — reads what the string refers to in the value of `x`. It is
+how a property whose name is not an identifier is read (`my-property` is a
+subtraction): `$it["my-property"]`, `meta["created-by"].name`. The syntax
+decides the form; the receiver's **value** decides the meaning, per evaluation:
+
+- over **one object** it is the member with that name, exactly what `.name`
+  reads, through `DataContext::get` — `prefs["theme"]` is `prefs.theme`;
+- over a **collection** (an array, or an object for which
+  `DataContext::is_single` is `false`) it is the **first** row, in collection
+  order, whose `$key` equals the string: an entry's key
+  (`entries(prefs)["theme"]`, the entry's value), an element of a list of
+  strings, or the id `DataContext::identity` names for the context's rows.
+  Plain objects are known by their structural value under `DefaultContext`, so
+  a lookup over them is absent;
+- an **absent or scalar** receiver is absent. It never raises.
+
+Every other bracket keeps its meaning (`x[0]`, `x[name == "k"]`, a bound
+`x[${n}]`). The lookup is a postfix suffix and a navigation step: it chains,
+takes `!` and `?`, and is a receiver wherever `.name` is (`prefs["theme"] { … }`,
+`where $it["line-items"] exists { … }`, `follow $it["next-steps"]`). It is not a
+directive, so a lone `x["k"]` is not a whole query (`x["k"] { }` and `x["k"]
+first` are). An unaliased lookup names its item by its key; a `group by` key
+and a `flatten` take that name only when it is an identifier. A template
+literal alone in a bracket (`` x[`${name}`] ``) is a parse error, reserved for
+a computed key. The node is `Expr::Lookup { recv, name }`
+(`build::lookup`), printed `recv["name"]`.
+
+Over a collection the lookup scans, unless the context offers an index on its
+rows' identity: `index_for(collection, &["$key"])` returning a `RowIndex` that
+implements `lookup_rows`. That one path names the identity, never a property
+spelled `$key`, so a context indexing property paths generically returns `None`
+for it. The planners decline a query that holds a key lookup
+(`plan::has_lookup`).
 
 ## The AST as a contract
 

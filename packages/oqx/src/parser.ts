@@ -562,7 +562,7 @@ class Parser {
       if (t.value.startsWith("$")) this.fail(`a flattened value cannot be bound to a \`$\`-name (\`${t.value}\`) — \`$\` belongs to the language; choose another name`);
       name = this.next().value;
     } else {
-      const key = navKey(expr);
+      const key = bindableNavKey(expr);
       if (key === null) {
         this.failAt(start, `\`flatten ${describe(expr)}\` needs a name (\`flatten ${describe(expr)} as <name>\`) — only a plain navigation names itself by its last segment`);
       }
@@ -617,7 +617,7 @@ class Parser {
     }
     if (!this.canStartValue()) this.fail("expected a group key after `group by` (`group by <name>` or `group by <alias>: <expr>`)");
     const expr = this.parseValueExpr();
-    const name = navKey(expr);
+    const name = bindableNavKey(expr);
     if (name === null) {
       this.failAt(start, `a group key that is not a plain name needs an alias (\`group by key: ${describe(expr)}\`) — the alias is the name the select, \`having\` and \`order by\` read it by`);
     }
@@ -713,7 +713,7 @@ class Parser {
         }
         return;
       case "lit": case "binding": case "outer": return;
-      case "member": this.checkGroupExpr(e.recv, valid, where, inCall); return;
+      case "member": case "lookup": this.checkGroupExpr(e.recv, valid, where, inCall); return;
       case "call":
         if (e.recv) this.checkGroupExpr(e.recv, valid, where, inCall);
         for (const a of e.args) this.checkGroupExpr(a, valid, where, e.recv === null ? e.name : inCall);
@@ -983,11 +983,17 @@ class Parser {
       : { kind: "ident", span: [start, head.end], name: head.value };
     let name = head.value;
     if (levels === 0 && this.at("lparen")) expr = this.parseFreeCall(head.value, start);
-    while (this.at("dot")) {
-      this.next();
-      if (!this.at("ident")) this.fail("expected a property name after '.'");
-      name = this.next().value;
-      expr = { kind: "member", span: this.sp(start), recv: expr, name };
+    for (;;) {
+      if (this.at("dot")) {
+        this.next();
+        if (!this.at("ident")) this.fail("expected a property name after '.'");
+        name = this.next().value;
+        expr = { kind: "member", span: this.sp(start), recv: expr, name };
+      } else if (this.keyBracket() !== null) {
+        // A key lookup is a navigation step (0.32): `prefs["theme"] { … }`.
+        expr = this.parseKeyLookup(expr);
+        name = (expr as Extract<Expr, { kind: "lookup" }>).name;
+      } else break;
     }
     return { expr, name };
   }
@@ -1429,6 +1435,9 @@ class Parser {
   // predicate a `single` (required too, so that zero matches is an error).
   private parseBracket(recv: Expr): Expr {
     if (recv.kind === "lit" || recv.kind === "template") this.fail(`\`${describe(recv)}\` is a literal, not a collection`);
+    // One string literal alone is a key lookup, one template literal alone the
+    // reserved computed key (0.32): neither is a predicate.
+    if (this.keyBracket() !== null) return this.parseKeyLookup(recv);
     const start = recv.span[0];
     const lbracket = this.next().pos; // '['
     let index: Expr | null = null;
@@ -1465,6 +1474,43 @@ class Parser {
       return { kind: "required", span: [start, bang.end], expr: op };
     }
     return { kind: "op", span: [start, subSpan[1]], receiver: recv, op: "first", sub: sub({ where }), countCmp: null, distinct: false };
+  }
+
+  // What the bracket at the cursor is when its WHOLE content is one literal
+  // (GRAMMAR §4 "Brackets", since 0.32): `"string"` for `["name"]` — a key
+  // lookup — and `"template"` for `` [`…`] `` — reserved for computed keys.
+  // `null` for every other bracket (and when the cursor is not at one): a
+  // literal followed by anything (`["a" == "a"]`, `` [`a` + b] ``) is a
+  // predicate as before. Consumes nothing.
+  private keyBracket(): "string" | "template" | null {
+    if (!this.at("lbracket")) return null;
+    const first = this.peekAt(1);
+    if (first?.type === "string") return this.peekAt(2)?.type === "rbracket" ? "string" : null;
+    if (first?.type !== "tmpl_start") return null;
+    // The literal's closing backtick: interpolations may nest literals.
+    let open = 0;
+    for (let i = 1; ; i++) {
+      const t = this.peekAt(i);
+      if (!t || t.type === "eof") return null;
+      if (t.type === "tmpl_start") open++;
+      else if (t.type === "tmpl_end" && --open === 0) return this.peekAt(i + 1)?.type === "rbracket" ? "template" : null;
+    }
+  }
+
+  // A key lookup `recv["name"]` (GRAMMAR §4, since 0.32): the cursor is at a
+  // bracket `keyBracket` recognized. The node spans the receiver through the
+  // `]`; a `!`, a `?`, a navigation, another bracket or a block after it is the
+  // caller's, like any suffix. The template-literal key is refused here, by
+  // name, so that giving it a meaning later changes no query that runs today.
+  private parseKeyLookup(recv: Expr): Expr {
+    if (recv.kind === "lit" || recv.kind === "template") this.fail(`\`${describe(recv)}\` is a literal, not a collection`);
+    const lbracket = this.next(); // '['
+    if (this.at("tmpl_start")) {
+      this.failAt(lbracket.pos, "a template-literal key (`x[`…`]`) is reserved for computed keys and has no meaning yet — a literal key is written with quotes: `x[\"name\"]`");
+    }
+    const key = this.next(); // the string
+    this.next(); // ']'
+    return { kind: "lookup", span: [recv.span[0], this.end()], recv, name: key.value };
   }
 
   // ---- expression Pratt parser ----------------------------------------------
@@ -1742,11 +1788,15 @@ class Parser {
   private parseDerefReceiver(): Expr {
     let expr = this.parseDeref();
     const start = expr.span[0];
-    while (this.at("dot")) {
-      this.next();
-      if (!this.at("ident")) this.fail("expected a property name after '.'");
-      const name = this.next().value;
-      expr = { kind: "member", span: this.sp(start), recv: expr, name };
+    for (;;) {
+      if (this.at("dot")) {
+        this.next();
+        if (!this.at("ident")) this.fail("expected a property name after '.'");
+        const name = this.next().value;
+        expr = { kind: "member", span: this.sp(start), recv: expr, name };
+      } else if (this.keyBracket() !== null) {
+        expr = this.parseKeyLookup(expr); // a key lookup is a navigation step (0.32)
+      } else break;
     }
     return expr;
   }
@@ -1830,7 +1880,7 @@ function exprReadsRows(e: Expr): boolean {
   switch (e.kind) {
     case "ident": return e.name === "$rows";
     case "lit": case "outer": case "binding": return false;
-    case "member": return exprReadsRows(e.recv);
+    case "member": case "lookup": return exprReadsRows(e.recv);
     case "call": return (e.recv ? exprReadsRows(e.recv) : false) || e.args.some(exprReadsRows);
     case "unary": case "required": case "present": case "deref": return exprReadsRows(e.expr);
     case "binary": case "logical": case "in": return exprReadsRows(e.left) || exprReadsRows(e.right);
@@ -1847,7 +1897,7 @@ function whereIdents(w: Where, out: Expr[]): void {
     switch (e.kind) {
       case "ident": out.push(e); return;
       case "lit": case "outer": case "binding": return;
-      case "member": walk(e.recv); return;
+      case "member": case "lookup": walk(e.recv); return;
       case "call": if (e.recv) walk(e.recv); e.args.forEach(walk); return;
       case "unary": case "required": case "present": case "deref": walk(e.expr); return;
       case "binary": case "logical": case "in": walk(e.left); walk(e.right); return;
@@ -1872,6 +1922,9 @@ function navKey(e: Expr): string | null {
     case "ident": return e.name;
     case "outer": return e.name;
     case "member": return e.name;
+    // A key lookup names itself by its key (0.32): `$it["my-property"]` →
+    // "my-property", `meta["created-by"].name` → "name" (the member above).
+    case "lookup": return e.name;
     case "required": case "present": return navKey(e.expr);
     // A dereference names itself by the navigation it resolves (0.31):
     // `@customer` → "customer", `@(meta.owner)` → "owner".
@@ -1879,6 +1932,18 @@ function navKey(e: Expr): string | null {
     default: return null;
   }
 }
+
+// The name a `flatten` or a `group by` key takes from its expression: `navKey`,
+// when it can be READ BACK as a bare name. A key lookup's key is any string
+// (`$it["my-tags"]`), and a name that is not an identifier — or is a reserved
+// word — could not be named by the clauses after it, so it needs the alias.
+function bindableNavKey(e: Expr): string | null {
+  const key = navKey(e);
+  if (key === null) return null;
+  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) && !RESERVED_WORDS.has(key) ? key : null;
+}
+
+const RESERVED_WORDS: ReadonlySet<string> = new Set(["from", "where", "select", "is", "not", "and", "or", "true", "false", "null"]);
 
 // Whether a block's leading run, read as a where tree, is syntactically a
 // predicate (GRAMMAR §2): anything but a bare name, a dotted navigation or a lift
@@ -1892,7 +1957,8 @@ function predicateShaped(w: Where, first: Token): boolean {
 function isNavigation(e: Expr): boolean {
   switch (e.kind) {
     case "ident": case "outer": return true;
-    case "member": return isNavigation(e.recv);
+    // A key lookup is a navigation step (0.32): `{ $it["my-property"] }` projects.
+    case "member": case "lookup": return isNavigation(e.recv);
     // A dereference of a navigation counts as the navigation it resolves (0.31).
     case "deref": return isNavigation(e.expr);
     default: return false;

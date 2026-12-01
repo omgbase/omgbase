@@ -89,6 +89,8 @@ interface Vocabulary {
   present: boolean;
   /** the authored keys (flattened, dotted) and every dotted prefix of them */
   keys: ReadonlySet<string>;
+  /** the authored keys alone — the names that HOLD a value (a scalar or a list), as opposed to the prefixes of a nested map */
+  leaves: ReadonlySet<string>;
   /** the authored keys alone, in `key` order — the nearest-match candidates */
   list: readonly string[];
 }
@@ -161,7 +163,7 @@ function vocabularyOf(store: Store, repoId: string, target: Kind): Vocabulary {
     const segs = k.split(".");
     for (let i = 1; i <= segs.length; i++) keys.add(segs.slice(0, i).join("."));
   }
-  v = { present: list.length > 0 || present(store, repoId, target), keys, list };
+  v = { present: list.length > 0 || present(store, repoId, target), keys, leaves: new Set(list), list };
   c.vocab[target] = v;
   return v;
 }
@@ -184,15 +186,22 @@ function declaredViews(store: Store, repoId: string): readonly string[] {
  * groups of rows of kind `k`, whose only row-yielding name is `rows`. */
 type RowKind = Kind | "root" | { group: Kind | null };
 
+/** One step of a navigation: a name (`.name`, a bare or outer head) or — `key`
+ * — a string-key bracket (`["name"]`, spec/oqx §27). Read on ONE row a key is
+ * the member of that name, exactly as `.name`; read on a COLLECTION it names a
+ * row by its id (§1.8). */
+interface Seg { name: string; key: boolean }
+const seg = (name: string): Seg => ({ name, key: false });
+
 /** The kind of the rows an expression yields when read on rows of `on` (`"root"`: the root scope), or null when unknown. */
 function kindOfExpr(e: Expr, on: RowKind | null, readDepth: number, byDepth: ReadonlyMap<number, RowKind | null>): Kind | null {
   switch (e.kind) {
-    case "ident": return kindOfPath(on, [e.name]);
+    case "ident": return kindOfPath(on, [seg(e.name)]);
     case "outer": {
       const k = readDepth - e.levels;
-      return kindOfPath(k <= 0 ? "root" : byDepth.get(k) ?? null, [e.name]);
+      return kindOfPath(k <= 0 ? "root" : byDepth.get(k) ?? null, [seg(e.name)]);
     }
-    case "member": {
+    case "member": case "lookup": {
       // A chain headed by a literal address (`@"/a.md"._blocks`): the address's kind, then the path.
       const addressed = addressChain(e);
       if (addressed !== null) return kindOfPath(addressed.kind, addressed.rest);
@@ -200,7 +209,7 @@ function kindOfExpr(e: Expr, on: RowKind | null, readDepth: number, byDepth: Rea
       if (path === null) return null;
       const head = path.head;
       const base: RowKind | null = head.kind === "ident" ? on : (readDepth - head.levels <= 0 ? "root" : byDepth.get(readDepth - head.levels) ?? null);
-      return kindOfPath(base, [head.name, ...path.rest]);
+      return kindOfPath(base, [seg(head.name), ...path.rest]);
     }
     // `refs(x)` resolves document references to live document rows (§1.3).
     case "call": return e.recv === null && e.name === "refs" ? "docs" : null;
@@ -230,47 +239,57 @@ export function kindOfAddress(address: string): Kind | null {
 }
 
 /** A member chain headed by a dereferenced literal address whose kind is known (`@"/a.md"`, `@"/a.md"._blocks`): that kind and the path after it. */
-function addressChain(e: Expr): { kind: Kind; rest: string[] } | null {
+function addressChain(e: Expr): { kind: Kind; rest: Seg[] } | null {
   if (e.kind === "deref") {
     const kind = e.expr.kind === "lit" && typeof e.expr.value === "string" ? kindOfAddress(e.expr.value) : null;
     return kind === null ? null : { kind, rest: [] };
   }
-  if (e.kind !== "member") return null;
+  if (e.kind !== "member" && e.kind !== "lookup") return null;
   const inner = addressChain(e.recv);
-  return inner === null ? null : { kind: inner.kind, rest: [...inner.rest, e.name] };
+  return inner === null ? null : { kind: inner.kind, rest: [...inner.rest, { name: e.name, key: e.kind === "lookup" }] };
 }
 
-/** A dotted navigation headed by a name. */
-function dotted(e: Expr): { head: Expr & { kind: "ident" | "outer" }; rest: string[] } | null {
+/** A navigation headed by a name — dotted, or through string-key brackets. */
+function dotted(e: Expr): { head: Expr & { kind: "ident" | "outer" }; rest: Seg[] } | null {
   if (e.kind === "ident" || e.kind === "outer") return { head: e, rest: [] };
-  if (e.kind !== "member") return null;
+  if (e.kind !== "member" && e.kind !== "lookup") return null;
   const inner = dotted(e.recv);
-  return inner === null ? null : { head: inner.head, rest: [...inner.rest, e.name] };
+  return inner === null ? null : { head: inner.head, rest: [...inner.rest, { name: e.name, key: e.kind === "lookup" }] };
 }
 
-/** Follow a dotted path from a row kind through reach-throughs and relations (`_doc._blocks` on a link → blocks). */
-function kindOfPath(on: RowKind | null, path: readonly string[]): Kind | null {
+/** Follow a navigation from a row kind through reach-throughs and relations
+ * (`_doc._blocks` on a link → blocks). A string key on a COLLECTION — a root,
+ * a relation, a group's rows — names one of its rows by id, so the kind stands
+ * (`^docs["d_14"]` → docs, `_blocks["b_1"]._doc` → docs); on one row it is the
+ * member of that name. */
+function kindOfPath(on: RowKind | null, path: readonly Seg[]): Kind | null {
   let cur: RowKind | null = on;
+  let plural = false;
   for (let i = 0; i < path.length; i++) {
-    const seg = path[i]!;
+    const { name, key } = path[i]!;
     if (cur === null) return null;
+    if (key && plural) { plural = false; continue; }
     if (cur === "root") {
-      if (seg === "$it") continue;
-      if (!ROOTS.has(seg)) return null;
-      cur = seg as Kind;
+      if (name === "$it") continue;
+      if (!ROOTS.has(name)) return null;
+      cur = name as Kind;
+      plural = true;
       continue;
     }
     // At a group scope `$rows` yields the grouped rows (their kind); a key is a
     // value the language built, not a row of any kind.
     if (typeof cur === "object") {
-      if (seg !== "$rows" || i !== 0) return null;
+      if (name !== "$rows" || i !== 0) return null;
       cur = cur.group;
+      plural = true;
       continue;
     }
-    if (seg === "$it" && i === 0) continue;
-    const next: Kind | undefined = HANDLES[cur][seg] ?? RELATIONS[cur][seg];
+    if (name === "$it" && i === 0) continue;
+    const handle: Kind | undefined = HANDLES[cur][name];
+    const next: Kind | undefined = handle ?? RELATIONS[cur][name];
     if (next === undefined) return null;
     cur = next;
+    plural = handle === undefined;
   }
   return cur === "root" || typeof cur === "object" ? null : cur;
 }
@@ -313,9 +332,16 @@ interface Verdict {
   handle?: string;
 }
 
-/** Judge a dotted name read on rows of `target`; null = known. */
-function judge(store: Store, repoId: string, target: Kind, path: readonly string[]): Verdict | null {
-  const [head, ...rest] = path as [string, ...string[]];
+/** Judge a navigation read on rows of `target`; null = known. A string key is
+ * judged as the member of the same name (`$it["my-key"]` as `my-key`,
+ * `_frontmatter["my-key"]` as `_frontmatter.my-key`), with the two cases where
+ * the key is not a member at all: on a RELATION it names a row by id and is
+ * skipped (`_blocks["b_1"]._type` judges `_type` against blocks), and in an
+ * authored VALUE — a property that holds a scalar or a list — it names an
+ * element (`judgeAuthored`). */
+function judge(store: Store, repoId: string, target: Kind, path: readonly Seg[]): Verdict | null {
+  const [first, ...rest] = path as [Seg, ...Seg[]];
+  const head = first.name;
   if (head.startsWith("_")) {
     // An engine attribute: what follows it (`_attrs.checked`, `_tags.size`) is the value's own navigation.
     if (ATTRIBUTES[target].has(head)) return null;
@@ -324,11 +350,17 @@ function judge(store: Store, repoId: string, target: Kind, path: readonly string
     // The views handle (§1.6): the name under it is a view some document
     // declares — what follows is the value's own navigation — or the complaint.
     if (target === "docs" && head === VIEWS_HANDLE) {
-      if (rest.length === 0 || declaredViews(store, repoId).includes(rest[0]!)) return null;
-      return { target, name: rest[0]!, why: "view" };
+      if (rest.length === 0 || declaredViews(store, repoId).includes(rest[0]!.name)) return null;
+      return { target, name: rest[0]!.name, why: "view" };
     }
-    const via = HANDLES[target][head] ?? RELATIONS[target][head];
-    if (via !== undefined) return rest.length === 0 ? null : judge(store, repoId, via, rest);
+    const handle = HANDLES[target][head];
+    if (handle !== undefined) return rest.length === 0 ? null : judge(store, repoId, handle, rest);
+    const relation = RELATIONS[target][head];
+    if (relation !== undefined) {
+      // A key on a relation's rows is a row id, not a name of the kind.
+      const under = rest[0]?.key ? rest.slice(1) : rest;
+      return under.length === 0 ? null : judge(store, repoId, relation, under);
+    }
     // Not an engine name of this kind: the closed set is the whole set.
     return { target, name: head, why: "engine" };
   }
@@ -337,16 +369,23 @@ function judge(store: Store, repoId: string, target: Kind, path: readonly string
   return judgeAuthored(store, repoId, target, path);
 }
 
-function judgeAuthored(store: Store, repoId: string, target: Kind, path: readonly string[], handle?: string): Verdict | null {
-  const name = path.join(".");
+function judgeAuthored(store: Store, repoId: string, target: Kind, path: readonly Seg[], handle?: string): Verdict | null {
+  const names = path.map((s) => s.name);
+  const name = names.join(".");
   if (CLOSED.has(target)) return { target, name, why: "closed", ...(handle !== undefined ? { handle } : {}) };
   const v = vocabularyOf(store, repoId, target);
   if (!v.present) return null; // no object of the kind: no vocabulary to judge by
   if (v.keys.has(name)) return null;
+  // A key looked up in an authored VALUE — a property that holds a scalar or a
+  // list (`tags["urgent"]`) — names an element of that value, not a nested
+  // property: known. Under a nested map the key is a member and is judged
+  // (`meta["ownr"]` as `meta.ownr`).
+  const k = path.findIndex((s, i) => i > 0 && s.key);
+  if (k > 0 && v.leaves.has(names.slice(0, k).join("."))) return null;
   // A bare name some document declares as a view is known (§1.6); whatever
   // follows it (`leads.customer_status`) navigates the view's value. Under a
   // source handle the read is the authored one, which a view never answers.
-  if (target === "docs" && handle === undefined && declaredViews(store, repoId).includes(path[0]!)) return null;
+  if (target === "docs" && handle === undefined && declaredViews(store, repoId).includes(path[0]!.name)) return null;
   return { target, name, why: "authored", ...(handle !== undefined ? { handle } : {}) };
 }
 
@@ -498,6 +537,19 @@ export function viewHintMessage(store: Store, repoId: string, name: string): str
 
 // ---- the pass --------------------------------------------------------------
 
+/** The segments of a reference, from its node: the head's name (a `$it` head
+ * dropped, as `references` drops it), then each `.name` and each `["key"]`.
+ * A reference whose node is not such a chain is read off its dotted name. */
+function segments(e: Expr, name: string): Seg[] {
+  const chain = dotted(e);
+  if (chain === null) return name.split(".").map(seg);
+  const all = [seg(chain.head.name), ...chain.rest];
+  // A member written `a.b` whose name holds no dot is one segment; an authored
+  // key is dotted by flattening, so a key holding dots is its segments.
+  const flat = (chain.head.name === "$it" ? all.slice(1) : all).flatMap((s) => (s.key ? s.name.split(".").map((n) => ({ name: n, key: true })) : [s]));
+  return flat.length === 0 ? name.split(".").map(seg) : flat;
+}
+
 /**
  * Judge every name the query reads. Returns the hints (one per unknown bare
  * name of an open kind, first-reference order, deduplicated) under `"hint"`;
@@ -512,7 +564,7 @@ export function checkNames(store: Store, repoId: string, raw: Query, mode: Unkno
     if (ref.scope.steps.length === 0) continue; // a root name
     const kind = kindOfScope(ref.scope.steps);
     if (kind === null) continue;
-    const verdict = judge(store, repoId, kind, ref.name.split("."));
+    const verdict = judge(store, repoId, kind, segments(ref.expr, ref.name));
     if (verdict === null) continue;
     if (verdict.why === "engine") throw new FilterInvalid(engineNameErrorMessage(store, repoId, verdict.target, verdict.name), "OQX");
     if (verdict.why === "closed") throw new FilterInvalid(closedKindErrorMessage(verdict.target, verdict.name, verdict.handle), "OQX");

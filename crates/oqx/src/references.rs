@@ -130,6 +130,12 @@ pub struct Reference<'a> {
     pub scope: ReferenceScope<'a>,
     /// The span of the whole reference (the chain, for a navigation).
     pub span: Span,
+    /// The reference's node: the bare `Ident` / `Outer`, or the outermost
+    /// `Member` / `Lookup` of the chain. `name` joins the chain's segments
+    /// with `.`; a host that must tell a key segment (`rows["r2"]`, a
+    /// `Lookup`, since 0.32) from a member segment — or a key that itself
+    /// holds a `.` — reads the chain here. Not part of the fixture shape.
+    pub expr: &'a Expr,
 }
 
 /// The head of a dotted name: an `ident` or an `outer`.
@@ -149,7 +155,9 @@ fn dotted_name(e: &Expr) -> Option<(Head<'_>, Vec<&str>)> {
             },
             Vec::new(),
         )),
-        Expr::Member { recv, name, .. } => {
+        // A key lookup (0.32) is a navigation step spelled with a bracket: its
+        // key is the next segment of the path, exactly as `.name` is.
+        Expr::Member { recv, name, .. } | Expr::Lookup { recv, name, .. } => {
             let (head, mut path) = dotted_name(recv)?;
             path.push(name);
             Some((head, path))
@@ -291,6 +299,7 @@ fn references_in<'a>(root: Node<'a>) -> Vec<Reference<'a>> {
                 clause,
                 scope: ReferenceScope { depth, steps },
                 span: e.span(),
+                expr: e,
             });
             false
         }

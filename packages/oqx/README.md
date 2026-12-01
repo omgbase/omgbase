@@ -16,7 +16,7 @@ JavaScript tagged template.
 > OQX is a language with more than one implementation; the specification is
 > [`spec/oqx`](https://github.com/omgbase/omgbase/tree/main/spec/oqx). The
 > language version is the package version's `major.minor` (`LANGUAGE_VERSION`,
-> `"0.31"`); the patch digit is this implementation's own.
+> `"0.32"`); the patch digit is this implementation's own.
 > Requirements: Node ≥ 22.13 for `@omgbase/oqx/sqlite`; Node ≥ 22.18 to run the
 > test suite (see [Requirements](#requirements)).
 
@@ -810,6 +810,66 @@ q('@"/jobs/1" { title }');                            // { title: "dev" } — a 
   resolver every `@` is an eval error**, even over an absent operand, so a
   query that depends on resolution never silently reads strings as objects.
 
+### 8g. Key lookup `x["name"]` (0.32)
+
+A bracket whose **whole content is one string literal** is a key lookup. It is
+how a property whose name is not an identifier is read — `my-property` is a
+subtraction, `from` a keyword — and how a row is picked by the key it is known
+by.
+
+```js
+const people = [{
+  name: "ann", "employee-id": 7,
+  meta: { "created-by": { name: "Bo" } },
+  prefs: { theme: "dark", "font-size": 12 },
+  tags: ["x", "y"],
+}];
+const q = (source) => execute(source, { people });
+
+q('people { id: $it["employee-id"], by: meta["created-by"].name }');   // [{ id: 7, by: "Bo" }]
+q('people { a: prefs["theme"], b: prefs.theme }');                     // [{ a: "dark", b: "dark" }] — the same read
+q('people { $it["employee-id"] }');                                    // [{ "employee-id": 7 }] — named by its key
+q('people { size: entries(prefs)["font-size"], tag: tags["y"] }');     // [{ size: 12, tag: "y" }] — a row by its $key
+q('people { v: prefs["nope"], w: name["k"] }');                        // [{}] — a missing key, a scalar receiver: absent
+q('people { who: meta["created-by"] { name } }');                      // [{ who: { name: "Bo" } }] — a block over it
+```
+
+- **The syntax decides the form, the receiver's value decides the meaning**, at
+  run time, by the cardinality rule (§9b):
+  - over **one object** it is the member with that name — exactly what `.name`
+    reads, through the same `DataContext.get` — so `prefs["theme"]` is
+    `prefs.theme`;
+  - over a **collection** it is the **first** row, in collection order, whose
+    `$key` equals the string: an entry's key (`entries(prefs)["theme"]`, the
+    entry's value), an element of a list of strings, or the id a host names for
+    its rows (`identityOf`). Plain objects have no string identity under the
+    default context, so `jobs["r2"]` over them is absent — `jobs[id == "r2"]`
+    is the predicate bracket;
+  - an **absent or scalar** receiver is absent. It never raises.
+- **Every other bracket is unchanged**: `x[0]`, `x[${n}]` (a bound string is
+  still an index, never a key), `x[name == "k"]`, `x["a" == "a"]`.
+- **A postfix suffix and a navigation step.** It chains (`a["b"]["c"]`,
+  `a["b"].c`, `a[0]["k"]`, `a["k"][0]`), takes `!` and `?` (`x["k"]!` is the
+  generic required value), and is a receiver wherever `.name` is one:
+  `prefs["theme"] { … }`, `where $it["line-items"] exists { qty > 1 }`,
+  `follow $it["next-steps"]`, `x["k"] count`. It is not a directive, so a block
+  after it is an ordinary block over the value (`[]` over a missing key, where
+  `jobs[0] { name }` is absent), and a lone `x["k"]` is not a whole query —
+  write `x["k"] { }` or `x["k"] first`.
+- **Naming.** An unaliased lookup is keyed by its key: `people {
+  $it["employee-id"] }` projects `employee-id`, `meta["created-by"].name`
+  projects `name`. A `group by` key and a `flatten` take the key as their name
+  only when it is an identifier (`group by prefs["theme"]`); otherwise they need
+  an alias (`group by k: $it["my-key"]`, `flatten $it["my-tags"] as t`).
+- **A computed key is not part of the language.** The spelling kept for it — a
+  template literal alone in the bracket, `` x[`${name}`] `` — is a parse error
+  today.
+- **Cost.** Over a collection the lookup scans, unless the context offers an
+  index on its rows' identity: `indexFor(collection, ["$key"])` returning a
+  `RowIndex` with `lookupRows` (see [Tier 2](#tier-2--a-custom-datacontext-bind-any-data-model)).
+
+Spec: `spec/oqx/GRAMMAR.md` §4, `SEMANTICS.md` §27.
+
 Spec: `spec/oqx/GRAMMAR.md` §4, `SEMANTICS.md` §26.
 
 ### 9. Recursion: `follow`
@@ -1021,6 +1081,10 @@ oqx`${people} { name, first_job: jobs[0], primary: jobs[pay > 2]! }`
 //   jobs[0]          ≡ jobs first { offset 0 }        (out of range ⇒ absent)
 //   jobs[pay > 2]!   ≡ jobs single { where pay > 2 }!  (zero or many matches ⇒ an eval error)
 
+// A bracket holding one string literal is the key lookup (0.32, §8g): a member
+// of one object, or the row of a collection known by that `$key`.
+oqx`${people} { id: $it["employee-id"], theme: prefs["theme"] }`
+
 // Postfix `!` — required: the value, or an eval error naming the expression
 // (and the row's `$key` when scalar). Never a filter, never a coercion: 0! and ""! are values.
 oqx`${docs} { select id!, title }`            // insist on an identity before a write
@@ -1060,6 +1124,7 @@ select name from ${source} where …              the clause form (pre-0.26): st
 where a == b and rel exists { where … } or not c  predicate tree + nested ops (`&&`/`||`/`!` are accepted synonyms)
 rel { pay > 2 }  /  rel { employer }            a block without a consumer is collect; a leading predicate is where-first, a bare name projects
 rel[p]  /  rel[p]!  /  rel[0]  /  rel[0]!       first match / exactly one (required) / positional / required positional
+x["name"]  /  $it["my-key"]  /  rows["r2"]      key lookup: the member of one object (≡ x.name), or the first row of a collection whose $key is the string; absent otherwise (0.32)
 x!                                               required: the value, or an error when absent (tightest; `a!.b` vs `a.b!`)
 @x  /  @"/a.md".leads  /  @(a.b)  /  @rel { … }  dereference: the host resolves the value (a missing target is absent; a list lifts pointwise; no resolver → error) (0.31)
 is x / not x  /  x is y / x is not y             truthiness (≡ !!x / !x) / identity ($key: the host's, else structural; absent ≡ null)
@@ -1311,6 +1376,16 @@ an option — `new DefaultContext(roots, { resolve })` — and applies the
 pass-through itself, so the function sees only addresses. The shipped planners
 decline a query that holds a dereference (`hasDeref(query)`), so it is always
 answered in memory under the context that has the resolver.
+
+The **key lookup** `x["name"]` (§8g) needs no new member: over one object it
+reads through `get`, and over a collection it compares each row's `$key` —
+`identityOf(row)` when the context names one — with the string. `isSingle` is
+what tells it a lazy handle is a collection. To answer the collection case
+without a scan, return a `RowIndex` with `lookupRows` from
+`indexFor(collection, ["$key"])`: that one path names the rows' **identity**,
+never a property spelled `$key`, so a context that indexes property paths
+generically must return `undefined` for it. The shipped planners decline a
+query that holds a key lookup (`hasLookup(query)`).
 
 The simplest route is to `extends DefaultContext` and `super.callFunction(...)`
 in the fallthrough. Custom calls are never pushed down by the shipped planners;
@@ -1572,7 +1647,9 @@ adapter lives on the `@omgbase/oqx/sqlite` subpath.
   row-dependent expression and evaluate it against the query bindings;
   `hasDeref(query)` says whether a dereference `@` occurs anywhere in the query
   — a planner declines such a query (returns `null`), since only the fallback
-  context knows what an address means; and
+  context knows what an address means; `hasLookup(query)` says the same of a
+  key lookup `x["name"]`, whose collection case compares the context's row
+  identities; and
   `residualQuery(query, residualWhere)` rebuilds the query to scan `ROWS_ROOT`
   with the pushed predicates dropped and projection / order / consumer / bounds
   intact. A planner typically: checks `query.source` names its table (and
@@ -1632,8 +1709,8 @@ adapter lives on the `@omgbase/oqx/sqlite` subpath.
   `codePointLength(s)` — code-point ↔ UTF-16 offsets; `rawSource(strings)` —
   the display source of a template.
 - `build` — the node builders (`build.query`, `build.op`, `build.subquery`,
-  `build.field`, `build.ident`, `build.deref`, …).
-- `LANGUAGE_VERSION` — the `spec/oqx/VERSION` this implementation conforms to (`"0.31"`).
+  `build.field`, `build.ident`, `build.deref`, `build.lookup`, …).
+- `LANGUAGE_VERSION` — the `spec/oqx/VERSION` this implementation conforms to (`"0.32"`).
 
 **Types**
 

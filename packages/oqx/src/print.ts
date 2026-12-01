@@ -69,7 +69,7 @@ const OR = 1, AND = 2, CMP = 3, RANGE = 4, ADD = 5, MUL = 6, UNARY = 7, POSTFIX 
 function prec(e: Expr): number {
   switch (e.kind) {
     case "lit": case "ident": case "outer": case "binding": case "tuple": case "template": case "deref": return PRIMARY;
-    case "member": case "call": case "required": case "present": case "op": return POSTFIX;
+    case "member": case "lookup": case "call": case "required": case "present": case "op": return POSTFIX;
     case "unary": return UNARY;
     // Comparison, identity and the regex operators (0.22) share the cmp level.
     case "binary": return e.op === "+" || e.op === "-" ? ADD : e.op === "*" || e.op === "/" || e.op === "%" ? MUL : CMP;
@@ -133,7 +133,7 @@ function canHeadBlock(e: Expr): boolean {
   switch (e.kind) {
     case "ident": case "outer": case "binding": case "tuple": case "deref": return true;
     case "call": return e.recv === null || chainHead(e.recv);
-    case "member": return chainHead(e.recv);
+    case "member": case "lookup": return chainHead(e.recv);
     case "required": case "present": return chainHead(e.expr);
     case "op": return chainHead(e.receiver);
     default: return false;
@@ -182,7 +182,10 @@ function tail(b: Omit<Body, "select" | "values">): Out[] {
 // clause is always the projection, so the keyword adds nothing there).
 function body(b: Body): Out[] {
   const clauses: Out[] = [];
-  if (b.select.length > 0) clauses.push(projection(b.select, b.values));
+  // The keyword is written in one case (0.32): the leading item is printed
+  // without an alias (`unaliased`, below), and a body that opens with a bare
+  // expression may read as a where-first predicate (`{ jobs[0]["a-b"] }`).
+  if (b.select.length > 0) clauses.push(cat(unaliased(b.select[0]!) ? "select " : "", projection(b.select, b.values)));
   clauses.push(...tail(b));
   return clauses;
 }
@@ -202,7 +205,22 @@ function projection(items: SelectItem[], values: boolean): Out {
 function item(it: SelectItem): Out {
   // An unnamed directive item exists only under `values` (`jobs[0] values`).
   if (it.kind === "collect") return it.name === "" ? op(it.op) : cat(`${it.name}: `, op(it.op));
-  return cat("^".repeat(it.lift), it.name === "" ? "" : `${it.name}: `, expr(it.expr));
+  return cat("^".repeat(it.lift), it.name === "" || unaliased(it) ? "" : `${it.name}: `, expr(it.expr));
+}
+
+// An item whose name cannot be written as an alias (0.32): a key lookup names
+// its item by its key (`$it["my-property"]` is named `my-property`), and a key
+// is any string, while an alias is an identifier. Such an item prints as the
+// bare expression, which names itself again on the way back in.
+function unaliased(it: SelectItem): boolean {
+  return it.kind === "field" && it.name !== "" && !isAliasName(it.name);
+}
+
+const KEYWORDS: ReadonlySet<string> = new Set(["from", "where", "select", "is", "not", "and", "or"]);
+
+/** Whether `name` can stand before a `:` as an alias: an identifier (GRAMMAR §1) that is not a keyword. */
+function isAliasName(name: string): boolean {
+  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) && !KEYWORDS.has(name);
 }
 
 function order(o: OrderSpec): Out {
@@ -283,6 +301,9 @@ function expr(e: Expr): Out {
     case "outer": return ["^".repeat(e.levels) + e.name];
     case "binding": return [e.index];
     case "member": return cat(receiver(e.recv), `.${e.name}`);
+    // A key lookup (0.32): the receiver as a navigation's, the key by the
+    // string-literal rule.
+    case "lookup": return cat(receiver(e.recv), "[", quote(e.name), "]");
     case "call": {
       const args = cat("(", join(e.args.map(expr), ", "), ")");
       return e.recv === null ? cat(e.name, args) : cat(receiver(e.recv), `.${e.name}`, args);

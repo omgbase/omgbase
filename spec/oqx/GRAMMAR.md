@@ -27,7 +27,7 @@ Tokens:
 | number | `digits [ "." digits ] [ ("e"\|"E") ["+"\|"-"] digits ]`. A `.` is a decimal point only when a digit follows, so `1..5` lexes as `1`, `..`, `5` and `1.5..2` as `1.5`, `..`, `2`. A **malformed number is a lex error** whose message names `malformed number`: a trailing decimal point (`1.`, `1.x`), an exponent without digits (`1e`, `1e+`), and a leading-dot numeral (`.5` — write `0.5`; `xs.0` is the same error, since a property name cannot be a digit and there is no index access) [`errors-lex`, `lexing`]. A digits-only number **immediately** followed by `^` (no whitespace) heads an absolute scope reference (`0^docs`, §4; since 0.18) |
 | string | `"…"` or `'…'`, the two quotes interchangeable. Escapes: `\n` `\t` `\r` `\0` and `\<c>` for any other character `<c>` itself (`\"`, `\'`, `\\`). An unterminated string is a lex error |
 | template literal | `` `…` `` — a backtick-delimited string with **interpolations** `${expr}` (since 0.21, §4). The text between the backticks and the interpolations is decoded with the **same escapes as a string** (`\n` `\t` `\r` `\0`, `\<c>` for any other `<c>` itself), so `` \` `` keeps a backtick, `\$` a dollar that no longer opens an interpolation (`\${` is text), `\\` a backslash; **newlines are kept verbatim** (a literal may span lines). A `$` not followed by `{`, a `{` or `}` outside an interpolation, and quotes are ordinary text. An interpolation holds one full value expression — braces inside it are balanced, so it may hold a `{ … }` block or another template literal — and is lexed as ordinary source until the `}` that closes it. An unterminated literal (`unterminated template literal at N`) and an unterminated interpolation (`unterminated ${…} interpolation …`) are lex errors; an empty interpolation `${}` is a parse error naming its offset |
-| punctuation | `(` `)` `{` `}` `[` `]` `,` `:` `.` `^` — `[`/`]` since 0.17 (brackets, §4); `^` is the outer-reference / lift marker, relative (`^^name`) or, after an integer, absolute (`0^name`, §4) |
+| punctuation | `(` `)` `{` `}` `[` `]` `,` `:` `.` `^` — `[`/`]` since 0.17 (brackets, §4; a bracket holding one string literal is a key lookup since 0.32, which is how a property whose name is not an identifier — `my-property` is a subtraction — is named: `$it["my-property"]`); `^` is the outer-reference / lift marker, relative (`^^name`) or, after an integer, absolute (`0^name`, §4) |
 | range | `..` (inclusive) and `...` (exclusive high end), scanned before `.` |
 | operator | `==` `!=` `<=` `>=` `<` `>` `&&` `\|\|` `!` `?` `+` `-` `*` `/` `%` and the regex operators `~` `~*` `!~` `!~*` (since 0.22, §4) — scanned **longest first**, so each is one token: `!=` is one token, so `a! == b` (a required value compared) needs the space (`a!==b` lexes as `a`, `!=`, `=`); `!~` and `!~*` win over `!`, so `name!~"B"` is `name !~ "B"` and not a required `name!` (write `name! ~ "B"` for that); `~*` wins over `~`, so `x~*y` is `x ~* y`, while `*` alone is still multiplication (`x*y`) [`regex-operators`]. `?` (since 0.30) competes with nothing — it was a lex error through 0.29, so no existing text changes meaning |
 | binding | a `${…}` interpolation of the tagged-template form; index `n` names the n-th bound value |
@@ -231,7 +231,10 @@ from where frontier depth follow flatten group by having order by limit offset`.
   navigation it resolves (since 0.31): `{ @customer }`, `{ @customer.name }` and
   `{ @(meta.owner) }` are projections, keyed as §3 `select` says, while a
   dereference of anything else (`{ @"/a.md" }`, `{ @(a, b) }`) is a predicate
-  like the literal or tuple it holds. A bare name stays a projection
+  like the literal or tuple it holds. A **key lookup** is a navigation step
+  (since 0.32): `{ $it["my-property"] }` and `{ meta["created-by"].name }` are
+  projections, while one over anything that is not a navigation
+  (`{ jobs[0]["k"] }`) is a predicate, as `{ jobs[0].pay }` is. A bare name stays a projection
   (`jobs collect { employer }` is unchanged; the bare-field filter is
   `docs { is active }`), and so does the single item of a `values` projection
   whatever its shape (`{ n * 2 values }`, `{ true values }`). Projection plus
@@ -275,7 +278,16 @@ scoperef   = "^" { "^" }                                  ; relative: one scope 
   `owner`, `@customer.name` is `name` as any navigation is — and the same rule
   names a `group by` key and a `flatten` (`flatten @jobs` binds `jobs`); a
   dereference of a literal, a template, a binding or a tuple has no key and
-  needs an alias. (An unaliased item that *begins* with a scope
+  needs an alias. A **key lookup** (since 0.32, §4) is keyed by its key, as a
+  navigation is by its last segment: `$it["my-property"]` projects
+  `my-property`, `prefs["theme"]` projects `theme`, `meta["created-by"].name`
+  projects `name`. A select item takes any key; a `group by` key and a
+  `flatten` take it only when it is spelled as an identifier and is not a
+  reserved word (`group by prefs["theme"]`, `flatten $it["tags"]`), because
+  the name they bind is read back as a bare name by the clauses after them —
+  `group by $it["my-key"]` and `flatten $it["my-tags"]` are the parse errors
+  `… needs an alias …` / `… needs a name …` (write `group by k:
+  $it["my-key"]`, `flatten $it["my-tags"] as t`). (An unaliased item that *begins* with a scope
   reference is a lift, below — `x: ^name` / `x: 0^name` is how an outer
   reference is projected.) Any other unaliased expression (a call,
   arithmetic, a comparison, a bare bracket lookup `jobs[0]`) is a parse error
@@ -598,7 +610,7 @@ grammar; the collection before a body is a receiver (§5), not a value. Preceden
 | add | `+ -` | left-assoc |
 | mul | `* / %` | left-assoc |
 | unary | `!` `-` `is` `not` | prefix, right-assoc (`--5`); `!` has this same precedence in `where` (§3). `is x` ≡ `!!x`, `not x` ≡ `!x` — pure sugar, desugared in the parser (since 0.17) |
-| postfix | `.name` `.name(args)` `name(args)` `x!` `x?` `x[…]` `x <consumer> { … }` `x { … }` `x distinct { … }` | navigation, method call, free-function call (a **reduction** call when the name is one of `count sum min max avg collect first last any all` — ordinary calls since 0.29, below), the required operator, the **present** operator (`x?`, since 0.30, below), a bracket lookup, a value-position directive (`collect`/`first`/`single`, and since 0.24 `count`; the bare brace is the implicit `collect`, since 0.20 in every value position) — left to right, tightest of all: `refs(c)[0]!.name` requires the lookup, `refs(c)[0].name!` the name |
+| postfix | `.name` `x["name"]` `.name(args)` `name(args)` `x!` `x?` `x[…]` `x <consumer> { … }` `x { … }` `x distinct { … }` | navigation, a **key lookup** (`x["name"]`, since 0.32, below), method call, free-function call (a **reduction** call when the name is one of `count sum min max avg collect first last any all` — ordinary calls since 0.29, below), the required operator, the **present** operator (`x?`, since 0.30, below), a bracket lookup, a value-position directive (`collect`/`first`/`single`, and since 0.24 `count`; the bare brace is the implicit `collect`, since 0.20 in every value position) — left to right, tightest of all: `refs(c)[0]!.name` requires the lookup, `refs(c)[0].name!` the name |
 | primary | literal, template literal, identifier, `^…name`, `N^name`, binding, `( expr )`, `( expr, expr, … )`, `@operand` | `@operand` is a **dereference** (below; since 0.31): the sigil binds to the primary it is affixed to, tighter than every suffix; `N^name` is the absolute spelling of an outer reference (below; since 0.18); two or more comma-separated expressions in parentheses are a **tuple** (below; since 0.20), one is grouping; a template literal `` `…${expr}…` `` is a string value (below; since 0.21) |
 
 ```
@@ -619,13 +631,16 @@ head     = primary | ident "(" args ")"                     ; a free-function ca
 redname  = "count" | "sum" | "min" | "max" | "avg" | "collect" | "first" | "last" | "any" | "all"
                                                             ; reserved (§1); one argument, the collection
 suffix   = "." ident [ "(" args ")" ]                       ; navigation, method call
+         | keylookup                                         ; key lookup (0.32)
          | "!"                                               ; required (0.17)
          | "?"                                                ; present (0.30)
          | bracket                                           ; lookup (0.17)
          | ("collect" | "first" | "single" | "count") [ "distinct" ] [ "{" body "}" ]   ; value-position directive (0.17; `count` 0.24; the block omitted ≡ `{ }`, 0.26: `jobs first.pay`, `n: jobs count`)
          | [ "distinct" ] "{" body "}"                        ; ≡ collect [distinct] { body }   (0.20)
+keylookup = "[" string "]"                                 ; the WHOLE content is ONE string literal, either quote (0.32)
 bracket  = "[" ( integer | binding ) "]" [ "!" ]            ; positional
-         | "[" where "]" [ "!" ]                             ; predicate
+         | "[" where "]" [ "!" ]                             ; predicate — any content that is not one lone string or template literal
+                                                             ; "[" template "]" is RESERVED: a parse error (the computed key, below)
 primary  = number | string | "true" | "false" | "null"
          | template                                  ; a template literal (0.21)
          | ident                                     ; a property of the CURRENT scope only
@@ -866,6 +881,8 @@ collection`). What is inside decides the form, **syntactically**:
 
 | Written | Means | |
 | --- | --- | --- |
+| `x["name"]`, one string literal and nothing else | the **key lookup** | since 0.32, below; its own node, not sugar |
+| `` x[`…`] ``, one template literal and nothing else | a parse error | **reserved** for the computed key (since 0.32, below) |
 | `x[n]`, `n` an integer literal or a `${…}` binding | `x first { offset n }` | positional; out of range is absent; a binding must evaluate to a non-negative integer, else the `offset` eval error |
 | `x[n]!` | `(x first { offset n })!` | required positional |
 | `x[p]`, anything else | `x first { where p }` | the first match or absent; `p` is a full `where` tree (consumer tests, `!`, groups), read in the rows' scope with `^` the enclosing row — exactly the block it desugars to |
@@ -873,9 +890,59 @@ collection`). What is inside decides the form, **syntactically**:
 
 A negative literal (`x[-1]`) is a parse error (`negative indices are not
 supported`), and so is a non-integer one (`x[1.5]`: `an index is a non-negative
-integer literal or a binding`). Every bracket desugars in the parser to the
-directive it means (AST.md §2): there is no bracket node, `print` writes the
-directive, and the directive's span covers the sugar as written.
+integer literal or a binding`). Every positional and predicate bracket
+desugars in the parser to the directive it means (AST.md §2): there is no
+bracket node for them, `print` writes the directive, and the directive's span
+covers the sugar as written.
+
+**The key lookup** (since 0.32). A bracket whose **whole content is one string
+literal** — either quote style, the escapes of §1 decoded — is a key lookup:
+
+```
+$it["my-property"]            the hyphenated property of the current row
+meta["created-by"].name       navigate on from it
+prefs["theme"]                the same as prefs.theme
+entries(prefs)["theme"]       the entry whose key is "theme"
+rows["r2"]                    the row whose $key is "r2"
+x["k"]!                       required
+x["k"] { name }               a block over what the key refers to
+```
+
+The form is decided by the syntax alone and the meaning by the **receiver's
+value**, at run time (SEMANTICS §27): over one object it is the member with
+that name — exactly what `.name` reads, so `prefs["theme"]` is `prefs.theme`,
+and it is how a name that is not an identifier is written (`my-property` is a
+subtraction; a keyword or a literal word is not a name) — and over a collection
+it is the first row whose `$key` is the string. Every other bracket keeps its
+meaning: `x["a" == "a"]`, `x[name == "k"]`, `x[0]`, `x[${binding}]`, and a bound
+string (`x[${s}]` is positional; a binding is never source text, §1). Through
+0.31 a lone string in a bracket was the predicate bracket over an always-true
+`where` (`x first { where "k" }`, the first row).
+
+It is a **postfix suffix** and a **navigation step**: it chains with every
+other suffix (`a["b"]["c"]`, `a["b"].c`, `a.b["c"]`, `a["k"][0]`, `a[0]["k"]`,
+`refs(x)["k"]`, `@addr["k"]`), takes the postfix `!` and `?` (`x["k"]!` is the
+generic required value — an eval error when the lookup is absent — not the
+predicate bracket's `single`), and stands wherever `.name` does, a receiver
+included (§5): `prefs["theme"] { name }`, `where $it["line-items"] exists { qty
+> 1 }`, `follow $it["next-steps"]`, `x["k"] count`, `x["k"] first`. It is **not
+a directive**, so the 0.26 merge below never applies to it: a block after it is
+an ordinary block over the value the key refers to, shaped by that value's
+cardinality (SEMANTICS §3) — one record over an object, a list over a list,
+`[]` over an absent one — exactly as a block after `x.k` is. For the same
+reason a lone `x["k"]` is not a whole query (`people[age > 40]` is one because
+it is a directive); `x["k"] { }` and `x["k"] first` are. Like every bracket it
+does not apply to a literal (`"abc"["k"]` is `… is a literal, not a collection`).
+The AST node is `lookup` (AST.md); `print` writes `recv["name"]`.
+
+**The computed key is reserved** (since 0.32). A bracket whose whole content is
+one **template literal** — `` x[`${name}`] ``, `` x[`k`] `` — is the parse error
+`` a template-literal key (`x[`…`]`) is reserved for computed keys … a literal
+key is written with quotes: `x["name"]` ``. It is the spelling kept for a key
+computed from the row, and refusing it now means that giving it that meaning
+later changes no query that runs today (through 0.31 it was the always-true
+predicate, like the lone string). A template literal that is not alone in the
+bracket is an ordinary predicate operand (`` x[`a` == name] ``). [`key-lookup`]
 
 **A projection block over a lookup is the lookup's projection** (since 0.26).
 `jobs[0] { name }` ≡ `jobs first { name offset 0 }`, `jobs[p] { name, pay }` ≡
@@ -919,16 +986,20 @@ is deliberately narrower than an expression:
 
 ```
 receiver = binding
-         | [ scoperef ] ident [ "(" args ")" ] { "." ident }
+         | [ scoperef ] ident [ "(" args ")" ] { step }
          | "(" expr "," expr { "," expr } ")"                  ; a tuple (0.20)
-         | deref { "." ident }                                 ; a dereference, navigated (0.31)
+         | deref { step }                                      ; a dereference, navigated (0.31)
+step     = "." ident | keylookup                               ; a key lookup is a navigation step (0.32)
 ```
 
 That is: a binding; a dotted navigation whose head is a bare name, an outer
 reference (`^people`, `^^root.rel`, `0^people`, `0^$it.docs`), or a
 free-function call (`entries(prefs)`); a tuple (`(mom, dad) { name }`, §4); or
 a dereference, optionally navigated (`@jobs { … }`, `@"/a.md".leads count { … }`,
-`follow @next`, §4; since 0.31). Method calls, operators, and the literal words `true`/`false`/`null` are not
+`follow @next`, §4; since 0.31). A **key lookup** is a navigation step in any of
+them (since 0.32): `prefs["theme"] { c }`, `$it["line-items"] count { }`,
+`entries(prefs)["theme"] { c }`, `@addr["leads"] { name }`, `follow
+$it["next-steps"]`. Method calls, operators, and the literal words `true`/`false`/`null` are not
 receivers. A directive is recognized when the receiver is immediately followed
 by `{`, `distinct {`, or a consumer word — with `{` / `distinct {` after it, or
 alone (since 0.26 the omitted block is the empty block: `jobs first`, `jobs
@@ -965,7 +1036,8 @@ Every failure is an `OqxError` with a `stage`:
   §3: an expression with no `as`, a duplicate name, a reserved, literal or
   `$`-name after `as`; and (since 0.31) the dereference errors of §4: a
   detached `@`, an `@` with no operand, a number, literal word or keyword as
-  its operand, `@name(args)`. **Retired in 0.29** with the aggregate category: a bare
+  its operand, `@name(args)`; and (since 0.32) the reserved template-literal
+  key `` x[`…`] `` of §4. **Retired in 0.29** with the aggregate category: a bare
   row field at the group scope (now its per-row list), an aggregate outside the
   post-group clauses or in an ungrouped body, a nested aggregate, `distinct` on
   `any`/`all`, and an aggregate in a `flatten`.

@@ -102,7 +102,8 @@ reference's roots record. [`outer-refs`, `absolute-refs`]
 A name the scope lacks is **absent**. Present-but-falsy values are ordinary
 values. `^name` reads from exactly one scope out per caret; past the root it is
 absent. `.name` navigates the value to its left; navigating from absent yields
-absent, never an error (`a.b.c` on `{}` is absent). `^$it` is the enclosing
+absent, never an error (`a.b.c` on `{}` is absent). `x["name"]` over one
+object is the same read by a name written as a string (§27, since 0.32). `^$it` is the enclosing
 row; `^people` from a top-level row is the named root `people`.
 [`outer-refs`, `projection`]
 
@@ -927,12 +928,12 @@ a range in a result (§1); a binding out of range (§22); `sum`/`avg` over a
 present non-number (§24); a dereference under a data context that offers no
 resolver (§26), and whatever a host's resolver raises for a target it
 considers ambiguous or malformed. A `flatten` never raises on the value it splits
-(§25). Evaluation is otherwise
+(§25), and a key lookup never raises of itself (§27). Evaluation is otherwise
 total: absent navigation, arithmetic over absent, comparisons over absent or
 mismatched types, membership in a non-container, and `range()` of a bad string
 all yield a value (absent or `false`), never an error.
 [`errors-lex`, `errors-parse`, `errors-eval`, `logical`, `regex`, `cardinality`,
-`group-by`, `deref`]
+`group-by`, `deref`, `key-lookup`]
 
 ## 24. Grouping and reductions (since 0.24; reductions became ordinary collection functions in 0.29)
 
@@ -1239,3 +1240,71 @@ has `refs` (README): a string is looked up in `refs` (nothing when it is not a
 key), a non-list object is returned unchanged, and every other value — a
 number, a boolean, an inner list — resolves to nothing. A case without `refs`
 runs under a context with **no resolver** (rule 2). [`deref`]
+
+## 27. Key lookup: `x["name"]` (since 0.32)
+
+`x["name"]` — a bracket whose whole content is one string literal (GRAMMAR §4)
+— reads **what the string refers to in the value of `x`**. The syntax decides
+that it is a key lookup; the receiver's value decides, at run time, what the
+key refers to, by the cardinality rule of §3 (in row position a list is a
+collection, any other object is one row). The rules, in order:
+
+1. **The receiver is evaluated** in the scope the lookup stands in, so its own
+   errors come first.
+2. **An absent receiver is absent** (missing or `null`), as navigating from
+   absent is (§2).
+3. **Over one object: the member with that name.** Exactly what `.name` reads
+   — an own property (§2), through the same data-context `get` — so
+   `prefs["theme"]` is `prefs.theme` and `$it["my-property"]` is the property
+   no identifier can spell. A missing member is absent. The string is the
+   whole name: `x["a.b"]` reads the one property `a.b`, never `x.a.b`. Like
+   `.name`, it reads the object and nothing else: `$it["n"]` is the row's own
+   property `n`, not a lift, a `flatten` binding or an intrinsic of the scope
+   (§2 steps 2–5 belong to the bare name).
+4. **Over a collection: the row the string refers to** — the **first** row, in
+   collection order, whose `$key` (§16: an entry's key, the host's identity
+   for its rows, else the row's structural value) **equals the string under
+   `==`** (§5); absent when no row has it. That is `x first { where $key ==
+   "name" }`, and the result is the row as a block's `$it` would be: an
+   entry's **value** (§21), so `entries(prefs)["theme"]` is the value
+   `prefs.theme` holds; an element of a list of strings equal to the key
+   (`tags["b"]` is `"b"` or absent — a string's structural identity is
+   itself); the host's row known by that id. Equality is typed (§5), so only a
+   **string** identity matches: over plain objects with no host identity —
+   whose `$key` is the object itself — and over rows known by a number, a key
+   lookup is absent. A `$key:` projection (§16) names rows inside its own
+   body; the records it yields are plain records, so a lookup over them
+   compares their structural identity like any other list's. When two rows
+   share the key, the first wins.
+5. **A scalar receiver is absent** — a string, a number, a boolean has no
+   members (§2), exactly as `.name` on a scalar is absent. It is **not** the
+   §3 "scalar in row position" error: a key lookup navigates a value, it does
+   not source rows from it.
+6. **The result is a value like any other.** It may be navigated (`x["k"].n`),
+   looked up again (`x["a"]["b"]`), required with the postfix `!` (§5b:
+   `` `x["k"]!` is absent ``), filtered with `?` (§5c), and in row or receiver
+   position it is coerced by §3: `x["k"] { name }` is one record over an
+   object, a list over a list, `[]` over an absent one, and the scalar error
+   over a scalar — what a block over `x.k` is.
+
+The lookup is **total**: it never raises of itself (§23). Which of rules 3 and
+4 applies is decided per evaluation by the value, never by the syntax, so one
+query text may read a member on one row and pick a row on another. A host says
+which of its objects are collections (§3, `DataContext.isSingle`); under the
+reference `DefaultContext` every array is a collection and every other object
+one row, so an **array's own index properties are not reachable by a key
+lookup** (`xs["0"]` looks for a row whose `$key` is `"0"`; `xs[0]` is the
+positional bracket).
+
+**Cost** (portability, not semantics). Over a collection the lookup is a scan
+in collection order unless the host can answer it: an implementation asks the
+data context for an equality index on the rows' **identity** — the existing
+index seam, on the one-segment path `$key` (the reference's
+`indexFor(collection, ["$key"])`, the Rust `index_for`) — and, when the context
+returns one that yields rows, takes the first row it yields. A context that
+offers none is scanned. The path `$key` names the identity, never a property
+spelled `$key` (§2: no such property is reachable by name).
+
+A **computed key is not part of the language** (0.32): the key is a literal.
+The spelling reserved for it is a template literal alone in the bracket
+(`` x[`${name}`] ``), a parse error today (GRAMMAR §4). [`key-lookup`]

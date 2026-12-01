@@ -896,7 +896,7 @@ impl Parser {
             }
             self.next().value
         } else {
-            match nav_key(&expr) {
+            match bindable_nav_key(&expr) {
                 Some(key) => key.to_owned(),
                 None => {
                     let shown = describe(Node::Expr(&expr));
@@ -999,7 +999,7 @@ impl Parser {
             );
         }
         let expr = self.parse_value_expr()?;
-        let Some(name) = nav_key(&expr).map(str::to_owned) else {
+        let Some(name) = bindable_nav_key(&expr).map(str::to_owned) else {
             return self.fail_at(
                 start,
                 format!(
@@ -1207,7 +1207,7 @@ impl Parser {
                 )
             }
             Expr::Lit { .. } | Expr::Binding { .. } | Expr::Outer { .. } => Ok(()),
-            Expr::Member { recv, .. } => again(recv),
+            Expr::Member { recv, .. } | Expr::Lookup { recv, .. } => again(recv),
             Expr::Call {
                 recv, name, args, ..
             } => {
@@ -1682,17 +1682,27 @@ impl Parser {
         if levels == 0 && self.at(TokType::LParen) {
             expr = self.parse_free_call(name.clone(), start)?;
         }
-        while self.at(TokType::Dot) {
-            self.next();
-            if !self.at(TokType::Ident) {
-                return self.fail("expected a property name after '.'");
+        loop {
+            if self.at(TokType::Dot) {
+                self.next();
+                if !self.at(TokType::Ident) {
+                    return self.fail("expected a property name after '.'");
+                }
+                name = self.next().value;
+                expr = Expr::Member {
+                    recv: Box::new(expr),
+                    name: name.clone(),
+                    span: self.sp(start),
+                };
+            } else if self.key_bracket().is_some() {
+                // A key lookup is a navigation step (0.32): `prefs["theme"] { … }`.
+                expr = self.parse_key_lookup(expr)?;
+                if let Expr::Lookup { name: key, .. } = &expr {
+                    name = key.clone();
+                }
+            } else {
+                break;
             }
-            name = self.next().value;
-            expr = Expr::Member {
-                recv: Box::new(expr),
-                name: name.clone(),
-                span: self.sp(start),
-            };
         }
         Ok((expr, name))
     }
@@ -2312,6 +2322,72 @@ impl Parser {
         )
     }
 
+    // What the bracket at the cursor is when its WHOLE content is one literal
+    // (GRAMMAR §4 "Brackets", since 0.32): `Str` for `["name"]` — a key lookup
+    // — and `Template` for `` [`…`] `` — reserved for computed keys. `None`
+    // for every other bracket (and when the cursor is not at one): a literal
+    // followed by anything (`["a" == "a"]`, `` [`a` + b] ``) is a predicate as
+    // before. Consumes nothing.
+    fn key_bracket(&self) -> Option<KeyBracket> {
+        if !self.at(TokType::LBracket) {
+            return None;
+        }
+        let kind_at = |n: usize| self.peek_at(n).map(|t| t.kind);
+        match kind_at(1)? {
+            TokType::Str => (kind_at(2) == Some(TokType::RBracket)).then_some(KeyBracket::Str),
+            TokType::TmplStart => {
+                // The literal's closing backtick: interpolations may nest literals.
+                let mut open = 0usize;
+                let mut i = 1;
+                loop {
+                    match kind_at(i)? {
+                        TokType::Eof => return None,
+                        TokType::TmplStart => open += 1,
+                        TokType::TmplEnd => {
+                            open -= 1;
+                            if open == 0 {
+                                return (kind_at(i + 1) == Some(TokType::RBracket))
+                                    .then_some(KeyBracket::Template);
+                            }
+                        }
+                        _ => {}
+                    }
+                    i += 1;
+                }
+            }
+            _ => None,
+        }
+    }
+
+    // A key lookup `recv["name"]` (GRAMMAR §4, since 0.32): the cursor is at a
+    // bracket `key_bracket` recognized. The node spans the receiver through
+    // the `]`; a `!`, a `?`, a navigation, another bracket or a block after it
+    // is the caller's, like any suffix. The template-literal key is refused
+    // here, by name, so that giving it a meaning later changes no query that
+    // runs today.
+    fn parse_key_lookup(&mut self, recv: Expr) -> Result<Expr> {
+        if matches!(recv, Expr::Lit { .. } | Expr::Template { .. }) {
+            return self.fail(format!(
+                "`{}` is a literal, not a collection",
+                describe(Node::Expr(&recv))
+            ));
+        }
+        let lbracket = self.next().pos; // '['
+        if self.at(TokType::TmplStart) {
+            return self.fail_at(
+                lbracket,
+                "a template-literal key (`x[`…`]`) is reserved for computed keys and has no meaning yet — a literal key is written with quotes: `x[\"name\"]`",
+            );
+        }
+        let key = self.next().value; // the string
+        self.next(); // ']'
+        Ok(Expr::Lookup {
+            span: Span::new(recv.span().start, self.end()),
+            recv: Box::new(recv),
+            name: key,
+        })
+    }
+
     // A bracket suffix on `recv` (GRAMMAR §4): `[n]` / `[${…}]` is positional —
     // `recv first { offset n }` — and anything else a predicate —
     // `recv first { where p }`; a trailing `!` makes the index required and the
@@ -2322,6 +2398,11 @@ impl Parser {
                 "`{}` is a literal, not a collection",
                 describe(Node::Expr(&recv))
             ));
+        }
+        // One string literal alone is a key lookup, one template literal alone
+        // the reserved computed key (0.32): neither is a predicate.
+        if self.key_bracket().is_some() {
+            return self.parse_key_lookup(recv);
         }
         let start = recv.span().start;
         let lbracket = self.next().pos; // '['
@@ -3029,17 +3110,24 @@ impl Parser {
     fn parse_deref_receiver(&mut self) -> Result<Expr> {
         let mut expr = self.parse_deref()?;
         let start = expr.span().start;
-        while self.at(TokType::Dot) {
-            self.next();
-            if !self.at(TokType::Ident) {
-                return self.fail("expected a property name after '.'");
+        loop {
+            if self.at(TokType::Dot) {
+                self.next();
+                if !self.at(TokType::Ident) {
+                    return self.fail("expected a property name after '.'");
+                }
+                let name = self.next().value;
+                expr = Expr::Member {
+                    recv: Box::new(expr),
+                    name,
+                    span: self.sp(start),
+                };
+            } else if self.key_bracket().is_some() {
+                // A key lookup is a navigation step (0.32).
+                expr = self.parse_key_lookup(expr)?;
+            } else {
+                break;
             }
-            let name = self.next().value;
-            expr = Expr::Member {
-                recv: Box::new(expr),
-                name,
-                span: self.sp(start),
-            };
         }
         Ok(expr)
     }
@@ -3218,7 +3306,7 @@ fn expr_reads_rows(e: &Expr) -> bool {
     match e {
         Expr::Ident { name, .. } => name == "$rows",
         Expr::Lit { .. } | Expr::Outer { .. } | Expr::Binding { .. } => false,
-        Expr::Member { recv, .. } => expr_reads_rows(recv),
+        Expr::Member { recv, .. } | Expr::Lookup { recv, .. } => expr_reads_rows(recv),
         Expr::Call { recv, args, .. } => {
             recv.as_deref().is_some_and(expr_reads_rows) || args.iter().any(expr_reads_rows)
         }
@@ -3245,7 +3333,7 @@ fn where_idents<'a>(w: &'a Where, out: &mut Vec<&'a Expr>) {
         match e {
             Expr::Ident { .. } => out.push(e),
             Expr::Lit { .. } | Expr::Outer { .. } | Expr::Binding { .. } => {}
-            Expr::Member { recv, .. } => walk(recv, out),
+            Expr::Member { recv, .. } | Expr::Lookup { recv, .. } => walk(recv, out),
             Expr::Call { recv, args, .. } => {
                 if let Some(r) = recv {
                     walk(r, out);
@@ -3281,6 +3369,13 @@ fn where_idents<'a>(w: &'a Where, out: &mut Vec<&'a Expr>) {
     }
 }
 
+/// What a bracket holds when its whole content is one literal (`key_bracket`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum KeyBracket {
+    Str,
+    Template,
+}
+
 // The default key of an unaliased projection item: the last segment of a bare /
 // dotted / outer navigation (`name`, `meta.slug` → "slug", `^name`), else None.
 fn nav_key(e: &Expr) -> Option<&str> {
@@ -3288,12 +3383,31 @@ fn nav_key(e: &Expr) -> Option<&str> {
         Expr::Ident { name, .. } | Expr::Outer { name, .. } | Expr::Member { name, .. } => {
             Some(name)
         }
+        // A key lookup names itself by its key (0.32): `$it["my-property"]` →
+        // "my-property", `meta["created-by"].name` → "name" (the member above).
+        Expr::Lookup { name, .. } => Some(name),
         Expr::Required { expr, .. } | Expr::Present { expr, .. } => nav_key(expr),
         // A dereference names itself by the navigation it resolves (0.31):
         // `@customer` → "customer", `@(meta.owner)` → "owner".
         Expr::Deref { expr, .. } => nav_key(expr),
         _ => None,
     }
+}
+
+// The name a `flatten` or a `group by` key takes from its expression: `nav_key`,
+// when it can be READ BACK as a bare name. A key lookup's key is any string
+// (`$it["my-tags"]`), and a name that is not an identifier — or is a reserved
+// word — could not be named by the clauses after it, so it needs the alias.
+fn bindable_nav_key(e: &Expr) -> Option<&str> {
+    const RESERVED: [&str; 10] = [
+        "from", "where", "select", "is", "not", "and", "or", "true", "false", "null",
+    ];
+    let key = nav_key(e)?;
+    let mut chars = key.chars();
+    let head = chars.next()?;
+    let ident = (head.is_ascii_alphabetic() || head == '_' || head == '$')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
+    (ident && !RESERVED.contains(&key)).then_some(key)
 }
 
 // Whether a block's leading run, read as a where tree, is syntactically a
@@ -3312,7 +3426,8 @@ fn predicate_shaped(w: &Where, first: TokType) -> bool {
 fn is_navigation(e: &Expr) -> bool {
     match e {
         Expr::Ident { .. } | Expr::Outer { .. } => true,
-        Expr::Member { recv, .. } => is_navigation(recv),
+        // A key lookup is a navigation step (0.32): `{ $it["my-property"] }` projects.
+        Expr::Member { recv, .. } | Expr::Lookup { recv, .. } => is_navigation(recv),
         // A dereference of a navigation counts as the navigation it resolves (0.31).
         Expr::Deref { expr, .. } => is_navigation(expr),
         _ => false,

@@ -97,7 +97,7 @@ test("visit: enter may skip a subtree; leave is still called", () => {
 test("CHILDREN names every node kind and every child slot", () => {
   const kinds = Object.keys(CHILDREN).sort();
   assert.deepEqual(kinds, [
-    "and", "binary", "binding", "call", "collect", "deref", "field", "flatten", "follow", "groupBy", "ident", "in", "key", "lit", "logical",
+    "and", "binary", "binding", "call", "collect", "deref", "field", "flatten", "follow", "groupBy", "ident", "in", "key", "lit", "logical", "lookup",
     "member", "not", "op", "or", "order", "outer", "present", "query", "range", "required", "scalar", "subquery", "template", "tuple", "unary",
   ]);
   // Every node reached by the walk has exactly the children the table names

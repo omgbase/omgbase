@@ -104,6 +104,7 @@ export const CHILDREN: { readonly [K in AstKind]: readonly ChildKey[] } = {
   outer: [],
   binding: [],
   member: [{ key: "recv" }],
+  lookup: [{ key: "recv" }],
   call: [{ key: "recv" }, { key: "args" }],
   unary: [{ key: "expr" }],
   required: [{ key: "expr" }],

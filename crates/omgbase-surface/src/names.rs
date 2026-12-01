@@ -365,6 +365,20 @@ enum RowKind {
 
 type ByDepth = HashMap<usize, Option<RowKind>>;
 
+/// One step of a navigation: a name (`.name`, a bare or outer head) or — `key`
+/// — a string-key bracket (`["name"]`, `spec/oqx` §27). Read on ONE row a key
+/// is the member of that name, exactly as `.name`; read on a COLLECTION it
+/// names a row by its id (§1.8).
+#[derive(Clone, Copy, Debug)]
+struct Seg<'a> {
+    name: &'a str,
+    key: bool,
+}
+
+fn seg(name: &str) -> Seg<'_> {
+    Seg { name, key: false }
+}
+
 /// The kind of the rows an expression yields when read on rows of `on`
 /// (`Root`: the root scope), or `None` when unknown.
 fn kind_of_expr(
@@ -374,11 +388,11 @@ fn kind_of_expr(
     by_depth: &ByDepth,
 ) -> Option<Target> {
     match e {
-        Expr::Ident { name, .. } => kind_of_path(on, &[name]),
+        Expr::Ident { name, .. } => kind_of_path(on, &[seg(name)]),
         Expr::Outer { levels, name, .. } => {
-            kind_of_path(outer_base(read_depth, *levels, by_depth), &[name])
+            kind_of_path(outer_base(read_depth, *levels, by_depth), &[seg(name)])
         }
-        Expr::Member { .. } => {
+        Expr::Member { .. } | Expr::Lookup { .. } => {
             // A chain headed by a literal address (`@"/a.md"._blocks`): the
             // address's kind, then the path.
             if let Some((kind, rest)) = address_chain(e) {
@@ -392,7 +406,7 @@ fn kind_of_expr(
                 }
                 _ => return None,
             };
-            let mut path = vec![name];
+            let mut path = vec![seg(name)];
             path.extend(rest);
             kind_of_path(base, &path)
         }
@@ -455,7 +469,7 @@ pub fn kind_of_address(address: &str) -> Option<Target> {
 
 /// A member chain headed by a dereferenced literal address whose kind is
 /// known (`@"/a.md"`, `@"/a.md"._blocks`): that kind and the path after it.
-fn address_chain(e: &Expr) -> Option<(Target, Vec<&str>)> {
+fn address_chain(e: &Expr) -> Option<(Target, Vec<Seg<'_>>)> {
     match e {
         Expr::Deref { expr, .. } => match expr.as_ref() {
             Expr::Lit {
@@ -464,54 +478,74 @@ fn address_chain(e: &Expr) -> Option<(Target, Vec<&str>)> {
             } => Some((kind_of_address(address)?, Vec::new())),
             _ => None,
         },
-        Expr::Member { recv, name, .. } => {
+        Expr::Member { recv, name, .. } | Expr::Lookup { recv, name, .. } => {
             let (kind, mut rest) = address_chain(recv)?;
-            rest.push(name);
+            rest.push(Seg {
+                name,
+                key: matches!(e, Expr::Lookup { .. }),
+            });
             Some((kind, rest))
         }
         _ => None,
     }
 }
 
-/// A dotted navigation headed by a name: the head and the path after it.
-fn dotted(e: &Expr) -> Option<(&Expr, Vec<&str>)> {
+/// A navigation headed by a name — dotted, or through string-key brackets:
+/// the head and the path after it.
+fn dotted(e: &Expr) -> Option<(&Expr, Vec<Seg<'_>>)> {
     match e {
         Expr::Ident { .. } | Expr::Outer { .. } => Some((e, Vec::new())),
-        Expr::Member { recv, name, .. } => {
+        Expr::Member { recv, name, .. } | Expr::Lookup { recv, name, .. } => {
             let (head, mut rest) = dotted(recv)?;
-            rest.push(name);
+            rest.push(Seg {
+                name,
+                key: matches!(e, Expr::Lookup { .. }),
+            });
             Some((head, rest))
         }
         _ => None,
     }
 }
 
-/// Follow a dotted path from a row kind through reach-throughs and relations
-/// (`_doc._blocks` on a link → blocks).
-fn kind_of_path(on: Option<RowKind>, path: &[&str]) -> Option<Target> {
+/// Follow a navigation from a row kind through reach-throughs and relations
+/// (`_doc._blocks` on a link → blocks). A string key on a COLLECTION — a root,
+/// a relation, a group's rows — names one of its rows by id, so the kind
+/// stands (`^docs["d_14"]` → docs, `_blocks["b_1"]._doc` → docs); on one row
+/// it is the member of that name.
+fn kind_of_path(on: Option<RowKind>, path: &[Seg<'_>]) -> Option<Target> {
     let mut cur = on;
-    for (i, seg) in path.iter().enumerate() {
-        match cur? {
+    let mut plural = false;
+    for (i, &Seg { name, key }) in path.iter().enumerate() {
+        let at = cur?;
+        if key && plural {
+            plural = false;
+            continue;
+        }
+        match at {
             RowKind::Root => {
-                if *seg == "$it" {
+                if name == "$it" {
                     continue;
                 }
-                cur = Some(RowKind::Of(Target::parse(seg)?));
+                cur = Some(RowKind::Of(Target::parse(name)?));
+                plural = true;
             }
             RowKind::Of(t) => {
-                if *seg == "$it" && i == 0 {
+                if name == "$it" && i == 0 {
                     continue;
                 }
-                let next = lookup(handles(t), seg).or_else(|| lookup(relations(t), seg))?;
+                let handle = lookup(handles(t), name);
+                let next = handle.or_else(|| lookup(relations(t), name))?;
                 cur = Some(RowKind::Of(next));
+                plural = handle.is_none();
             }
             // At a group scope `$rows` yields the grouped rows (their kind); a
             // key is a value the language built, not a row of any kind.
             RowKind::Group(k) => {
-                if *seg != "$rows" || i != 0 {
+                if name != "$rows" || i != 0 {
                     return None;
                 }
                 cur = k.map(RowKind::Of);
+                plural = true;
             }
         }
     }
@@ -612,9 +646,16 @@ impl Judge<'_> {
         self.cache.vocabulary_of(self.store, self.repo_id, target)
     }
 
-    /// Judge a dotted name read on rows of `target`; `None` = known.
-    fn judge(&self, target: Target, path: &[&str]) -> Result<Option<Verdict>> {
-        let (head, rest) = path.split_first().expect("a name has a head");
+    /// Judge a navigation read on rows of `target`; `None` = known. A string
+    /// key is judged as the member of the same name (`$it["my-key"]` as
+    /// `my-key`, `_frontmatter["my-key"]` as `_frontmatter.my-key`), with the
+    /// two cases where the key is not a member at all: on a RELATION it names a
+    /// row by id and is skipped (`_blocks["b_1"]._type` judges `_type` against
+    /// blocks), and in an authored VALUE — a property that holds a scalar or a
+    /// list — it names an element (`judge_authored`).
+    fn judge(&self, target: Target, path: &[Seg<'_>]) -> Result<Option<Verdict>> {
+        let (first, rest) = path.split_first().expect("a name has a head");
+        let head = &first.name;
         if head.starts_with('_') {
             // An engine attribute: what follows it (`_attrs.checked`,
             // `_tags.size`) is the value's own navigation.
@@ -633,7 +674,7 @@ impl Judge<'_> {
             // document declares — what follows is the value's own navigation
             // — or the complaint.
             if target == Target::Docs && *head == VIEWS_HANDLE {
-                let Some(name) = rest.first() else {
+                let Some(Seg { name, .. }) = rest.first() else {
                     return Ok(None);
                 };
                 if self.declared_views()?.iter().any(|v| v == name) {
@@ -646,13 +687,23 @@ impl Judge<'_> {
                     handle: None,
                 }));
             }
-            if let Some(via) =
-                lookup(handles(target), head).or_else(|| lookup(relations(target), head))
-            {
+            if let Some(handle) = lookup(handles(target), head) {
                 return if rest.is_empty() {
                     Ok(None)
                 } else {
-                    self.judge(via, rest)
+                    self.judge(handle, rest)
+                };
+            }
+            if let Some(relation) = lookup(relations(target), head) {
+                // A key on a relation's rows is a row id, not a name of the kind.
+                let under = match rest.first() {
+                    Some(Seg { key: true, .. }) => &rest[1..],
+                    _ => rest,
+                };
+                return if under.is_empty() {
+                    Ok(None)
+                } else {
+                    self.judge(relation, under)
                 };
             }
             // Not an engine name of this kind: the closed set is the whole set.
@@ -674,10 +725,11 @@ impl Judge<'_> {
     fn judge_authored(
         &self,
         target: Target,
-        path: &[&str],
+        path: &[Seg<'_>],
         handle: Option<&str>,
     ) -> Result<Option<Verdict>> {
-        let name = path.join(".");
+        let names: Vec<&str> = path.iter().map(|s| s.name).collect();
+        let name = names.join(".");
         if closed(target) {
             return Ok(Some(Verdict {
                 target,
@@ -693,13 +745,23 @@ impl Judge<'_> {
         if v.keys.contains(&name) {
             return Ok(None);
         }
+        // A key looked up in an authored VALUE — a property that holds a scalar
+        // or a list (`tags["urgent"]`) — names an element of that value, not a
+        // nested property: known. Under a nested map the key is a member and is
+        // judged (`meta["ownr"]` as `meta.ownr`).
+        if let Some(k) = path.iter().skip(1).position(|s| s.key) {
+            let holder = names[..=k].join(".");
+            if v.list.contains(&holder) {
+                return Ok(None);
+            }
+        }
         // A bare name some document declares as a view is known (§1.6);
         // whatever follows it (`leads.customer_status`) navigates the view's
         // value. Under a source handle the read is the authored one, which a
         // view never answers.
         if target == Target::Docs
             && handle.is_none()
-            && self.declared_views()?.iter().any(|v| v == path[0])
+            && self.declared_views()?.iter().any(|v| v == path[0].name)
         {
             return Ok(None);
         }
@@ -951,6 +1013,34 @@ fn suggestion(name: &str, candidates: &[String]) -> String {
 /// [`UnknownNames::Hint`]; fails with `filter_invalid` for an unknown engine
 /// name (`_x`) and for a bare name on a closed kind in either mode, and for an
 /// unknown bare name on an open kind under [`UnknownNames::Refuse`].
+/// The segments of a reference, from its node: the head's name (a `$it` head
+/// dropped, as `references` drops it), then each `.name` and each `["key"]`.
+/// An authored key is dotted by flattening, so a key holding dots is its
+/// segments. A reference whose node is not such a chain is read off its
+/// dotted name.
+fn segments<'a>(e: &'a Expr, name: &'a str) -> Vec<Seg<'a>> {
+    let by_name = || name.split('.').map(seg).collect::<Vec<_>>();
+    let Some((head, rest)) = dotted(e) else {
+        return by_name();
+    };
+    let head = match head {
+        Expr::Ident { name, .. } | Expr::Outer { name, .. } => name.as_str(),
+        _ => return by_name(),
+    };
+    let mut out: Vec<Seg<'a>> = Vec::new();
+    if head != "$it" {
+        out.push(seg(head));
+    }
+    for s in rest {
+        if s.key {
+            out.extend(s.name.split('.').map(|name| Seg { name, key: true }));
+        } else {
+            out.push(s);
+        }
+    }
+    if out.is_empty() { by_name() } else { out }
+}
+
 pub fn check_names(
     store: &Store,
     repo_id: &str,
@@ -972,7 +1062,7 @@ pub fn check_names(
         let Some(kind) = kind_of_scope(&r.scope.steps) else {
             continue;
         };
-        let path: Vec<&str> = r.name.split('.').collect();
+        let path = segments(r.expr, &r.name);
         let Some(verdict) = judge.judge(kind, &path)? else {
             continue;
         };

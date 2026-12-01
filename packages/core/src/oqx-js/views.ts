@@ -80,8 +80,8 @@ export function viewErrorMessage(label: string, inner: string): string {
 
 /**
  * Does the query read a name a view may answer — the `_views` handle, or any
- * declared view name, as a bare name, a `^` name or a member (`leads`,
- * `^leads`, `_doc.leads`, `_data.leads`)? Judged over every name in the tree,
+ * declared view name, as a bare name, a `^` name, a member or a string key
+ * (`leads`, `^leads`, `_doc.leads`, `_data.leads`, `$it["open-leads"]`)? Judged over every name in the tree,
  * at any depth and whatever row it is read from: conservative (a block
  * attribute that happens to share a view's name counts), never wrong. The
  * pushdown planner declines such a query whole (planner.ts): the properties
@@ -92,7 +92,8 @@ export function readsViewName(q: Query, names: ReadonlySet<string>): boolean {
   visit(q, {
     enter(node) {
       if (found) return;
-      if (node.kind !== "ident" && node.kind !== "outer" && node.kind !== "member") return;
+      // A string key (`$it["open-leads"]`, `_views["open-leads"]`; oqx 0.32) names a member as `.name` does.
+      if (node.kind !== "ident" && node.kind !== "outer" && node.kind !== "member" && node.kind !== "lookup") return;
       if (node.name === VIEWS_HANDLE || names.has(node.name)) found = true;
     },
   });

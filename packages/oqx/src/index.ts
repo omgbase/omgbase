@@ -56,7 +56,7 @@ export { compileRegex } from "./regex.ts";
 export type { QueryPlanner, Plan } from "./planner.ts";
 export { PlannedEngine } from "./planner.ts";
 export { IndexedCollection } from "./adapters/indexed.ts";
-export { ROWS_ROOT, partitionPushable, residualQuery, asEquality, isConst, constValue, hasDeref } from "./plan.ts";
+export { ROWS_ROOT, partitionPushable, residualQuery, asEquality, isConst, constValue, hasDeref, hasLookup } from "./plan.ts";
 export * as semantics from "./semantics.ts";
 export type * from "./ast.ts";
 export { isExpr, isRegexOp, REGEX_OPS, isAggregateName, AGGREGATE_NAMES } from "./ast.ts";

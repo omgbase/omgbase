@@ -298,10 +298,13 @@ column) so pushed SQL and the in-memory engine agree.
   a list is one element); two views of one name contribute in document
   order. **`_views.<name>`** is the view alone (and evaluates that view
   alone), `_data.<name>` the authored value alone; `entries(_views)` is every
-  view of the document as name → value in name order — the one way to a name
-  with a hyphen: the grammar is `[A-Za-z_][A-Za-z0-9_-]*`, and `open-leads`
-  is declared, listed and runnable (`omg run <path>#open-leads`) but is a
-  subtraction in a query. **Errors** are raised by the read: a body that
+  view of the document as name → value in name order. The name grammar is
+  `[A-Za-z_][A-Za-z0-9_-]*`, and a name with a hyphen (`open-leads`) is a
+  subtraction as a bare name: it is read through the string-key bracket
+  (§3.6; surface 6.11) — `_views["open-leads"]` is that view alone,
+  `$it["open-leads"]` the row's read of the name (authored values merged,
+  as a bare name's is) — and is also listed by `entries(_views)` and
+  runnable (`omg run <path>#open-leads`). **Errors** are raised by the read: a body that
   does not parse, or raises, is `view /path.md#name: <the message>`; a view
   that reads itself, directly or through others, is `circular view: /a.md#x
   -> /b.md#y -> /a.md#x`; more than 8 views under evaluation at once is
@@ -437,7 +440,8 @@ Comparisons (`== != < <= > >=`), identity (`is`, `is not`; §3.6), boolean
 (`lo..hi`, `lo...hi`, `..hi`, `lo..`; §3.5), method calls (`x.contains("s")`),
 free functions (`list(x)`, `size(x)`, `has(x)` + omgbase's domain functions §5),
 field/intrinsic access with `.` navigation, bracket lookups (`refs(x)[0]`,
-`^docs[_path == ^company]`; §3.6), the postfix required operator (`_title!`;
+`^docs[_path == ^company]`; §3.6), the string-key bracket (`$it["my-key"]`,
+`^docs["d_14"]`; §3.6), the postfix required operator (`_title!`;
 §3.6), and outer references (`^name`, `^^name`). Reserved words (never a bare
 field name): `from where select is not and or`, `true false null`.
 **[was CEL: arithmetic, ternary, and `in` without `list()` were rejected — now
@@ -520,6 +524,7 @@ parser** (the AST, `print`, the planner and the optimizer see the explicit form)
 | `^docs[_path == ^company]` | `^docs first { where _path == ^company }` — the first match or absent |
 | `@company`, `@"/a.md"`, `@(meta.owner)` | not sugar — the dereference operator (0.31; §5 `@x`): the row the value refers to, absent when nothing is there; `@company._title` is `(@company)._title`. The join `^docs[_path == ^company]` reads the same document |
 | `^docs[_path == ^company]!` | `^docs single { where _path == ^company }!` — exactly one match; zero or many is `filter_invalid` |
+| `$it["my-key"]`, `meta["created-by"]`, `_views["open-leads"]`, `^docs["d_14"]` | not sugar — the **key lookup** (OQX 0.32, `spec/oqx` §27; surface 6.11, `spec/surface` §1.8): a bracket whose whole content is ONE string literal. **On a row** it is the member of that name — exactly what `.name` reads, written as a string, so it reaches a name no identifier spells: a hyphenated frontmatter key (`$it["my-key"]`, `_frontmatter["my-key"]`), a hyphenated view (`_views["open-leads"]`, or `$it["open-leads"]` for the merged read), a keyword (`$it["from"]`); `prefs["theme"]` is `prefs.theme`. **On a collection** it is the row with that `$key` — its `_id`: `docs["d_14"] { select _title }`, `^docs["d_14"]._title`, `_blocks["b_1"]._text`; over an authored list the element equal to the string. A path is an address, not a key (`@"/a.md"`). Absent when there is none, never an error; `x["k"]!` requires it; `x["k"] { … }` is a block over it; unaliased it projects under its key (`docs { select $it["my-key"] }`). A lone `docs["d_14"]` is not a whole query — write `docs["d_14"] { }` or `docs["d_14"] first`. Every other bracket is unchanged (`x[0]`, a bound `x[${i}]`, `x[name == "k"]`), and a template literal alone in a bracket (`` x[`${k}`] ``) is reserved — a parse error. Never pushed down; over a root it is one `_id` probe, not a scan (§8). |
 | `_title!` | required: `_title`, or `filter_invalid` naming the expression (`` `_title!` is absent on "d_…" ``). Never a filter, never a coercion (`0!`, `""!` are values); tightest precedence (`refs(c)[0]!._name` vs `refs(c)[0]._name!`). `docs { select _id!, status }` insists on identity before a write. |
 | `tags?` | present (OQX 0.30): over an array, its present elements — absent when none survive, including an array that started empty (never `[]`); over anything else, unchanged. Scope-polymorphic — `weapon?` is a no-op at a row scope, the present per-row list at a group scope (spec/oqx §24); `having weapon?` reads "some row in this group has one" with no bespoke grammar. |
 | `is x`, `not x` | `!!x`, `!x` (truthiness) |
@@ -1004,7 +1009,11 @@ flattened row — the hit is the parent row, templates read the bound name
   the in-memory path, which merges the view, answers. A dereference (`@x`,
   surface 6.10) is never pushed down — a `where` that holds one runs in
   memory — and resolves through these same probes on `_id` and `_path`, once
-  per distinct address per run. With several
+  per distinct address per run. A key lookup (`x["name"]`, surface 6.11) is
+  never pushed down either; over a root (`docs["d_14"]`, `^docs["d_14"]`) the
+  engine asks the context for an index on the rows' identity and is answered
+  by the `_id` probe — one indexed statement, the root never read — while a
+  relation's rows and the `revisions` root are scanned in order. With several
   equalities the varying one is probed and the rest stay residual conjuncts in
   their original order. Nothing here changes a result: `corpus/oqx/
   conformance.test.ts` runs the correlated shapes planned vs. in-memory, and
