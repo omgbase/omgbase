@@ -13,7 +13,9 @@
     "loops/a.md": "# A\n\n```oqx view #x\ndocs { select v: y where _path == \"/loops/b.md\" }\n```\n",
     "loops/b.md": "# B\n\n```oqx view #y\ndocs { select v: x where _path == \"/loops/a.md\" }\n```\n",
     "loops/self.md": "# Self\n\n```oqx view #me\ndocs { select v: me where _path == \"/loops/self.md\" }\n```\n",
-    "deep/chain.md": "# Chain\n\n```oqx view #v1\ndocs first { select v: v2 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v2\ndocs first { select v: v3 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v3\ndocs first { select v: v4 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v4\ndocs first { select v: v5 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v5\ndocs first { select v: v6 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v6\ndocs first { select v: v7 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v7\ndocs first { select v: v8 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v8\ndocs first { select v: v9 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v9\ndocs count { where type == \"contact\" }\n```\n\n"
+    "deep/chain.md": "# Chain\n\n```oqx view #v1\ndocs first { select v: v2 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v2\ndocs first { select v: v3 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v3\ndocs first { select v: v4 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v4\ndocs first { select v: v5 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v5\ndocs first { select v: v6 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v6\ndocs first { select v: v7 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v7\ndocs first { select v: v8 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v8\ndocs first { select v: v9 where _path == \"/deep/chain.md\" }\n```\n\n```oqx view #v9\ndocs count { where type == \"contact\" }\n```\n\n",
+    "via/data.md": "---\ntype: via-data\n---\n# Via data\n\nA view that reads the whole `_data` of its own document:\n\n```oqx view #all_data\ndocs { select d: _data where _path == \"/via/data.md\" }\n```\n\nA view that reads its own name through `_data`:\n\n```oqx view #itself\ndocs { select v: _data.itself where _path == \"/via/data.md\" }\n```\n",
+    "via/views.md": "# Via views\n\nA view that reads the whole `_views` of its own document:\n\n```oqx view #all_views\ndocs { select v: _views where _path == \"/via/views.md\" }\n```\n"
   },
   "cases": [
     {
@@ -359,15 +361,22 @@
       }
     },
     {
-      "name": "collision-data-handle-is-authored-alone",
-      "notes": "`_data.<k>` and `_frontmatter.<k>` read the authored value alone; `_views.<k>` the view alone.",
-      "query": "docs { select d: _data.status, f: _frontmatter.status, v: _views.status where _path == \"/sales/dashboard.md\" }",
+      "name": "collision-data-handle-merges",
+      "notes": "`_data.<k>` reads what the bare `<k>` reads from authored values and views — the authored values first, then the view; `_frontmatter.<k>` is the authored value alone and `_views.<k>` the view alone.",
+      "query": "docs { select d: _data.status, bare: status, f: _frontmatter.status, v: _views.status where _path == \"/sales/dashboard.md\" }",
       "expect": {
         "hits": [
           {
             "_id": "d_11",
             "_path": "/sales/dashboard.md",
-            "d": "authored",
+            "d": [
+              "authored",
+              3
+            ],
+            "bare": [
+              "authored",
+              3
+            ],
             "f": "authored",
             "v": 3
           }
@@ -375,6 +384,476 @@
         "truncated": false,
         "cursor": null,
         "consumer": "collect"
+      }
+    },
+    {
+      "name": "collision-data-handle-list-then-view-rows",
+      "notes": "An authored list and a view of rows through `_data`: one flat list, the authored values first, then the view's rows.",
+      "query": "docs { select d: _data.owners, n: _data.owners count where _path == \"/sales/dashboard.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_11",
+            "_path": "/sales/dashboard.md",
+            "d": [
+              "kim",
+              "lee",
+              {
+                "_id": "d_1",
+                "_path": "/contacts/ben.md"
+              }
+            ],
+            "n": 3
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-reads-a-view-only-name",
+      "notes": "A name only a view defines reads through `_data` as it does bare: the view's value.",
+      "query": "docs { select d: _data.total, bare: total, same: _data.total == total, newest: _data.newest._title where _path == \"/sales/dashboard.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_11",
+            "_path": "/sales/dashboard.md",
+            "d": 3,
+            "bare": 3,
+            "same": true,
+            "newest": "Cy"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-view-rows-are-navigable",
+      "notes": "A view's rows through `_data` are the engine's own rows: a block over them reads any property, `$key` is the document id.",
+      "query": "docs { select who: _data.leads { select _title, customer_status }, n: _data.leads count, ks: _data.leads { $key values } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_12",
+            "_path": "/sales/sales-package-one.md",
+            "who": [
+              {
+                "_title": "Ada",
+                "customer_status": "former"
+              },
+              {
+                "_title": "Ben",
+                "customer_status": "active"
+              }
+            ],
+            "n": 2,
+            "ks": [
+              "d_0",
+              "d_1"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-two-views-of-one-name",
+      "notes": "Two views of one name through `_data`: one flat list in document order, as the bare name reads.",
+      "query": "docs { select d: _data.dup, same: _data.dup count == dup count where _path == \"/sales/dashboard.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_11",
+            "_path": "/sales/dashboard.md",
+            "d": [
+              {
+                "_id": "d_0",
+                "_path": "/contacts/ada.md"
+              },
+              15
+            ],
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-hyphenated-view",
+      "notes": "A view whose name is no bare OQX name is read through `_data[\"…\"]`, as through the row and through `_views[\"…\"]`.",
+      "query": "docs { select d: _data[\"top-two\"] { select _title values }, row: $it[\"top-two\"] { select _title values }, v: _views[\"top-two\"] { select _title values } where _path == \"/sales/dashboard.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_11",
+            "_path": "/sales/dashboard.md",
+            "d": [
+              "Ada",
+              "Ben"
+            ],
+            "row": [
+              "Ada",
+              "Ben"
+            ],
+            "v": [
+              "Ada",
+              "Ben"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-absent-elsewhere",
+      "notes": "On a document that does not declare the view, `_data.<name>` is the authored property: absent.",
+      "query": "docs { select _path, d: _data.leads count where type == \"package\" or type == \"dashboard\" order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_11",
+            "_path": "/sales/dashboard.md",
+            "d": 0
+          },
+          {
+            "_id": "d_12",
+            "_path": "/sales/sales-package-one.md",
+            "d": 2
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-entries",
+      "notes": "`entries(_data)` lists the authored keys and the view names together, in key order, each once: `owners` and `status` are both.",
+      "query": "docs { select ks: entries(_data) { $key values } where _path == \"/sales/dashboard.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_11",
+            "_path": "/sales/dashboard.md",
+            "ks": [
+              "any_former",
+              "bare_path",
+              "by_status",
+              "dup",
+              "former",
+              "mentions",
+              "missing",
+              "names",
+              "nested",
+              "newest",
+              "no_vip",
+              "owners",
+              "status",
+              "top-two",
+              "total",
+              "type"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-entries-values",
+      "notes": "…each entry valued by the merged read: a view-only name by the view's value, an authored key by its value.",
+      "query": "docs { select es: entries(_data) { name: $key, value: $it } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_12",
+            "_path": "/sales/sales-package-one.md",
+            "es": [
+              {
+                "name": "leads",
+                "value": [
+                  {
+                    "_id": "d_0",
+                    "_path": "/contacts/ada.md"
+                  },
+                  {
+                    "_id": "d_1",
+                    "_path": "/contacts/ben.md"
+                  }
+                ]
+              },
+              {
+                "name": "type",
+                "value": "package"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-entries-merged-values",
+      "notes": "An entry both an authored key and a view define carries the merged value.",
+      "query": "docs { select es: entries(_data) { name: $key, value: $it where $key == \"status\" or $key == \"owners\" or $key == \"total\" } where _path == \"/sales/dashboard.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_11",
+            "_path": "/sales/dashboard.md",
+            "es": [
+              {
+                "name": "owners",
+                "value": [
+                  "kim",
+                  "lee",
+                  {
+                    "_id": "d_1",
+                    "_path": "/contacts/ben.md"
+                  }
+                ]
+              },
+              {
+                "name": "status",
+                "value": [
+                  "authored",
+                  3
+                ]
+              },
+              {
+                "name": "total",
+                "value": 3
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-as-a-value",
+      "notes": "A projected `_data` is the record of authored keys and views, in key order, each with its merged value.",
+      "query": "docs { select d: _data where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_12",
+            "_path": "/sales/sales-package-one.md",
+            "d": {
+              "leads": [
+                {
+                  "_id": "d_0",
+                  "_path": "/contacts/ada.md"
+                },
+                {
+                  "_id": "d_1",
+                  "_path": "/contacts/ben.md"
+                }
+              ],
+              "type": "package"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-as-a-value-without-views",
+      "notes": "On a document that declares no view the record is its authored keys, as before.",
+      "query": "docs { select d: _data, n: size(entries(_data)) where _path == \"/contacts/ada.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/contacts/ada.md",
+            "d": {
+              "customer_status": "former",
+              "title": "Ada",
+              "type": "contact"
+            },
+            "n": 3
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-in-row-position",
+      "notes": "A block over `_data` is a block over the whole bag: one record, its names read as members.",
+      "query": "docs { select d: _data { leads: leads count, type } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_12",
+            "_path": "/sales/sales-package-one.md",
+            "d": {
+              "leads": 2,
+              "type": "package"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "source-handles-as-values",
+      "notes": "A projected `_frontmatter` / `_inline` is the record of that source's authored keys: no view joins them.",
+      "query": "docs { select f: _frontmatter, i: _inline where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_12",
+            "_path": "/sales/sales-package-one.md",
+            "f": {
+              "type": "package"
+            },
+            "i": {}
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-reads-one-view",
+      "notes": "`_data.<name>` evaluates the views of that name alone: a broken sibling is not read.",
+      "query": "docs { select d: _data.ok, bare: ok, t: _data.type where _path == \"/sales/broken.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_10",
+            "_path": "/sales/broken.md",
+            "d": 1,
+            "bare": 1,
+            "t": "broken"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-broken-view",
+      "notes": "…and reading the broken one through `_data` raises, naming the view, as the bare name does.",
+      "query": "docs { select d: _data.bad_parse where _path == \"/sales/broken.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "view /sales/broken.md#bad_parse: unexpected '}' — expected a value (at offset 13)"
+      }
+    },
+    {
+      "name": "data-handle-as-a-value-reads-every-view",
+      "notes": "The whole bag reads every view of the document, so a broken one raises.",
+      "query": "docs { select d: _data where _path == \"/sales/broken.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "view /sales/broken.md#bad_engine_name: `_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `type`?"
+      }
+    },
+    {
+      "name": "data-handle-entries-read-every-view",
+      "notes": "…and so does `entries(_data)`.",
+      "query": "docs { select ks: entries(_data) { $key values } where _path == \"/sales/broken.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "view /sales/broken.md#bad_engine_name: `_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `type`?"
+      }
+    },
+    {
+      "name": "data-handle-through-reach-through",
+      "notes": "From a block, through its document: `_doc._data.<view>`.",
+      "query": "blocks { select n: _doc._data.total, same: _doc._data.total == _doc.total where _path == \"/sales/dashboard.md\" and _type == \"heading\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_30",
+            "_path": "/sales/dashboard.md",
+            "n": 3,
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-from-an-outer-scope",
+      "notes": "`^_data.<name>` reads the enclosing document's view.",
+      "query": "docs { select per: _blocks { select t: ^_data.total where _type == \"heading\" } where _path == \"/sales/dashboard.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_11",
+            "_path": "/sales/dashboard.md",
+            "per": [
+              {
+                "t": 3
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-view-name-is-known",
+      "notes": "A declared view name under `_data` is a known name, as it is bare: no hint, on any document.",
+      "query": "docs { select _path where _data.leads count > 1 }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_12",
+            "_path": "/sales/sales-package-one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-unknown-name-suggests-a-view",
+      "notes": "A name under `_data` that no document authors and no view declares is the hint, and the nearest match may be a view.",
+      "query": "docs { select x: _data.leeds where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_12",
+            "_path": "/sales/sales-package-one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `leeds` (`_data.leeds`); did you mean `leads`?"
+        ]
       }
     },
     {
@@ -391,7 +870,7 @@
                 "_id": "d_0",
                 "_path": "/contacts/ada.md"
               },
-              13
+              15
             ]
           }
         ],
@@ -806,14 +1285,15 @@
     },
     {
       "name": "correlated-equality-on-a-view-name",
-      "notes": "An equality on a bare name some document declares as a view is not answered from the properties index: the dashboard authors `status: authored`, but its `status` is the list `[authored, 3]`, which equals no scalar — while `_data.status` is the authored value.",
-      "query": "docs { select _path, bare: ^docs { select _path values where status == \"authored\" }, authored: ^docs { select _path values where _data.status == \"authored\" } where type == \"package\" }",
+      "notes": "An equality on a bare name some document declares as a view is not answered from the properties index: the dashboard authors `status: authored`, but its `status` is the list `[authored, 3]`, which equals no scalar — and `_data.status` reads the same list — while `_frontmatter.status` is the authored value.",
+      "query": "docs { select _path, bare: ^docs { select _path values where status == \"authored\" }, data: ^docs { select _path values where _data.status == \"authored\" }, authored: ^docs { select _path values where _frontmatter.status == \"authored\" } where type == \"package\" }",
       "expect": {
         "hits": [
           {
             "_id": "d_12",
             "_path": "/sales/sales-package-one.md",
             "bare": [],
+            "data": [],
             "authored": [
               "/sales/dashboard.md"
             ]
@@ -828,6 +1308,154 @@
       "name": "correlated-equality-on-a-scalar-view",
       "notes": "…and a name only a view defines is matched by the view's value: the dashboard's `total` is 3.",
       "query": "docs { select _path, hit: ^docs { select _path values where total == 3 } where type == \"package\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_12",
+            "_path": "/sales/sales-package-one.md",
+            "hit": [
+              "/sales/dashboard.md"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "planned-data-read-of-a-view-name",
+      "notes": "`_data.<k>` for a name some document declares as a view is not answered from the properties table: the dashboard authors `status: authored`, and its `_data.status` is the merged list, which equals no string.",
+      "query": "docs { select _path where _data.status == \"authored\" }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "planned-data-read-of-a-view-only-name",
+      "notes": "A pushable conjunct beside a `_data` read of a view-only name: the planner stands aside, the view answers.",
+      "query": "docs { select _path, n: _data.total where type == \"dashboard\" and _data.total == 3 }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_11",
+            "_path": "/sales/dashboard.md",
+            "n": 3
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "planned-data-read-through-doc",
+      "notes": "…and through `_doc.` on another target.",
+      "query": "blocks { select _path where _doc._data.total == 3 and _type == \"heading\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_30",
+            "_path": "/sales/dashboard.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "planned-data-key-of-a-view-name",
+      "notes": "A string key under `_data` is read as the name is.",
+      "query": "docs { select _path where type == \"dashboard\" and _data[\"status\"] == \"authored\" }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "planned-data-entries-beside-a-pushable-conjunct",
+      "notes": "`entries(_data)` beside a pushable conjunct: the views are among the entries, so the properties table alone cannot answer.",
+      "query": "docs { select _path where type == \"package\" and entries(_data) exists { $key == \"leads\" } }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_12",
+            "_path": "/sales/sales-package-one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "planned-projected-data-beside-a-pushable-conjunct",
+      "notes": "A projected `_data` beside a pushable conjunct carries the views of each produced document.",
+      "query": "docs { select d: _data where type == \"package\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_12",
+            "_path": "/sales/sales-package-one.md",
+            "d": {
+              "leads": [
+                {
+                  "_id": "d_0",
+                  "_path": "/contacts/ada.md"
+                },
+                {
+                  "_id": "d_1",
+                  "_path": "/contacts/ben.md"
+                }
+              ],
+              "type": "package"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "planned-whole-data-in-where",
+      "notes": "The whole bag in a predicate ahead of a pushable conjunct: every document's bag is produced, as in memory, so a document whose views cannot all be produced raises (the first in path order: the chain nine deep).",
+      "query": "docs { select _path where _data != null and type == \"contact\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "views nest deeper than 8: /deep/chain.md#v1 -> /deep/chain.md#v2 -> /deep/chain.md#v3 -> /deep/chain.md#v4 -> /deep/chain.md#v5 -> /deep/chain.md#v6 -> /deep/chain.md#v7 -> /deep/chain.md#v8 -> /deep/chain.md#v9"
+      }
+    },
+    {
+      "name": "planned-data-read-of-an-authored-name",
+      "notes": "A `_data` read of a name no document declares as a view is still the authored property (and still pushed down).",
+      "query": "docs { select _path where _data.customer_status == \"former\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/contacts/ada.md"
+          },
+          {
+            "_id": "d_2",
+            "_path": "/contacts/cy.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "correlated-equality-on-a-data-view-name",
+      "notes": "An equality on `_data.<view name>` is not answered from the properties index: the dashboard's `_data.total` is 3.",
+      "query": "docs { select _path, hit: ^docs { select _path values where _data.total == 3 } where _path == \"/sales/sales-package-one.md\" }",
       "expect": {
         "hits": [
           {
@@ -963,6 +1591,51 @@
       "expect": {
         "error": "filter_invalid",
         "message_includes": "circular view: /loops/b.md#y -> /loops/a.md#x -> /loops/b.md#y"
+      }
+    },
+    {
+      "name": "circular-own-name-through-data",
+      "notes": "A view whose body reads its own name through `_data` is the cycle.",
+      "query": "docs { select itself where _path == \"/via/data.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "circular view: /via/data.md#itself -> /via/data.md#itself"
+      }
+    },
+    {
+      "name": "circular-own-name-through-data-read-through-data",
+      "notes": "…whichever way it is entered.",
+      "query": "docs { select v: _data.itself where _path == \"/via/data.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "circular view: /via/data.md#itself -> /via/data.md#itself"
+      }
+    },
+    {
+      "name": "circular-whole-data-of-its-own-document",
+      "notes": "A view whose body reads the whole `_data` of its own document reads itself: the cycle.",
+      "query": "docs { select all_data where _path == \"/via/data.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "circular view: /via/data.md#all_data -> /via/data.md#all_data"
+      }
+    },
+    {
+      "name": "circular-whole-views-of-its-own-document",
+      "notes": "…and so does one that reads the whole `_views` of its own document.",
+      "query": "docs { select all_views where _path == \"/via/views.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "circular view: /via/views.md#all_views -> /via/views.md#all_views"
+      }
+    },
+    {
+      "name": "circular-whole-data-read-from-outside",
+      "notes": "Reading the whole bag of that document from outside produces its views in key order; the first to close a cycle names it.",
+      "query": "docs { select d: _data where _path == \"/via/data.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "circular view: /via/data.md#all_data -> /via/data.md#all_data"
       }
     },
     {

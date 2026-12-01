@@ -27,7 +27,7 @@ Tokens:
 | number | `digits [ "." digits ] [ ("e"\|"E") ["+"\|"-"] digits ]`. A `.` is a decimal point only when a digit follows, so `1..5` lexes as `1`, `..`, `5` and `1.5..2` as `1.5`, `..`, `2`. A **malformed number is a lex error** whose message names `malformed number`: a trailing decimal point (`1.`, `1.x`), an exponent without digits (`1e`, `1e+`), and a leading-dot numeral (`.5` — write `0.5`; `xs.0` is the same error, since a property name cannot be a digit and there is no index access) [`errors-lex`, `lexing`]. A digits-only number **immediately** followed by `^` (no whitespace) heads an absolute scope reference (`0^docs`, §4; since 0.18) |
 | string | `"…"` or `'…'`, the two quotes interchangeable. Escapes: `\n` `\t` `\r` `\0` and `\<c>` for any other character `<c>` itself (`\"`, `\'`, `\\`). An unterminated string is a lex error |
 | template literal | `` `…` `` — a backtick-delimited string with **interpolations** `${expr}` (since 0.21, §4). The text between the backticks and the interpolations is decoded with the **same escapes as a string** (`\n` `\t` `\r` `\0`, `\<c>` for any other `<c>` itself), so `` \` `` keeps a backtick, `\$` a dollar that no longer opens an interpolation (`\${` is text), `\\` a backslash; **newlines are kept verbatim** (a literal may span lines). A `$` not followed by `{`, a `{` or `}` outside an interpolation, and quotes are ordinary text. An interpolation holds one full value expression — braces inside it are balanced, so it may hold a `{ … }` block or another template literal — and is lexed as ordinary source until the `}` that closes it. An unterminated literal (`unterminated template literal at N`) and an unterminated interpolation (`unterminated ${…} interpolation …`) are lex errors; an empty interpolation `${}` is a parse error naming its offset |
-| punctuation | `(` `)` `{` `}` `[` `]` `,` `:` `.` `^` — `[`/`]` since 0.17 (brackets, §4; a bracket holding one string literal is a key lookup since 0.32, which is how a property whose name is not an identifier — `my-property` is a subtraction — is named: `$it["my-property"]`); `^` is the outer-reference / lift marker, relative (`^^name`) or, after an integer, absolute (`0^name`, §4) |
+| punctuation | `(` `)` `{` `}` `[` `]` `,` `:` `.` `^` — `[`/`]` since 0.17 (brackets, §4; a bracket holding one string literal is a key lookup since 0.32, which is how a property whose name is not an identifier — `my-property` is a subtraction — is named: `$it["my-property"]`; since 0.33 a chain ending in one is a whole query, §2); `^` is the outer-reference / lift marker, relative (`^^name`) or, after an integer, absolute (`0^name`, §4) |
 | range | `..` (inclusive) and `...` (exclusive high end), scanned before `.` |
 | operator | `==` `!=` `<=` `>=` `<` `>` `&&` `\|\|` `!` `?` `+` `-` `*` `/` `%` and the regex operators `~` `~*` `!~` `!~*` (since 0.22, §4) — scanned **longest first**, so each is one token: `!=` is one token, so `a! == b` (a required value compared) needs the space (`a!==b` lexes as `a`, `!=`, `=`); `!~` and `!~*` win over `!`, so `name!~"B"` is `name !~ "B"` and not a required `name!` (write `name! ~ "B"` for that); `~*` wins over `~`, so `x~*y` is `x ~* y`, while `*` alone is still multiplication (`x*y`) [`regex-operators`]. `?` (since 0.30) competes with nothing — it was a lex error through 0.29, so no existing text changes meaning |
 | binding | a `${…}` interpolation of the tagged-template form; index `n` names the n-th bound value |
@@ -111,6 +111,7 @@ the canonical form; it is the directive form of 0.17 with the implicit
 query      = receiver [ consumer ] [ "distinct" ] "{" body "}"   ; collection-scoped: the receiver is the source
            | receiver consumer [ "distinct" ]                     ; the block omitted: the empty block (`people count`, `people first`; 0.26)
            | receiver bracket                                     ; `people[age > 40]` ≡ people first { where age > 40 }   (0.17)
+           | receiver keylookup                                   ; a chain that ENDS in a key lookup: the empty block, `docs["d_14"]` ≡ docs["d_14"] { }   (0.33)
            | body                                                 ; the clause form — the body's `from` is the source, the consumer `collect`; accepted, never printed
 ```
 
@@ -137,7 +138,22 @@ never places two operands side by side; the bare brace is what makes a
 `collect`, so `people collect` is spelled `people { }`. **Nothing may follow
 the closing brace** (`unexpected 'order' after the top-level directive`), and
 nothing follows a whole-query bare consumer (`people count > 1` is the same
-error: the `count { … } <relop> N` comparison is a `where` test, §3). The receiver is a §5 receiver — a bare name, a
+error: the `count { … } <relop> N` comparison is a `where` test, §3). **A key
+lookup alone is a whole query** (since 0.33): a receiver chain whose **last
+step is a key lookup** (§4), with nothing after it, is that receiver with the
+empty block — `docs["d_14"]` ≡ `docs["d_14"] { }`, the implicit `collect`, as
+`people count` is `people count { }`. The result is therefore shaped by the
+cardinality rule (SEMANTICS §3): one record when the key refers to one object,
+a list when it refers to a list, `[]` when it refers to nothing, and the
+row-position error when it refers to a scalar. `prefs["theme"]`,
+`entries(prefs)["theme"]`, `meta["a"]["b"]`, `meta.a["b"]`, `jobs[1]["k"]` and
+`@"/a.md"["my-key"]` are whole queries. Only the lookup earns this — it names
+one thing, so asking for it needs no body: a chain that ends in anything else
+keeps the errors it had (`docs`, `meta.owner` and `docs["a"].title` are `a
+query must name its source …`; so are `docs["a"]!` and `docs["a"]?`, whose
+last step is the suffix; `@"/a.md"` alone and a parenthesized `(docs)["a"]` are
+not receiver chains), and a token after the lookup that is not a block, a
+consumer word or a suffix keeps its error (`docs["a"] 1`) [`key-lookup`]. The receiver is a §5 receiver — a bare name, a
 dotted navigation (`cfg.items { … }`), a free-function call (`entries(cfg) { …
 }`), a binding, a tuple, a dereference (`@"/sales/x.md".leads { where … }`,
 since 0.31) — or a postfix chain headed by one (`modules[id == "x"]
@@ -157,7 +173,8 @@ pre-0.26 spelling of `S { select name, id where … }` and parses to the identic
 tree (AST.md §2: nothing records which was written). It stays accepted so
 existing queries keep working; the canonical printer never writes it (AST.md
 §6) and the documentation teaches the collection-scoped form. A query that
-neither heads its body with a collection nor writes `from` is the parse error
+neither heads its body with a collection nor writes `from` — and is not a
+chain ending in a key lookup (above) — is the parse error
 `` a query must name its source before its body: `<collection> { … }` (or
 `<collection> <consumer> { … }`; the clause form `select … from <collection> …`
 is still read) `` [`collection-scoped`, `clause-order`].
@@ -929,9 +946,10 @@ included (§5): `prefs["theme"] { name }`, `where $it["line-items"] exists { qty
 a directive**, so the 0.26 merge below never applies to it: a block after it is
 an ordinary block over the value the key refers to, shaped by that value's
 cardinality (SEMANTICS §3) — one record over an object, a list over a list,
-`[]` over an absent one — exactly as a block after `x.k` is. For the same
-reason a lone `x["k"]` is not a whole query (`people[age > 40]` is one because
-it is a directive); `x["k"] { }` and `x["k"] first` are. Like every bracket it
+`[]` over an absent one — exactly as a block after `x.k` is. **Alone, a chain
+that ends in a key lookup is a whole query** (since 0.33, §2): `x["k"]` is
+`x["k"] { }`, that same ordinary block left empty — the one place a lookup
+stands for a block; in every value position `x["k"]` stays the value. Like every bracket it
 does not apply to a literal (`"abc"["k"]` is `… is a literal, not a collection`).
 The AST node is `lookup` (AST.md); `print` writes `recv["name"]`.
 

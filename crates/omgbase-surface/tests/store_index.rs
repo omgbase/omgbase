@@ -122,6 +122,10 @@ fn index_for_answers_for_a_root_scan_marker_on_an_indexable_path_and_for_nothing
         ctx.index_for(&docs, &["meta".to_owned(), "id".to_owned()])
             .is_none()
     ); // multi-segment
+    assert!(
+        ctx.index_for(&docs, &["_data".to_owned(), "type".to_owned()])
+            .is_none()
+    ); // …a key under `_data` included: its read merges the views (6.13)
     assert!(ctx.index_for(&ctx.root("links"), &p("_dst_id")).is_some()); // a bare root
     assert!(
         ctx.index_for(&ctx.get(&repo_root, "links").unwrap(), &p("_predicate"))

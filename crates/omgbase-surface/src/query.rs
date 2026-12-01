@@ -20,7 +20,7 @@ use oqx::{Consumer, Engine, InMemoryEngine, Value, build, resolve_aliases};
 use serde_json::{Map, Value as Json};
 
 use crate::context::{
-    SemanticVec, StoreContext, Target, VIEW_METHOD, render_row_values, target_of,
+    DATA_METHOD, SemanticVec, StoreContext, Target, VIEW_METHOD, render_row_values, target_of,
 };
 use crate::cursor::{decode_path_cursor, encode_cursor};
 use crate::dates;
@@ -28,7 +28,7 @@ use crate::error::{Result, SurfaceError};
 use crate::names::{UnknownNames, VocabularyCache, check_names};
 use crate::paths::reference_path;
 use crate::planner::{SqlitePlanner, root_target};
-use crate::views::VIEWS_HANDLE;
+use crate::views::{DATA_HANDLE, VIEWS_HANDLE};
 
 /// The default page size.
 pub const DEFAULT_LIMIT: usize = 50;
@@ -420,6 +420,25 @@ pub fn rewrite_query(q: &Query, now_ms: i64) -> Query {
 /// ([`crate::context::VIEW_METHOD`]) and falls back to the plain navigation
 /// when the receiver is not a document.
 fn view_member(e: Expr) -> Expr {
+    handle_member(e, VIEWS_HANDLE, VIEW_METHOD)
+}
+
+/// `<row>._data.<name>` and `<row>._data["<name>"]` →
+/// `<row>.__oqx_data("<name>")` (`spec/surface` §1.2, 6.13): the authored
+/// value of that name merged with the views of THAT name, produced alone —
+/// the handle `_data` on its own is the whole bag, every view of the document
+/// produced. Applied to the query the in-memory engine runs — a declined
+/// query, a plan's residual, a view's body — and never before planning: the
+/// pushdown planner translates `_data.<k>` as the property read it is
+/// (`crate::translate`). The row is found as [`view_member`] finds it; the
+/// context answers the method ([`crate::context::DATA_METHOD`]) and falls
+/// back to the plain navigation when the receiver is not a document.
+#[must_use]
+pub(crate) fn data_members(q: &Query) -> Query {
+    transform(q, &mut |e, _| handle_member(e, DATA_HANDLE, DATA_METHOD))
+}
+
+fn handle_member(e: Expr, on: &str, method: &str) -> Expr {
     let (recv, name, span, key) = match e {
         Expr::Member { recv, name, span } => (recv, name, span, false),
         Expr::Lookup { recv, name, span } => (recv, name, span, true),
@@ -428,17 +447,17 @@ fn view_member(e: Expr) -> Expr {
     let row = match *recv {
         Expr::Ident {
             name: ref handle, ..
-        } if handle == VIEWS_HANDLE => build::ident("$it"),
+        } if handle == on => build::ident("$it"),
         Expr::Outer {
             levels,
             name: ref handle,
             ..
-        } if handle == VIEWS_HANDLE => build::outer(levels, "$it"),
+        } if handle == on => build::outer(levels, "$it"),
         Expr::Member {
             recv: row,
             name: ref handle,
             ..
-        } if handle == VIEWS_HANDLE => *row,
+        } if handle == on => *row,
         other if key => {
             return Expr::Lookup {
                 recv: Box::new(other),
@@ -456,7 +475,7 @@ fn view_member(e: Expr) -> Expr {
     };
     Expr::Call {
         recv: Some(Box::new(row)),
-        name: VIEW_METHOD.to_owned(),
+        name: method.to_owned(),
         args: vec![build::lit(name)],
         span,
     }
@@ -1249,8 +1268,22 @@ impl Runner<'_> {
             }
             None => (ctx, None),
         };
+        // `_data.<name>` reads one name — its authored value and the views
+        // of that name alone (§1.2, 6.13): rewritten HERE, after planning, in
+        // the query the in-memory engine runs. A repository that declares no
+        // named fence has no view to keep unread.
+        let keyed = if ctx.fence_names()?.is_empty() {
+            None
+        } else {
+            Some(data_members(residual.as_ref().unwrap_or(q)))
+        };
         let engine = InMemoryEngine::new(ctx);
-        let out = engine.run(residual.as_ref().unwrap_or(q), &[]);
+        let out = engine.run(
+            keyed
+                .as_ref()
+                .unwrap_or_else(|| residual.as_ref().unwrap_or(q)),
+            &[],
+        );
         // `root` has no error channel: a store failure during a root scan was
         // served as an empty scan and wins over whatever the run made of it.
         if let Some(failed) = engine.context().take_root_failure() {

@@ -300,6 +300,19 @@ class Parser {
       try {
         const e = this.parsePostfix();
         if (e.kind === "op" && this.at("eof")) return this.queryFromOp(e, start);
+        // A receiver chain that ENDS in a key lookup, with nothing after it, is
+        // that receiver with the empty block (0.33): `docs["d_14"]` ≡
+        // `docs["d_14"] { }`, the implicit `collect`. Only a lookup — a chain
+        // ending in a name (`docs`, `meta.owner`) or a bare dereference stays
+        // the body form's error.
+        if (e.kind === "lookup" && this.at("eof")) {
+          const body = emptyBody();
+          return {
+            kind: "query", span: this.sp(start), source: e, from: body.froms, where: body.where, select: body.select,
+            orderBy: body.orderBy, consumer: "collect", follow: body.follow, frontier: body.frontier, flatten: body.flatten,
+            groupBy: body.groupBy, having: body.having, distinct: false, values: body.values, limit: body.limit, offset: body.offset,
+          };
+        }
       } catch (err) {
         if (!(err instanceof OqxError)) throw err;
       }

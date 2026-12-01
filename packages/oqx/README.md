@@ -832,6 +832,7 @@ q('people { $it["employee-id"] }');                                    // [{ "em
 q('people { size: entries(prefs)["font-size"], tag: tags["y"] }');     // [{ size: 12, tag: "y" }] — a row by its $key
 q('people { v: prefs["nope"], w: name["k"] }');                        // [{}] — a missing key, a scalar receiver: absent
 q('people { who: meta["created-by"] { name } }');                      // [{ who: { name: "Bo" } }] — a block over it
+execute('prefs["theme"]', { prefs: { theme: { name: "dark" } } });     // { name: "dark" } — a lookup alone is a whole query (0.33)
 ```
 
 - **The syntax decides the form, the receiver's value decides the meaning**, at
@@ -857,8 +858,12 @@ q('people { who: meta["created-by"] { name } }');                      // [{ who
   `prefs["theme"] { … }`, `where $it["line-items"] exists { qty > 1 }`,
   `follow $it["next-steps"]`, `x["k"] count`. It is not a directive, so a block
   after it is an ordinary block over the value (`[]` over a missing key, where
-  `jobs[0] { name }` is absent), and a lone `x["k"]` is not a whole query —
-  write `x["k"] { }` or `x["k"] first`.
+  `jobs[0] { name }` is absent). **Alone it is a whole query** (0.33): a
+  receiver chain whose last step is a key lookup, with nothing after it, is
+  that receiver with the empty block — `docs["d_14"]` is `docs["d_14"] { }`
+  (one record over an object, a list over a list, `[]` when the key refers to
+  nothing). A chain ending in anything else (`docs`, `meta.owner`) is still a
+  parse error.
 - **Naming.** An unaliased lookup is keyed by its key: `people {
   $it["employee-id"] }` projects `employee-id`, `meta["created-by"].name`
   projects `name`. A `group by` key and a `flatten` take the key as their name
@@ -1165,7 +1170,7 @@ select name from ${source} where …              the clause form (pre-0.26): st
 where a == b and rel exists { where … } or not c  predicate tree + nested ops (`&&`/`||`/`!` are accepted synonyms)
 rel { pay > 2 }  /  rel { employer }            a block without a consumer is collect; a leading predicate is where-first, a bare name projects
 rel[p]  /  rel[p]!  /  rel[0]  /  rel[0]!       first match / exactly one (required) / positional / required positional
-x["name"]  /  $it["my-key"]  /  rows["r2"]      key lookup: the member of one object (≡ x.name), or the first row of a collection whose $key is the string; absent otherwise (0.32)
+x["name"]  /  $it["my-key"]  /  rows["r2"]      key lookup: the member of one object (≡ x.name), or the first row of a collection whose $key is the string; absent otherwise (0.32); alone it is a whole query, x["k"] ≡ x["k"] { } (0.33)
 x!                                               required: the value, or an error when absent (tightest; `a!.b` vs `a.b!`)
 @x  /  @"/a.md".leads  /  @(a.b)  /  @rel { … }  dereference: the host resolves the value (a missing target is absent; a list lifts pointwise; no resolver → error) (0.31)
 is x / not x  /  x is y / x is not y             truthiness (≡ !!x / !x) / identity ($key: the host's, else the record's own $key, else structural; absent ≡ null)

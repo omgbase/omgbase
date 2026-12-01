@@ -2057,19 +2057,802 @@
       }
     },
     {
-      "name": "a lone lookup is not a whole query",
+      "name": "a lone lookup over an object is the member, as one record",
       "tags": [
-        "receiver",
+        "whole-query",
+        "object"
+      ],
+      "notes": "Since 0.33 a whole query that is a receiver chain ending in a key lookup is that receiver with the empty block: `prefs[\"theme\"]` is `prefs[\"theme\"] { }`, so the cardinality rule (SEMANTICS §3) shapes the result — one object is one record.",
+      "roots": {
+        "prefs": {
+          "theme": {
+            "name": "dark",
+            "contrast": 2
+          },
+          "open-leads": [
+            {
+              "who": "ann"
+            },
+            {
+              "who": "bob"
+            }
+          ],
+          "font-size": 12
+        }
+      },
+      "query": "prefs[\"theme\"]",
+      "expect": {
+        "result": {
+          "name": "dark",
+          "contrast": 2
+        }
+      }
+    },
+    {
+      "name": "a lone lookup with a single-quoted key",
+      "tags": [
+        "whole-query",
+        "object",
+        "quotes"
+      ],
+      "roots": {
+        "prefs": {
+          "theme": {
+            "name": "dark",
+            "contrast": 2
+          },
+          "open-leads": [
+            {
+              "who": "ann"
+            },
+            {
+              "who": "bob"
+            }
+          ],
+          "font-size": 12
+        }
+      },
+      "query": "prefs['theme']",
+      "expect": {
+        "result": {
+          "name": "dark",
+          "contrast": 2
+        }
+      }
+    },
+    {
+      "name": "a lone lookup of a list-valued member is the list",
+      "tags": [
+        "whole-query",
+        "object"
+      ],
+      "roots": {
+        "prefs": {
+          "theme": {
+            "name": "dark",
+            "contrast": 2
+          },
+          "open-leads": [
+            {
+              "who": "ann"
+            },
+            {
+              "who": "bob"
+            }
+          ],
+          "font-size": 12
+        }
+      },
+      "query": "prefs[\"open-leads\"]",
+      "expect": {
+        "result": [
+          {
+            "who": "ann"
+          },
+          {
+            "who": "bob"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a lone lookup of a missing key is empty",
+      "tags": [
+        "whole-query",
+        "object",
+        "absent"
+      ],
+      "notes": "An absent source yields no rows, exactly as `prefs[\"nope\"] { }` does.",
+      "roots": {
+        "prefs": {
+          "theme": {
+            "name": "dark",
+            "contrast": 2
+          },
+          "open-leads": [
+            {
+              "who": "ann"
+            },
+            {
+              "who": "bob"
+            }
+          ],
+          "font-size": 12
+        }
+      },
+      "query": "prefs[\"nope\"]",
+      "expect": {
+        "result": []
+      }
+    },
+    {
+      "name": "a lone lookup over an absent receiver is empty",
+      "tags": [
+        "whole-query",
+        "absent"
+      ],
+      "roots": {
+        "cfg": {}
+      },
+      "query": "cfg.nope[\"k\"]",
+      "expect": {
+        "result": []
+      }
+    },
+    {
+      "name": "a lone lookup of a scalar member is the row-position error",
+      "tags": [
+        "whole-query",
+        "object",
+        "error"
+      ],
+      "notes": "The lookup itself never raises; the empty block over its value does (SEMANTICS §3), as `prefs[\"font-size\"] { }` does.",
+      "roots": {
+        "prefs": {
+          "theme": {
+            "name": "dark",
+            "contrast": 2
+          },
+          "open-leads": [
+            {
+              "who": "ann"
+            },
+            {
+              "who": "bob"
+            }
+          ],
+          "font-size": 12
+        }
+      },
+      "query": "prefs[\"font-size\"]",
+      "expect": {
+        "error": {
+          "stage": "eval",
+          "includes": [
+            "`prefs[\"font-size\"]` is a number",
+            "not a collection or an object"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a lone lookup over a collection is the row found",
+      "tags": [
+        "whole-query",
+        "collection"
+      ],
+      "notes": "Over a collection the key names the row whose `$key` equals it (SEMANTICS §27): over `entries(x)` the entry's value.",
+      "roots": {
+        "prefs": {
+          "theme": {
+            "name": "dark",
+            "contrast": 2
+          },
+          "open-leads": [
+            {
+              "who": "ann"
+            },
+            {
+              "who": "bob"
+            }
+          ],
+          "font-size": 12
+        }
+      },
+      "query": "entries(prefs)[\"theme\"]",
+      "expect": {
+        "result": {
+          "name": "dark",
+          "contrast": 2
+        }
+      }
+    },
+    {
+      "name": "a lone lookup over a collection with no such row is empty",
+      "tags": [
+        "whole-query",
+        "collection",
+        "absent"
+      ],
+      "roots": {
+        "prefs": {
+          "theme": {
+            "name": "dark",
+            "contrast": 2
+          },
+          "open-leads": [
+            {
+              "who": "ann"
+            },
+            {
+              "who": "bob"
+            }
+          ],
+          "font-size": 12
+        }
+      },
+      "query": "entries(prefs)[\"nope\"]",
+      "expect": {
+        "result": []
+      }
+    },
+    {
+      "name": "a lone lookup over a plain list of objects finds no string identity",
+      "tags": [
+        "whole-query",
+        "collection",
+        "absent"
+      ],
+      "notes": "Rows with no host identity are known by their structural value, which never equals a string (SEMANTICS §27 rule 4); a host that names an identity answers this with the row.",
+      "roots": {
+        "docs": [
+          {
+            "id": "d_14",
+            "title": "Fourteen"
+          }
+        ]
+      },
+      "query": "docs[\"d_14\"]",
+      "expect": {
+        "result": []
+      }
+    },
+    {
+      "name": "a lone chain of lookups",
+      "tags": [
+        "whole-query",
+        "chain"
+      ],
+      "roots": {
+        "meta": {
+          "a": {
+            "b": {
+              "c": 1
+            }
+          },
+          "created-by": {
+            "full-name": {
+              "first": "Bo"
+            }
+          }
+        }
+      },
+      "query": "meta[\"a\"][\"b\"]",
+      "expect": {
+        "result": {
+          "c": 1
+        }
+      }
+    },
+    {
+      "name": "a lone chain that navigates, then ends in a lookup",
+      "tags": [
+        "whole-query",
+        "chain"
+      ],
+      "roots": {
+        "meta": {
+          "a": {
+            "b": {
+              "c": 1
+            }
+          },
+          "created-by": {
+            "full-name": {
+              "first": "Bo"
+            }
+          }
+        }
+      },
+      "query": "meta[\"created-by\"].nope[\"k\"]",
+      "expect": {
+        "result": []
+      }
+    },
+    {
+      "name": "a lone lookup after a navigation",
+      "tags": [
+        "whole-query",
+        "chain"
+      ],
+      "roots": {
+        "meta": {
+          "a": {
+            "b": {
+              "c": 1
+            }
+          },
+          "created-by": {
+            "full-name": {
+              "first": "Bo"
+            }
+          }
+        }
+      },
+      "query": "meta.a[\"b\"]",
+      "expect": {
+        "result": {
+          "c": 1
+        }
+      }
+    },
+    {
+      "name": "a lone lookup after a positional bracket",
+      "tags": [
+        "whole-query",
+        "chain"
+      ],
+      "roots": {
+        "jobs": [
+          {
+            "pay-scale": {
+              "grade": "A"
+            }
+          },
+          {
+            "pay-scale": {
+              "grade": "B"
+            }
+          }
+        ]
+      },
+      "query": "jobs[1][\"pay-scale\"]",
+      "expect": {
+        "result": {
+          "grade": "B"
+        }
+      }
+    },
+    {
+      "name": "a lone lookup through a dereference",
+      "tags": [
+        "whole-query",
+        "deref"
+      ],
+      "refs": {
+        "/a.md": {
+          "my-key": {
+            "v": 1
+          },
+          "open-leads": [
+            {
+              "who": "ann"
+            },
+            {
+              "who": "bob"
+            }
+          ]
+        }
+      },
+      "query": "@\"/a.md\"[\"my-key\"]",
+      "expect": {
+        "result": {
+          "v": 1
+        }
+      }
+    },
+    {
+      "name": "a lone lookup through a dereference: a list-valued member",
+      "tags": [
+        "whole-query",
+        "deref"
+      ],
+      "refs": {
+        "/a.md": {
+          "my-key": {
+            "v": 1
+          },
+          "open-leads": [
+            {
+              "who": "ann"
+            },
+            {
+              "who": "bob"
+            }
+          ]
+        }
+      },
+      "query": "@\"/a.md\"[\"open-leads\"]",
+      "expect": {
+        "result": [
+          {
+            "who": "ann"
+          },
+          {
+            "who": "bob"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a lone lookup through a dereference with no target is empty",
+      "tags": [
+        "whole-query",
+        "deref",
+        "absent"
+      ],
+      "refs": {},
+      "query": "@\"/gone.md\"[\"my-key\"]",
+      "expect": {
+        "result": []
+      }
+    },
+    {
+      "name": "a lone lookup over a binding",
+      "tags": [
+        "whole-query",
+        "binding"
+      ],
+      "template": {
+        "strings": [
+          "",
+          "[\"k\"]"
+        ],
+        "values": [
+          {
+            "k": {
+              "n": 1
+            }
+          }
+        ]
+      },
+      "expect": {
+        "result": {
+          "n": 1
+        }
+      }
+    },
+    {
+      "name": "a name alone is still not a whole query",
+      "tags": [
+        "whole-query",
         "parse"
       ],
-      "notes": "`people[age > 40]` is a whole query because it is a directive; a key lookup is a value, like `people.jobs`. Write `names[\"bob\"] { }` or `names[\"bob\"] first`.",
-      "query": "names[\"bob\"]",
+      "notes": "Only a chain that ENDS in a key lookup is a whole query; a bare collection needs its block (`docs { }`).",
+      "roots": {
+        "docs": []
+      },
+      "query": "docs",
       "expect": {
         "error": {
           "stage": "parse",
           "includes": [
             "a query must name its source"
           ]
+        }
+      }
+    },
+    {
+      "name": "a navigation alone is still not a whole query",
+      "tags": [
+        "whole-query",
+        "parse"
+      ],
+      "query": "meta.owner",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "a query must name its source"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a navigation after a lookup is still not a whole query",
+      "tags": [
+        "whole-query",
+        "parse"
+      ],
+      "notes": "The last step decides: `docs[\"a\"].title` ends in a name.",
+      "query": "docs[\"a\"].title",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "a query must name its source"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a dereference alone is still not a whole query",
+      "tags": [
+        "whole-query",
+        "parse",
+        "deref"
+      ],
+      "refs": {},
+      "query": "@\"/a.md\"",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "a leading expression is a projection"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a required lookup alone is still not a whole query",
+      "tags": [
+        "whole-query",
+        "parse"
+      ],
+      "notes": "`!` and `?` are suffixes after the lookup: the chain no longer ends in one.",
+      "query": "docs[\"a\"]!",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "a query must name its source"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a present lookup alone is still not a whole query",
+      "tags": [
+        "whole-query",
+        "parse"
+      ],
+      "query": "docs[\"a\"]?",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "a query must name its source"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a parenthesized receiver is not a receiver chain",
+      "tags": [
+        "whole-query",
+        "parse"
+      ],
+      "query": "(docs)[\"a\"]",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "a query must name its source"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a token after a lone lookup keeps its error",
+      "tags": [
+        "whole-query",
+        "parse"
+      ],
+      "query": "docs[\"a\"] 1",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "unexpected '1' after the query"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a comparison after a lone lookup keeps its error",
+      "tags": [
+        "whole-query",
+        "parse"
+      ],
+      "query": "docs[\"a\"] == 1",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "a leading expression is a projection"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a lone template-literal key is still reserved",
+      "tags": [
+        "whole-query",
+        "parse",
+        "reserved"
+      ],
+      "query": "docs[`a`]",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "template-literal key",
+            "reserved for computed keys"
+          ]
+        }
+      }
+    },
+    {
+      "name": "ast: a lone lookup is the query over the empty block",
+      "tags": [
+        "ast",
+        "whole-query"
+      ],
+      "notes": "The tree of `a[\"k\"] { }` — the next case — and nothing else: the source is the lookup, the consumer `collect`, every clause empty.",
+      "query": "a[\"k\"]",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "lookup",
+            "recv": {
+              "kind": "ident",
+              "name": "a"
+            },
+            "name": "k"
+          },
+          "from": [],
+          "where": null,
+          "select": [],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: the empty block over a lookup, for comparison",
+      "tags": [
+        "ast",
+        "whole-query"
+      ],
+      "query": "a[\"k\"] { }",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "lookup",
+            "recv": {
+              "kind": "ident",
+              "name": "a"
+            },
+            "name": "k"
+          },
+          "from": [],
+          "where": null,
+          "select": [],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a lone lookup's query spans the lookup",
+      "tags": [
+        "ast",
+        "whole-query",
+        "spans"
+      ],
+      "notes": "No block was written, so the query ends where the lookup does.",
+      "query": "a[\"k\"]",
+      "spans": true,
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "span": [
+            0,
+            6
+          ],
+          "source": {
+            "kind": "lookup",
+            "span": [
+              0,
+              6
+            ],
+            "recv": {
+              "kind": "ident",
+              "span": [
+                0,
+                1
+              ],
+              "name": "a"
+            },
+            "name": "k"
+          },
+          "from": [],
+          "where": null,
+          "select": [],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "ast: a lone chain through a dereference",
+      "tags": [
+        "ast",
+        "whole-query",
+        "deref"
+      ],
+      "query": "@\"/a.md\"[\"x\"]['y']",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "lookup",
+            "recv": {
+              "kind": "lookup",
+              "recv": {
+                "kind": "deref",
+                "expr": {
+                  "kind": "lit",
+                  "value": "/a.md"
+                }
+              },
+              "name": "x"
+            },
+            "name": "y"
+          },
+          "from": [],
+          "where": null,
+          "select": [],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
         }
       }
     },

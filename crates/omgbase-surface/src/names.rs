@@ -55,7 +55,7 @@ use rusqlite::params;
 use crate::context::{SOURCE_HANDLES, Target, attributes, reach_throughs};
 use crate::error::{Result, SurfaceError};
 use crate::planner;
-use crate::views::{NAMED_BLOCKS_HANDLE, NAMED_FENCE_KIND, VIEW_KIND, VIEWS_HANDLE};
+use crate::views::{DATA_HANDLE, NAMED_BLOCKS_HANDLE, NAMED_FENCE_KIND, VIEW_KIND, VIEWS_HANDLE};
 
 /// What to do with an unknown bare name on an open kind: record it in `hints`
 /// (every read) or refuse the query (a write selector).
@@ -820,11 +820,19 @@ impl Judge<'_> {
         // A bare name some document declares as a named fence — a view or
         // any other — is known (§1.6); whatever follows it
         // (`leads.customer_status`, `packages._source`) navigates the
-        // member's value. Under a source handle the read is the authored
+        // member's value. Under `_data` a declared VIEW name is known too
+        // (6.13: views are part of `_data`; a fence that is not a view is
+        // not); under `_frontmatter` / `_inline` the read is the authored
         // one, which a fence never answers.
         if target == Target::Docs
             && handle.is_none()
             && self.declared_fences()?.iter().any(|v| v == path[0].name)
+        {
+            return Ok(None);
+        }
+        if target == Target::Docs
+            && handle == Some(DATA_HANDLE)
+            && self.declared_views()?.iter().any(|v| v == path[0].name)
         {
             return Ok(None);
         }
@@ -907,7 +915,8 @@ impl Judge<'_> {
     /// property `preview`; did you mean `_text`? ``. Under a source handle the
     /// name is shown with it — `` no document in this repository carries a
     /// property `x` (`_data.x`); did you mean `y`? `` — and the nearest match
-    /// is drawn from the authored keys alone.
+    /// is drawn from the authored keys alone (under `_data`, from the
+    /// authored keys and the declared view names).
     fn property_hint_message(
         &self,
         target: Target,
@@ -915,10 +924,15 @@ impl Judge<'_> {
         handle: Option<&str>,
     ) -> Result<String> {
         if let Some(h) = handle {
+            // Under `_data` a view is data too (6.13): its names are candidates.
+            let mut known = self.vocabulary(target)?.list.clone();
+            if h == DATA_HANDLE && target == Target::Docs {
+                known.extend(self.declared_views()?.iter().cloned());
+            }
             return Ok(format!(
                 "no {} in this repository carries a property `{name}` (`{h}.{name}`){}",
                 noun(target),
-                suggestion(name, &self.vocabulary(target)?.list)
+                suggestion(name, &known)
             ));
         }
         Ok(format!(

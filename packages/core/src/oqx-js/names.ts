@@ -42,7 +42,7 @@
 import type { Expr, Follow, Query, ReferenceStep } from "@omgbase/oqx";
 import { references } from "@omgbase/oqx";
 import { ATTRIBUTES, REACH_THROUGHS, SOURCE_HANDLES, type Kind } from "./context.js";
-import { NAMED_BLOCKS_HANDLE, VIEWS_HANDLE, fenceNamesSql } from "./views.js";
+import { DATA_HANDLE, NAMED_BLOCKS_HANDLE, VIEWS_HANDLE, fenceNamesSql } from "./views.js";
 import { FENCE_KINDS, VIEW_KIND } from "../graph/views.js";
 import { ROOTS } from "./root-row.js";
 import { FROM, guards } from "./sql/scan.js";
@@ -415,9 +415,12 @@ function judgeAuthored(store: Store, repoId: string, target: Kind, path: readonl
   if (k > 0 && v.leaves.has(names.slice(0, k).join("."))) return null;
   // A bare name some document declares as a named fence — a view or any other
   // — is known (§1.6); whatever follows it (`leads.customer_status`,
-  // `packages._source`) navigates the member's value. Under a source handle
-  // the read is the authored one, which a fence never answers.
+  // `packages._source`) navigates the member's value. Under `_data` a declared
+  // VIEW name is known too (6.13: views are part of `_data`; a fence that is
+  // not a view is not); under `_frontmatter` / `_inline` the read is the
+  // authored one, which a fence never answers.
   if (target === "docs" && handle === undefined && declaredFences(store, repoId).includes(path[0]!.name)) return null;
+  if (target === "docs" && handle === DATA_HANDLE && declaredViews(store, repoId).includes(path[0]!.name)) return null;
   return { target, name, why: "authored", ...(handle !== undefined ? { handle } : {}) };
 }
 
@@ -554,10 +557,12 @@ export function closedKindErrorMessage(target: Kind, name: string, handle?: stri
 
 /** The hint of an open kind: `` no block in this repository carries a property `preview`; did you mean `_text`? ``.
  * Under a source handle the name is shown with it — `` no document in this repository carries a property `x` (`_data.x`); did you mean `y`? `` —
- * and the nearest match is drawn from the authored keys alone. */
+ * and the nearest match is drawn from the authored keys alone (under `_data`, from the authored keys and the declared view names). */
 export function propertyHintMessage(store: Store, repoId: string, target: Kind, name: string, handle?: string): string {
   if (handle !== undefined) {
-    return `no ${NOUN[target]} in this repository carries a property \`${name}\` (\`${handle}.${name}\`)${suggestion(name, vocabularyOf(store, repoId, target).list)}`;
+    // Under `_data` a view is data too (6.13): its names are candidates.
+    const known = handle === DATA_HANDLE && target === "docs" ? [...vocabularyOf(store, repoId, target).list, ...declaredViews(store, repoId)] : vocabularyOf(store, repoId, target).list;
+    return `no ${NOUN[target]} in this repository carries a property \`${name}\` (\`${handle}.${name}\`)${suggestion(name, known)}`;
   }
   return `no ${NOUN[target]} in this repository carries a property \`${name}\`${suggestion(name, candidates(store, repoId, target))}`;
 }

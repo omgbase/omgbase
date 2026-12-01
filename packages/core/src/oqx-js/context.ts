@@ -14,7 +14,7 @@
 
 import type { DataContext, CallResult, RowIndex } from "@omgbase/oqx";
 import { InMemoryEngine, OqxError, parse, semantics } from "@omgbase/oqx";
-import { NAMED_BLOCKS_HANDLE, VIEWS_HANDLE, VIEW_DEPTH_LIMIT, ViewRefusal, circularViewMessage, fenceNamesSql, newViewRuntime, viewDepthMessage, viewErrorMessage, type ViewRuntime } from "./views.js";
+import { DATA_HANDLE, DATA_RECORD_METHOD, NAMED_BLOCKS_HANDLE, VIEWS_HANDLE, VIEW_DEPTH_LIMIT, ViewRefusal, circularViewMessage, fenceNamesSql, newViewRuntime, viewDepthMessage, viewErrorMessage, type ViewRuntime } from "./views.js";
 import { FENCE_KINDS, VIEW_KIND, fenceEvaluator, fenceOfNode, fenceSource, namedFence, viewLabel } from "../graph/views.js";
 import { storeIndexFor } from "./store-index.js";
 import { ROOTS, ROOT_NAMES, bareTargetMessage, type Root } from "./root-row.js";
@@ -47,9 +47,58 @@ const ROOT_ROW = Symbol("oqx.rootRow");
 const PROP_SOURCE = Symbol("oqx.propSource");
 
 interface RootRow { [ROOT_ROW]: true }
-interface PropSourceRef { [PROP_SOURCE]: true; docId: string; source: string | null }
+interface PropSourceRef { [PROP_SOURCE]: true; docId: string; path: string; source: string | null }
+/** A value that stands for a record it has not produced yet: a source handle
+ * (`_data`, `_frontmatter`, `_inline` — a marker, one read per key) and the
+ * `_views` handle (a record of lazy members). The function under this symbol
+ * produces the whole record — every key, and for `_data` and `_views` every
+ * view — which is what the handle IS when it is observed as a value. */
+const LAZY_RECORD = Symbol("oqx.lazyRecord");
+interface LazyRecord { [LAZY_RECORD](): Record<string, unknown> }
+function isLazyRecord(v: unknown): v is LazyRecord {
+  return v !== null && typeof v === "object" && typeof (v as Partial<LazyRecord>)[LAZY_RECORD] === "function";
+}
+/** The record a handle stands for when it is observed as a value — a projected
+ * `_data`, a `_views` in a hit — or null for any other value (run.ts renders
+ * a hit's values through it). */
+export function lazyRecord(v: unknown): Record<string, unknown> | null {
+  return isLazyRecord(v) ? v[LAZY_RECORD]() : null;
+}
+/** A value with every handle in it replaced by the record it stands for:
+ * arrays and plain records are descended (in place — a record keeps whatever
+ * else it carries), store rows and every other object are left alone. A view's
+ * value is passed through this before it is kept, so a handle the view
+ * projected is produced WHILE the view is under evaluation: a view that
+ * projects the `_data` or the `_views` of its own document reads itself there,
+ * and is the cycle (§1.6). */
+function forceLazyRecords(value: unknown, seen: WeakSet<object> = new WeakSet()): unknown {
+  if (value === null || typeof value !== "object") return value;
+  if (isLazyRecord(value)) return forceLazyRecords(value[LAZY_RECORD](), seen);
+  if ((value as Row)[TARGET] || seen.has(value)) return value;
+  seen.add(value);
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) value[i] = forceLazyRecords(value[i], seen);
+    return value;
+  }
+  const proto = Object.getPrototypeOf(value) as unknown;
+  if (proto !== Object.prototype && proto !== null) return value;
+  const o = value as Record<string, unknown>;
+  for (const k of Object.keys(o)) {
+    const d = Object.getOwnPropertyDescriptor(o, k)!;
+    if (!("value" in d) || !d.writable) continue;
+    const forced = forceLazyRecords(d.value, seen);
+    if (forced !== d.value) o[k] = forced;
+  }
+  return value;
+}
 /** A document as its views are read (§1.6): its id and storage path. */
 interface ViewsRef { docId: string; path: string }
+
+/** Key order as the properties table lists it (`ORDER BY key`, SQLite's
+ * BINARY collation): by UTF-8 bytes. */
+function bytewise(a: string, b: string): number {
+  return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+}
 
 function tag(row: Record<string, unknown> | undefined, t: Kind): Row | undefined {
   if (!row) return undefined;
@@ -84,9 +133,10 @@ function tagAll(rows: Record<string, unknown>[], t: Kind): Row[] {
 // source under the same collision rule — authored values first, then each
 // fence of that name in document order, a view contributing its rows and any
 // other named fence its block), on a block or node an `attrs` key (`checked`). `_data.<k>` is
-// the authored read of `<k>` — frontmatter and inline merged, the bare `<k>`
-// wherever no fence is named `<k>` (kept as the handle for `entries(_data)`),
-// `_frontmatter.<k>` / `_inline.<k>` one source each — and the only way to
+// the document's DATA under `<k>` (6.13) — frontmatter and inline merged, then
+// the views of that name: the bare `<k>` but for a named fence that is not a
+// view, which is a definition and joins the bare name alone —
+// `_frontmatter.<k>` / `_inline.<k>` one authored source each — and the only way to
 // reach an authored key that itself begins with `_`; `_views.<k>` is the views
 // alone and `_named_blocks.<k>` the fence blocks alone. The self
 // aliases (`doc` on a document, `block` on a block, `section` on a node) are
@@ -125,8 +175,9 @@ export const ATTRIBUTES: Readonly<Record<Kind, ReadonlySet<string>>> = {
 // without the module, or a database nothing was ever captured in, lists
 // nothing; a repository whose capture is off lists what it captured earlier
 // (spec/surface §1.1 — never an error; the `hints` line is `run.ts`'s).
-/** The source handles of a document (§1.2): `_data` is the merged authored view
- * (frontmatter + inline), the other two one source each. */
+/** The source handles of a document (§1.2): `_data` is the document's data —
+ * the authored values (frontmatter + inline) merged with its views (6.13) —
+ * the other two one authored source each. */
 export const SOURCE_HANDLES: ReadonlySet<string> = new Set(["_data", "_frontmatter", "_inline"]);
 /** The `properties.source` a handle narrows a read to: `_data` → both authored sources (null). */
 export function handleSource(handle: string): string | null {
@@ -324,19 +375,21 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
   // read. Keys come in the properties table's deterministic order — by key —
   // because authored key position is not indexed (`ord` is the position WITHIN
   // a list-valued key).
-  const docPropEntries = (docId: string, source: string | null): unknown[] => {
-    const keys = (source
-      ? all(`SELECT DISTINCT key FROM properties WHERE doc_id = ? AND source = ? ORDER BY key`, docId, source)
-      : all(`SELECT DISTINCT key FROM properties WHERE doc_id = ? AND source IN ('frontmatter', 'inline') ORDER BY key`, docId)
-    ).map((r) => String(r.key));
+  const authoredKeys = (docId: string, source: string | null): string[] => (source
+    ? all(`SELECT DISTINCT key FROM properties WHERE doc_id = ? AND source = ? ORDER BY key`, docId, source)
+    : all(`SELECT DISTINCT key FROM properties WHERE doc_id = ? AND source IN ('frontmatter', 'inline') ORDER BY key`, docId)
+  ).map((r) => String(r.key));
+  const topLevelKeys = (keys: readonly string[]): string[] => {
     const tops: string[] = [];
     const seen = new Set<string>();
     for (const k of keys) {
       const top = k.split(".")[0]!;
       if (!seen.has(top)) { seen.add(top); tops.push(top); }
     }
-    return tops.map((t) => semantics.makeEntry(t, docProp(docId, t, source ?? undefined)));
+    return tops;
   };
+  const docPropEntries = (docId: string, source: string | null): unknown[] =>
+    topLevelKeys(authoredKeys(docId, source)).map((t) => semantics.makeEntry(t, docProp(docId, t, source ?? undefined)));
   // Reconstruct a nested object from flattened dotted keys under `prefix.`
   // (undefined when there are none). Leaves are decoded property values.
   const docPropObject = (docId: string, prefix: string, source?: string): unknown => {
@@ -444,6 +497,9 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
         case "none": value = res.none; break;
         case "first": case "single": value = res.row ?? null; break;
       }
+      // A handle the view projected (`select d: _data`, `select v: _views`)
+      // is the record it stands for, produced here, under this view's frame.
+      value = forceLazyRecords(value);
     } catch (e) {
       if (e instanceof ViewRefusal) throw e;
       if (e instanceof OqxError || e instanceof FilterInvalid) throw new FilterInvalid(viewErrorMessage(label, e.message), "OQX");
@@ -513,11 +569,54 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
   // and a projected `_views` (which enumerate it) read them all.
   const docViewBag = (ref: ViewsRef): Record<string, unknown> => {
     const names = [...new Set(docViewNodes(ref.docId, ref.path).map((n) => String(n.name)))].sort();
-    return Object.defineProperties(
+    const bag = Object.defineProperties(
       Object.create(null) as Record<string, unknown>,
       Object.fromEntries(names.map((name) => [name, { enumerable: true, get: () => docViewRead(ref, name) }])),
     );
+    // Observed as a value it is the plain record, every view produced.
+    Object.defineProperty(bag, LAZY_RECORD, { value: () => {
+      const out = Object.create(null) as Record<string, unknown>;
+      for (const name of names) out[name] = bag[name];
+      return out;
+    } });
+    return bag;
   };
+  // `_data.<name>` (§1.2, 6.13): what the bare `<name>` reads FROM AUTHORED
+  // VALUES AND VIEWS — the authored value (frontmatter, then inline), then each
+  // view of that name in document order, by the collision rule. A named fence
+  // that is not a view is a definition, not data: it is no part of `_data`
+  // (the bare name additionally holds its block). Only the views of THIS name
+  // are produced.
+  const docDataRead = (ref: ViewsRef, key: string): unknown => {
+    const authored = docProp(ref.docId, key);
+    if (!fenceNames().has(key)) return authored;
+    return mergeViews(authored, docViewNodes(ref.docId, ref.path, key).map((n) => viewValue(n, ref.path)));
+  };
+  // The whole `_data` bag as entries (`entries(_data)`, a projected `_data`):
+  // the authored top-level keys and the view names together, in key order
+  // (bytewise, the properties table's — a view name takes the place an
+  // authored key of that spelling would), each once, valued by `docDataRead`.
+  // Every view the document declares is produced.
+  const docDataEntries = (ref: ViewsRef): unknown[] => {
+    const authored = authoredKeys(ref.docId, null);
+    const viewNames = fenceNames().size === 0 ? [] : docViewNodes(ref.docId, ref.path).map((n) => String(n.name));
+    const keys = viewNames.length === 0 ? authored : [...new Set([...authored, ...viewNames])].sort(bytewise);
+    return topLevelKeys(keys).map((t) => semantics.makeEntry(t, docDataRead(ref, t)));
+  };
+  // A source handle (§1.2): a marker — one read per key, nothing produced
+  // until it is observed whole (`entries(…)`, a projection), when it is the
+  // record of its entries.
+  const sourceHandle = (ref: ViewsRef, source: string | null): PropSourceRef => {
+    const handle = { [PROP_SOURCE]: true, docId: ref.docId, path: ref.path, source } as PropSourceRef;
+    Object.defineProperty(handle, LAZY_RECORD, { value: () => {
+      const out = Object.create(null) as Record<string, unknown>;
+      for (const e of sourceEntries(handle) as { key: string; value: unknown }[]) out[e.key] = e.value;
+      return out;
+    } });
+    return handle;
+  };
+  const sourceEntries = (p: PropSourceRef): unknown[] =>
+    p.source === null ? docDataEntries({ docId: p.docId, path: p.path }) : docPropEntries(p.docId, p.source);
   // `_named_blocks.<name>`: the blocks of the fences that declare the name —
   // one fence its block row, several the list of them in document order, none
   // absent. A view's fence is its block: nothing is evaluated.
@@ -888,7 +987,9 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
     }
     if ((row as PropSourceRef)[PROP_SOURCE]) {
       const p = row as PropSourceRef;
-      return docProp(p.docId, key, p.source ?? undefined);
+      // `_data.<k>` is the authored value merged with the views of that name
+      // (6.13); `_frontmatter.<k>` / `_inline.<k>` one authored source.
+      return p.source === null ? docDataRead({ docId: p.docId, path: p.path }, key) : docProp(p.docId, key, p.source);
     }
     const t = (row as Row)[TARGET];
     if (!t) {
@@ -921,10 +1022,12 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
       const rels = rel[t];
       if (rels[key]) return rels[key]!(r);
 
-      // The source handles of a document: `_data` is the merged authored view
-      // (frontmatter + inline), the other two one source each; `_data.<k>` is
-      // the bare `<k>`, and the one way to an authored key spelled `_x`.
-      if (t === "docs" && SOURCE_HANDLES.has(key)) return { [PROP_SOURCE]: true, docId: String(r.doc_id), source: handleSource(key) } as PropSourceRef;
+      // The source handles of a document: `_data` is the document's data —
+      // the authored values (frontmatter + inline) merged with its views
+      // (6.13) — the other two one authored source each; `_data.<k>` is the
+      // bare `<k>` but for a named fence that is not a view, and the one way
+      // to an authored key spelled `_x`.
+      if (t === "docs" && SOURCE_HANDLES.has(key)) return sourceHandle({ docId: String(r.doc_id), path: String(r.path) }, handleSource(key));
       // `_views`: the document's views alone (§1.6) — `_views.<name>`, `entries(_views)`.
       if (t === "docs" && key === VIEWS_HANDLE) return docViewBag({ docId: String(r.doc_id), path: String(r.path) });
       // `_named_blocks`: the document's named fences as blocks (§1.6) — `_named_blocks.<name>`, `entries(_named_blocks)`.
@@ -1254,8 +1357,7 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
       // property bag as entries here; any other argument falls through to the
       // oqx builtin.
       if (name === "entries" && (args[0] as PropSourceRef | undefined)?.[PROP_SOURCE]) {
-        const p = args[0] as PropSourceRef;
-        return { handled: true, value: docPropEntries(p.docId, p.source) };
+        return { handled: true, value: sourceEntries(args[0] as PropSourceRef) };
       }
       if (name === "refs") return { handled: true, value: refs(args[0]) };
       // `date(x)` / `dur(x)` (spec/surface §1.3 "Dates and durations", 4.8):
@@ -1278,6 +1380,14 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
     // §1.3 4.8; total: any other receiver is absent); fall back to oqx-js
     // builtin methods (contains/startsWith/endsWith/matches/size/lower/upper).
     callMethod(name: string, recv: unknown, args: unknown[]): CallResult {
+      // The whole `_data` (§1.2), as the runner rewrote it: on a document row
+      // the record of its authored keys and views, every view produced; on
+      // anything else, the plain navigation it was.
+      if (name === DATA_RECORD_METHOD) {
+        const row = recv as Row | null | undefined;
+        if (row?.[TARGET] === "docs") return { handled: true, value: lazyRecord(sourceHandle({ docId: String(row.doc_id), path: String(row.path) }, null)) };
+        return { handled: true, value: getFrom(recv, DATA_HANDLE) };
+      }
       const r = method(name, recv, args);
       if (r.handled) return r;
       const dated = dateMethod(name, recv, args);

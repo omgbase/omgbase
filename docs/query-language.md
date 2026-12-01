@@ -121,13 +121,16 @@ carry user data later. Nothing is reserved: an authored `title:`, `tags:`, `id:`
 `_title`, the authored tags ∪ the body `#hashtags` (deduped, authored first, then
 hashtags in document order; `null` when both are absent) is `_tags`, the engine's
 `/`-rooted location is `_path`. The **source handles** narrow an authored read
-to one provenance: `_data.<k>` is the merged authored view (frontmatter + inline
-by the property rule — exactly the read a bare `<k>` performs, so `_data.<k>` ≡
-`<k>` wherever no view is named `<k>`; see "Views" under `docs`),
-`_frontmatter.<k>` / `_inline.<k>` one source each — and the one way to
+to one provenance: `_data.<k>` is the document's data, whatever produced it —
+the authored values (frontmatter, then inline, by the property rule) merged
+with the views named `<k>` the document declares (surface 6.13; see "Views"
+under `docs`): exactly the read a bare `<k>` performs, so `_data.<k>` ≡ `<k>`,
+except for a name a named fence that is not a view carries, where the bare
+name additionally holds that fence's block — a definition is not data;
+`_frontmatter.<k>` / `_inline.<k>` one authored source each — and the one way to
 an authored key whose own name begins with `_` (a bare `_x` is always read as an
-engine name). `entries(_data)` lists every authored top-level key (frontmatter ∪
-inline, deduped, key order). Collections stay bare — `docs { … }`, `^docs`,
+engine name). `entries(_data)` lists every authored top-level key and every
+view name together (frontmatter ∪ inline ∪ views, each once, key order). Collections stay bare — `docs { … }`, `^docs`,
 `0^docs`, `docs count { … }`, `entries(^$it)` names `docs blocks nodes links
 revisions` — because the collection heading a body names a collection, not a
 row property; and so do
@@ -226,12 +229,19 @@ column) so pushed SQL and the in-memory engine agree.
   collided key compares unequal — use `list()` (§4). Nothing is reserved
   (5.0): an authored `title:`, `path:`, `id:`, `tags:`, `doc:` or `format:` is
   read by its bare name.
-- **Source handles:** `_data.<k>` (the merged authored view, frontmatter +
-  inline — the read a bare `<k>` performs; `_data.<k>` ≡ `<k>`),
-  `_frontmatter.<k>` / `_inline.<k>` (one source — and the way to an authored
-  key whose own name begins with `_`). The whole bag as a collection:
+- **Source handles:** `_data.<k>` (the document's data: frontmatter, then
+  inline, then the views named `<k>` — the read a bare `<k>` performs;
+  `_data.<k>` ≡ `<k>` but for a named fence that is not a view, whose block
+  the bare name alone holds), `_frontmatter.<k>` / `_inline.<k>` (one authored
+  source — and the way to an authored key whose own name begins with `_`).
+  `_data.<k>` produces the views named `<k>` alone; the whole `_data` —
+  `entries(_data)`, a projected `_data`, any `_data` not followed by a `.name`
+  or a string key — produces every view of the document, so a broken view
+  raises there and not on a read of another name. The whole bag as a
+  collection:
   `entries(_data)` / `entries(_frontmatter)` / `entries(_inline)` (oqx ≥ 0.10) —
-  one entry per top-level key, **in key order** (authored position is not
+  one entry per top-level key (for `_data`, per authored key and view name),
+  **in key order** (authored position is not
   indexed), valued by the same scalar-vs-list rule as a bare read, dotted keys
   folded back into a nested value; inside the block `$key` is the key and `$it`
   the value.
@@ -301,7 +311,10 @@ column) so pushed SQL and the in-memory engine agree.
   twice is the list of its blocks in document order; a name an authored key
   also defines is one flat list — the authored values first, then each
   fence of that name in document order, a view contributing its rows and any
-  other fence its block. `_data.<name>` stays the authored value alone. The
+  other fence its block. A fence that is not a view is a definition, not
+  data: `_data.<name>` holds the authored values and the views of that name
+  and never a block, and `entries(_data)` does not list a name only such a
+  fence carries. The
   name and the role follow `[A-Za-z_][A-Za-z0-9_-]*`; any other info string
   leaves the fence unnamed. Every named fence that is not a view is an
   `md:named_fence` node (`_name`, `_attrs.lang`, `_attrs.role`). A document
@@ -342,8 +355,15 @@ column) so pushed SQL and the in-memory engine agree.
   defines is the view's value; a name an authored key also defines is one
   flat list, authored values first, then the view's rows (a view that is not
   a list is one element); two views of one name contribute in document
-  order. **`_views.<name>`** is the view alone (and evaluates that view
-  alone), `_data.<name>` the authored value alone; `entries(_views)` is every
+  order. **A view is part of its document's `_data`** (surface 6.13):
+  `_data.<name>` reads what the bare name reads — the authored values, then
+  the view — and evaluates the views of that name alone; `entries(_data)` and
+  a projected `_data` list the view names among the authored keys, each with
+  its merged value, and evaluate every view of the document. A view whose
+  body reads its own name through `_data`, or the whole `_data` of its own
+  document, is the cycle error. **`_views.<name>`** is the view alone (and
+  evaluates that view alone), `_frontmatter.<name>` the authored value alone;
+  `entries(_views)` is every
   view of the document as name → value in name order. The name grammar is
   `[A-Za-z_][A-Za-z0-9_-]*`, and a name with a hyphen (`open-leads`) is a
   subtraction as a bare name: it is read through the string-key bracket
@@ -578,7 +598,7 @@ parser** (the AST, `print`, the planner and the optimizer see the explicit form)
 | `^docs[_path == ^company]` | `^docs first { where _path == ^company }` — the first match or absent |
 | `@company`, `@"/a.md"`, `@(meta.owner)` | not sugar — the dereference operator (0.31; §5 `@x`): the row the value refers to, absent when nothing is there; `@company._title` is `(@company)._title`. The join `^docs[_path == ^company]` reads the same document |
 | `^docs[_path == ^company]!` | `^docs single { where _path == ^company }!` — exactly one match; zero or many is `filter_invalid` |
-| `$it["my-key"]`, `meta["created-by"]`, `_views["open-leads"]`, `^docs["d_14"]` | not sugar — the **key lookup** (OQX 0.32, `spec/oqx` §27; surface 6.11, `spec/surface` §1.8): a bracket whose whole content is ONE string literal. **On a row** it is the member of that name — exactly what `.name` reads, written as a string, so it reaches a name no identifier spells: a hyphenated frontmatter key (`$it["my-key"]`, `_frontmatter["my-key"]`), a hyphenated view (`_views["open-leads"]`, or `$it["open-leads"]` for the merged read), a keyword (`$it["from"]`); `prefs["theme"]` is `prefs.theme`. **On a collection** it is the row with that `$key` — its `_id`: `docs["d_14"] { select _title }`, `^docs["d_14"]._title`, `_blocks["b_1"]._text`; over an authored list the element equal to the string; over **records a block keyed** — a view or a block of the query that projects `$key` — the record with that key (OQX 0.34, surface 6.14: with `ws: ^docs { select $key: status, _title where type == "workstream" }`, `ws["active"]` is that record; a view `#people` whose body is `docs { select $key: slug, _title where type == "person" }` makes `people["ann"]` and `_views.people["ann"]` one). A path is an address, not a key (`@"/a.md"`). Absent when there is none, never an error; `x["k"]!` requires it; `x["k"] { … }` is a block over it; unaliased it projects under its key (`docs { select $it["my-key"] }`). A lone `docs["d_14"]` is not a whole query — write `docs["d_14"] { }` or `docs["d_14"] first`. Every other bracket is unchanged (`x[0]`, a bound `x[${i}]`, `x[name == "k"]`), and a template literal alone in a bracket (`` x[`${k}`] ``) is reserved — a parse error. Never pushed down; over a root it is one `_id` probe, not a scan (§8). |
+| `$it["my-key"]`, `meta["created-by"]`, `_views["open-leads"]`, `^docs["d_14"]` | not sugar — the **key lookup** (OQX 0.32, `spec/oqx` §27; surface 6.11, `spec/surface` §1.8): a bracket whose whole content is ONE string literal. **On a row** it is the member of that name — exactly what `.name` reads, written as a string, so it reaches a name no identifier spells: a hyphenated frontmatter key (`$it["my-key"]`, `_frontmatter["my-key"]`), a hyphenated view (`_views["open-leads"]`, or `$it["open-leads"]` for the merged read), a keyword (`$it["from"]`); `prefs["theme"]` is `prefs.theme`. **On a collection** it is the row with that `$key` — its `_id`: `docs["d_14"] { select _title }`, `^docs["d_14"]._title`, `_blocks["b_1"]._text`; over an authored list the element equal to the string; over **records a block keyed** — a view or a block of the query that projects `$key` — the record with that key (OQX 0.34, surface 6.14: with `ws: ^docs { select $key: status, _title where type == "workstream" }`, `ws["active"]` is that record; a view `#people` whose body is `docs { select $key: slug, _title where type == "person" }` makes `people["ann"]` and `_views.people["ann"]` one). A path is an address, not a key (`@"/a.md"`). Absent when there is none, never an error; `x["k"]!` requires it; `x["k"] { … }` is a block over it; unaliased it projects under its key (`docs { select $it["my-key"] }`). **Alone it is a whole query** (OQX 0.33): a chain that ends in a key lookup, with nothing after it, is that chain with the empty block, so `docs["d_14"]` is `docs["d_14"] { }` — that document as the one hit, no hit when there is none (a chain ending in anything else, `docs` or `meta.owner` alone, is still a parse error). Every other bracket is unchanged (`x[0]`, a bound `x[${i}]`, `x[name == "k"]`), and a template literal alone in a bracket (`` x[`${k}`] ``) is reserved — a parse error. Never pushed down; over a root it is one `_id` probe, not a scan (§8). |
 | `_title!` | required: `_title`, or `filter_invalid` naming the expression (`` `_title!` is absent on "d_…" ``). Never a filter, never a coercion (`0!`, `""!` are values); tightest precedence (`refs(c)[0]!._name` vs `refs(c)[0]._name!`). `docs { select _id!, status }` insists on identity before a write. |
 | `tags?` | present (OQX 0.30): over an array, its present elements — absent when none survive, including an array that started empty (never `[]`); over anything else, unchanged. Scope-polymorphic — `weapon?` is a no-op at a row scope, the present per-row list at a group scope (spec/oqx §24); `having weapon?` reads "some row in this group has one" with no bespoke grammar. |
 | `is x`, `not x` | `!!x`, `!x` (truthiness) |
@@ -1067,7 +1087,11 @@ flattened row — the hit is the parent row, templates read the bound name
   other (6.12) — has no store index either, and a query that reads such a
   name — or `_views`, or `_named_blocks` — anywhere is not planned at all:
   the properties table holds the authored half only, so the in-memory path,
-  which merges the fences, answers. A dereference (`@x`,
+  which merges the fences, answers. `_data.<k>` names `<k>` the same way, so
+  for a declared fence name it is not planned either (for any other name it
+  is still pushed down as the property read), and the whole `_data`
+  (`entries(_data)`, a projected `_data`) is not planned in a repository
+  that declares a named fence: it holds the views (surface 6.13). A dereference (`@x`,
   surface 6.10) is never pushed down — a `where` that holds one runs in
   memory — and resolves through these same probes on `_id` and `_path`, once
   per distinct address per run. A key lookup (`x["name"]`, surface 6.11) is

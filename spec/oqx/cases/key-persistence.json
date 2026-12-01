@@ -1297,6 +1297,93 @@
           }
         ]
       }
+    },
+    {
+      "name": "a lone key lookup over data that spells $key is the record found",
+      "tags": [
+        "identity",
+        "$key",
+        "key-lookup",
+        "whole-query"
+      ],
+      "notes": "A key lookup alone is a whole query (§27, since 0.33) — the lookup with the empty block. Over a root list whose objects carry a `$key` member the row found is the record known by that key (§16 rule 2), yielded as one record; the first wins.",
+      "roots": {
+        "xs": [
+          {
+            "$key": "own",
+            "a": 1
+          },
+          {
+            "$key": "other"
+          },
+          {
+            "$key": "own",
+            "a": 2
+          }
+        ]
+      },
+      "query": "xs[\"own\"]",
+      "expect": {
+        "result": {
+          "$key": "own",
+          "a": 1
+        }
+      }
+    },
+    {
+      "name": "a lone key lookup over data that spells $key with no such key is empty",
+      "tags": [
+        "identity",
+        "$key",
+        "key-lookup",
+        "whole-query"
+      ],
+      "roots": {
+        "xs": [
+          {
+            "$key": "own",
+            "a": 1
+          },
+          {
+            "a": 2
+          }
+        ]
+      },
+      "query": "xs[\"nope\"]",
+      "expect": {
+        "result": []
+      }
+    },
+    {
+      "name": "a lone key lookup chains into records keyed by their own $key",
+      "tags": [
+        "identity",
+        "$key",
+        "key-lookup",
+        "whole-query"
+      ],
+      "notes": "The chain ends in a key lookup, so it is a whole query: the first lookup is the member `jobs` of the one object `co`, the second the row of that list known by `r2`.",
+      "roots": {
+        "co": {
+          "jobs": [
+            {
+              "$key": "r1",
+              "pay": 1
+            },
+            {
+              "$key": "r2",
+              "pay": 5
+            }
+          ]
+        }
+      },
+      "query": "co[\"jobs\"][\"r2\"]",
+      "expect": {
+        "result": {
+          "$key": "r2",
+          "pay": 5
+        }
+      }
     }
   ]
 }

@@ -176,7 +176,7 @@
     },
     {
       "name": "key-on-the-source-handles",
-      "notes": "The source handles take a key as they take a name: the authored value alone.",
+      "notes": "The source handles take a key as they take a name: here the authored value, no view carrying the name.",
       "query": "docs { select f: _frontmatter[\"my-key\"], d: _data[\"my-key\"], i: _inline[\"my-key\"] where _path == \"/notes/alpha.md\" }",
       "expect": {
         "hits": [
@@ -333,6 +333,57 @@
         "truncated": false,
         "cursor": null,
         "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-key-reads-what-the-row-reads",
+      "notes": "`_data[\"<name>\"]` reads what the row reads from authored values and views: a hyphenated view, and a collision merged.",
+      "query": "docs { select ws: _data[\"active-workstreams\"] { select _title values }, items: _data[\"open-items\"], same: _data[\"open-items\"] count == $it[\"open-items\"] count where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "ws": [
+              "One"
+            ],
+            "items": [
+              "draft",
+              "One"
+            ],
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-key-reads-one-view",
+      "notes": "…and produces the views of that name alone: the broken sibling is not read.",
+      "query": "docs { select n: _data[\"active-workstreams\"] count, k: _data[\"my-key\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/notes/alpha.md",
+            "n": 1,
+            "k": "hello"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-key-broken-view",
+      "notes": "Reading the broken one raises, by its label.",
+      "query": "docs { select v: _data[\"broken-view\"] where _path == \"/notes/alpha.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "view /notes/alpha.md#broken-view: unexpected '}' — expected a value (at offset 13)"
       }
     },
     {
@@ -566,6 +617,96 @@
       }
     },
     {
+      "name": "keyed-view-row-alone-is-found-and-is-no-hit",
+      "notes": "A key lookup alone is a whole query (spec/oqx 0.33), and over a view that projects `$key` it finds the record known by that key (0.34). The record is a projected record, not a store row, so the hit rule of §1.4 refuses it — which is how the read shows the record was found (a key no record has is no hit, below); read it with `values`, a consumer, or as a member.",
+      "query": "@\"/ws/two.md\".streams[\"active\"]",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "a hit must be a document, block, node, link or revision row — the query reached an object; to follow document references held in a property use refs(<field>)"
+      }
+    },
+    {
+      "name": "keyed-view-row-alone-with-values",
+      "notes": "The lone lookup heading a block that yields bare values: the record the key names, read.",
+      "query": "@\"/ws/two.md\".streams[\"active\"] { select _title values }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "values": [
+          "One"
+        ]
+      }
+    },
+    {
+      "name": "keyed-view-row-alone-through-data-with-values",
+      "notes": "The same through `_data` (6.13): the view is part of the document's data and its records are keyed there too.",
+      "query": "@\"/ws/two.md\"._data.streams[\"done\"] { select _title values }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "values": [
+          "Two"
+        ]
+      }
+    },
+    {
+      "name": "keyed-view-row-alone-missing",
+      "notes": "A key no record of the view has: no hit.",
+      "query": "@\"/ws/two.md\".streams[\"paused\"]",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "keyed-view-row-alone-count",
+      "notes": "A consumer word after the lookup: one record is known by the key.",
+      "query": "@\"/ws/two.md\"._views.streams[\"active\"] count",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "count",
+        "count": 1
+      }
+    },
+    {
+      "name": "keyed-view-row-through-data",
+      "notes": "Views are part of `_data` (6.13): a view that projects `$key` read through `_data.<name>[\"k\"]` (and `_data[\"<name>\"][\"k\"]` for a hyphenated name) finds the record exactly as the bare name and `_views` do — `is` holds across the three reads.",
+      "query": "docs { select d: _data.streams[\"active\"], bare: streams[\"active\"]._title, v: _views.streams[\"active\"]._title, h: _data[\"by-type\"][\"workstream\"]._title, same: _data.streams[\"active\"] is streams[\"active\"], sameV: _data.streams[\"done\"] is _views.streams[\"done\"], differs: _data.streams[\"active\"] is streams[\"done\"], none: _data.streams[\"paused\"], ks: _data.streams { $key values } where _path == \"/ws/two.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/ws/two.md",
+            "d": {
+              "$key": "active",
+              "_title": "One"
+            },
+            "bare": "One",
+            "v": "One",
+            "h": "One",
+            "same": true,
+            "sameV": true,
+            "differs": false,
+            "ks": [
+              "active",
+              "done"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
       "name": "query-projected-key",
       "notes": "No view is needed: a block in the query keys the records it yields, and the bracket finds them — the block's rows are store rows, the records it yields are not, so the store names none of them.",
       "query": "docs { select ws: ^docs { select $key: status, _title where type == \"workstream\" }, a: ws[\"active\"]._title, none: ws[\"d_2\"] where _path == \"/notes/beta.md\" }",
@@ -659,6 +800,74 @@
         "truncated": false,
         "cursor": null,
         "consumer": "first"
+      }
+    },
+    {
+      "name": "root-row-by-id-alone",
+      "notes": "A key lookup alone is a whole query (OQX 0.33): `docs[\"<id>\"]` is `docs[\"<id>\"] { }` — the document with that id, one hit.",
+      "query": "docs[\"d_2\"]",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/ws/one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "root-row-by-id-alone-missing",
+      "notes": "…and no hit when no document has that id.",
+      "query": "docs[\"d_999\"]",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "blocks-root-by-id-alone",
+      "notes": "Every root answers the bare form.",
+      "query": "blocks[\"b_0\"]",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_0",
+            "_path": "/notes/alpha.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "dereference-through-a-key-alone",
+      "notes": "A dereferenced document's hyphenated view, alone: its rows as the hits.",
+      "query": "@\"/notes/alpha.md\"[\"active-workstreams\"]",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/ws/one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "name-alone-is-still-not-a-query",
+      "notes": "Only a chain ending in a key lookup is a whole query; a bare root still needs its block.",
+      "query": "docs",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "a query must name its source before its body: `<collection> { … }` (or `<collection> <consumer> { … }`; the clause form `select … from <collection> …` is still read) (at offset 4)"
       }
     },
     {

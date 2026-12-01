@@ -212,9 +212,11 @@ describe("OQX differential conformance — planned == in-memory", () => {
 
   // spec/surface §1.6 (6.9): a bare docs name some document declares as a view
   // is the view's value merged with the authored one — never the properties
-  // table alone. The planner stands aside for a query that reads such a name
-  // and the store index offers none, so planned must equal in-memory, and the
-  // answers below are the ones the properties table would get WRONG.
+  // table alone — and so is `_data.<name>` (6.13: views are part of `_data`),
+  // as is the whole `_data` bag. The planner stands aside for a query that
+  // reads such a name and the store index offers none, so planned must equal
+  // in-memory, and the answers below are the ones the properties table would
+  // get WRONG.
   describe("named views (spec/surface §1.6)", () => {
     let vs: Store, vsRepo: string;
     const fence = (name: string, body: string): string => "```oqx view #" + name + "\n" + body + "\n```\n";
@@ -237,6 +239,18 @@ describe("OQX differential conformance — planned == in-memory", () => {
       'docs { select _path, who: open { select _path, status } where _path == "/board.md" }',
       'docs { select _path, d: _data.status, v: _views.status, s: status where type == "board" }',
       'docs { select _path where _data.status == "open" order by _path }',
+      // 6.13: views are part of `_data` — a `_data` read of a view name, the
+      // whole bag, and a `_data` read of a name no view carries.
+      'docs { select _path where type == "board" and _data.status == "open" }',
+      'docs { select _path, t: _data.total where _data.total == 4 }',
+      'docs { select _path where type == "board" and _data["total"] == 4 }',
+      'docs { select _path, d: _data where type == "board" }',
+      'docs { select _path, ks: entries(_data) { $key values } where type == "board" }',
+      'docs { select _path where type == "board" and entries(_data) exists { $key == "open" } }',
+      'docs { select _path where _data != null and type == "contact" order by _path }',
+      'docs { select _path where _data.type == "contact" order by _path }',
+      'docs { select _path, hit: ^docs { select _path values where _data.total == 4 } where type == "person" }',
+      'blocks { select _path, t: _doc._data.total where _type == "heading" and _doc._data.total == 4 }',
       'docs { select _path, same: ^docs { select _path values where status == ^status } where type == "contact" order by _path }',
       'docs { select _path, hit: ^docs count { where total == 4 } where type == "person" }',
       'blocks { select _path, t: _doc.total where _type == "heading" and _doc.total == 4 }',
@@ -256,7 +270,11 @@ describe("OQX differential conformance — planned == in-memory", () => {
     it("a name that is authored and a view is not answered from the properties table", () => {
       // /board.md authors `status: open`, but its bare `status` is `["open", 2]`.
       expect(oqxRun(vs, vsRepo, 'docs { select _path where status == "open" }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/contacts/ada.md"]);
-      expect(oqxRun(vs, vsRepo, 'docs { select _path where _data.status == "open" order by _path }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/board.md", "/contacts/ada.md"]);
+      // …and so is its `_data.status` (6.13: views are part of `_data`); `_frontmatter.status` is the authored value.
+      expect(oqxRun(vs, vsRepo, 'docs { select _path where _data.status == "open" order by _path }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/contacts/ada.md"]);
+      expect(oqxRun(vs, vsRepo, 'docs { select _path where _frontmatter.status == "open" order by _path }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/board.md", "/contacts/ada.md"]);
+      expect(oqxRun(vs, vsRepo, 'docs { select _path where _data.total == 4 }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/board.md"]);
+      expect(oqxRun(vs, vsRepo, 'docs { select d: _data where type == "board" }', { limit: 10 }).hits.map((h) => Object.keys(h.d as object))).toEqual([["open", "status", "total", "type"]]);
       expect(oqxRun(vs, vsRepo, 'docs { select _path where total == 4 }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/board.md"]);
     });
   });
