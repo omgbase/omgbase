@@ -210,6 +210,57 @@ describe("OQX differential conformance — planned == in-memory", () => {
     });
   });
 
+  // spec/surface §1.6 (6.9): a bare docs name some document declares as a view
+  // is the view's value merged with the authored one — never the properties
+  // table alone. The planner stands aside for a query that reads such a name
+  // and the store index offers none, so planned must equal in-memory, and the
+  // answers below are the ones the properties table would get WRONG.
+  describe("named views (spec/surface §1.6)", () => {
+    let vs: Store, vsRepo: string;
+    const fence = (name: string, body: string): string => "```oqx view #" + name + "\n" + body + "\n```\n";
+    beforeAll(() => {
+      vs = new Store({ path: ":memory:" });
+      vsRepo = ensureRepo(vs, "views", null);
+      ingestFile(vs, vsRepo, "contacts/ada.md", "---\ntype: contact\nstatus: open\nowner: /team/kim.md\n---\n# Ada\n");
+      ingestFile(vs, vsRepo, "contacts/ben.md", "---\ntype: contact\nstatus: closed\nowner: /team/kim.md\n---\n# Ben\n");
+      ingestFile(vs, vsRepo, "team/kim.md", "---\ntype: person\n---\n# Kim\n");
+      // `status` is authored AND a view here: the bare read is the list `["open", 2]`.
+      ingestFile(vs, vsRepo, "board.md", "---\ntype: board\nstatus: open\n---\n# Board\n\n" + fence("status", 'docs count { where type == "contact" }') + "\n" + fence("open", 'docs { where type == "contact" and status == "open" }') + "\n" + fence("total", "docs count"));
+    });
+    afterAll(() => vs.close());
+    const VIEW_QUERIES = [
+      'docs { select _path where status == "open" }',
+      'docs { select _path where type == "board" and status == "open" }',
+      'docs { select _path where _path == "/board.md" and total == 4 }',
+      'docs { select _path, total where total == 4 }',
+      'docs { select _path, n: open count where type == "board" }',
+      'docs { select _path, who: open { select _path, status } where _path == "/board.md" }',
+      'docs { select _path, d: _data.status, v: _views.status, s: status where type == "board" }',
+      'docs { select _path where _data.status == "open" order by _path }',
+      'docs { select _path, same: ^docs { select _path values where status == ^status } where type == "contact" order by _path }',
+      'docs { select _path, hit: ^docs count { where total == 4 } where type == "person" }',
+      'blocks { select _path, t: _doc.total where _type == "heading" and _doc.total == 4 }',
+      'links { select _path, t: _dst.total where _dst.type == "person" }',
+      'docs count { where status == "open" }',
+      'docs exists { where total == 4 }',
+      'docs { select _path where type == "contact" order by status, _path }',
+      'nodes { select _path, _name where _kind == "md:view" order by _name }',
+    ];
+    for (const q of VIEW_QUERIES) {
+      it(q, () => {
+        const planned = oqxRun(vs, vsRepo, q, { limit: 100 });
+        const memory = oqxRun(vs, vsRepo, q, { limit: 100, plan: false });
+        expect(planned).toEqual(memory);
+      });
+    }
+    it("a name that is authored and a view is not answered from the properties table", () => {
+      // /board.md authors `status: open`, but its bare `status` is `["open", 2]`.
+      expect(oqxRun(vs, vsRepo, 'docs { select _path where status == "open" }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/contacts/ada.md"]);
+      expect(oqxRun(vs, vsRepo, 'docs { select _path where _data.status == "open" order by _path }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/board.md", "/contacts/ada.md"]);
+      expect(oqxRun(vs, vsRepo, 'docs { select _path where total == 4 }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/board.md"]);
+    });
+  });
+
   it("agrees across a paginated sweep (cursor continuity)", () => {
     // walk the whole docs set in pages of 5, both ways, comparing each page.
     let curP: string | null = null, curM: string | null = null;

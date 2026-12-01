@@ -124,7 +124,7 @@ Format is auto-detected from file extension. Each format adapter declares progre
 
 | Format | Extensions | Parse | Render | Edges | Nodes | Mutation | Properties |
 |--------|-----------|-------|--------|-------|-------|----------|------------|
-| **Markdown** | `.md` `.markdown` | yes | yes | links, wikilinks, frontmatter, inline fields | `md:link` `md:wikilink` `md:task` `md:anchor` `md:inline_field` | yes | frontmatter + inline (`key:: value`) + computed (`_title`, `_tags`) |
+| **Markdown** | `.md` `.markdown` | yes | yes | links, wikilinks, frontmatter, inline fields | `md:link` `md:wikilink` `md:task` `md:anchor` `md:inline_field` `md:view` | yes | frontmatter + inline (`key:: value`) + computed (`_title`, `_tags`) |
 | **YAML** | `.yaml` `.yml` | yes | yes | `$ref` `extends` `$schema` path values | `yaml:ref` `yaml:schema` `yaml:anchor` `yaml:alias` `yaml:env_var` | yes | full structure |
 | **JSON** | `.json` | yes | yes | `$ref` `$schema` path values | `json:ref` `json:schema` | yes | full object |
 
@@ -141,6 +141,8 @@ Document-level properties live in one indexed `properties` table (design in `doc
 - **computed** — engine-derived values stored under `_title` (the first H1) and `_tags` (body `#hashtags`), the same names the query surface reads them by.
 
 An OQX bare key (`docs { layer == "canon" }`) queries the authored union (frontmatter + inline) as an indexed seek; `_frontmatter.<k>` / `_inline.<k>` narrow to one source and `_data.<k>` is the union by name; the engine attributes carry the underscore — `_title` (the computed title) and `_tags` (authored ∪ hashtags) — so nothing collides: a bare `title` or `tags` is the authored key whatever the engine also derives, and `_data.<k>` is the one way to an authored key that itself begins with `_` (`spec/surface` §1.2, 5.0). A per-value `card` flag records the authored scalar-vs-list shape, so scalar `==`/`!=`/`<` match scalar-authored values while `list()` spans all — the `@omgbase/oqx` scalar semantics hold across the row-backed store (see `docs/query-language.md`).
+
+A document can also declare a **named view**: a fenced code block whose info string is `oqx view #<name>`. On that document the name reads as the result of running the fence's body as an OQX query — produced when it is read, never stored — so `docs { select _path, n: leads count where _path == "/sales/sales-package-one.md" }` counts the rows of the `leads` view that document declares. A name an authored key also defines reads as one list (authored values, then the view's rows); `_views.<name>` is the view alone; `nodes { _kind == "md:view" }` lists every view; `omg run <path>#<name>` runs one (`docs/query-language.md` §2 "Views").
 
 ### Structural query functions
 

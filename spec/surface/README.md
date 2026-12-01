@@ -174,6 +174,19 @@ The differential (every corpus-backed query case run planned and in-memory)
 proves each decline: `query-errors::planned-*` and the `planned-*` cases of
 `query-blocks.json` / `query-docs.json` pin the shapes above.
 
+**Views (6.9, §1.6).** A bare name some document declares as a view is
+answered by that view's query merged with the authored values — never by the
+`properties` table alone — and a view read may raise. So a query that reads
+**any declared view name, or the `_views` handle, anywhere** (a bare name, a
+`^` name or a member, at any depth, whatever row it is read from) is declined
+**whole**, and the store index (`index_for`) offers no index for a one-segment
+docs path that is a declared view name; the in-memory path, whose reads merge
+the view, answers. The set of declared names is read once per run (one
+statement over the `md:view` nodes of live documents, `idx_nodes_kind`),
+shared by the planner and the context. The rule is conservative — a block
+attribute that happens to share a view's name declines too — and never
+wrong; `views.json` runs every case planned and in memory.
+
 ### 1.1 Roots and rows
 
 `docs | blocks | nodes | links | revisions { … }` — the collection heading the
@@ -290,8 +303,10 @@ another row is `_doc`, `_block`, `_dst`.
 
 A document has three *source handles*, all engine names: `_data` (the merged
 authored view — frontmatter + inline by the property rule below, i.e. exactly
-the read a bare key performs, so **`_data.<k>` ≡ `<k>`**), `_frontmatter` and
-`_inline` (one source each). The handles are the one way to an authored key
+the read a bare key performs, so **`_data.<k>` ≡ `<k>`** wherever no view is
+named `<k>`, §1.6), `_frontmatter` and `_inline` (one source each). A fourth
+handle, **`_views`** (6.9), reads the views the document declares and nothing
+authored (§1.6). The handles are the one way to an authored key
 that itself begins with `_` (`_data._x` reads the author's `_x:` key, which the
 bare `_x` would judge as an engine name, §1.5) and the spelling that says
 "authored" out loud where a reader might wonder (`_data.title`); `entries(_data)`
@@ -332,7 +347,7 @@ blocks and nodes an `_attrs` key, on links and revisions nothing):
 
 | kind | attributes | handles | relations |
 | --- | --- | --- | --- |
-| docs | `_id` `_path` `_raw` `_hash` `_updated_at` `_created_at` `_title` `_tags` `_format` | source handles `_data` `_frontmatter` `_inline` | `_blocks` `_nodes` `_out_links` `_in_links` `_revisions` |
+| docs | `_id` `_path` `_raw` `_hash` `_updated_at` `_created_at` `_title` `_tags` `_format` | source handles `_data` `_frontmatter` `_inline`; the views handle `_views` (6.9) | `_blocks` `_nodes` `_out_links` `_in_links` `_revisions` |
 | blocks | `_id` `_path` `_doc_id` `_raw` `_hash` `_updated_at` `_created_at` `_type` `_text` `_attrs` `_depth` `_ordinal` | `_doc` (the owning document) | `_children` `_nodes` `_out_links` `_section` |
 | nodes | `_id` `_path` `_doc_id` `_block_id` `_kind` `_name` `_value` `_attrs` | `_doc`, `_block` (the owning document and block) | `_blocks` `_subsections` `_children` |
 | links | `_id` `_path` `_doc_id` `_block_id` `_via_id` `_dst_id` `_dst_path` `_uri` `_field` `_dst_kind` `_predicate` `_provenance` `_anchor` | `_doc` (the source document), `_dst` (the destination document), `_block` (the source block) | — |
@@ -394,8 +409,10 @@ bare `path`/`title`/`tags`/`format` said out loud); `entries(<handle>)` yields
 one entry per **top-level** key in `key` order (bytewise; `_data` dedups the
 keys of both sources), dotted keys folded back into nested objects, each
 valued by the property rule. The handles are lazy (a marker; one indexed
-`properties` lookup per key read, nothing materialized until `entries`). Any
-bare identifier is a **property** (`spec/properties`): the rows of that key
+`properties` lookup per key read, nothing materialized until `entries`).
+`_views` is the fourth handle (§1.6). Any
+bare identifier is a **property** (`spec/properties`) — merged, on a document
+that declares a view of that name, with the view (§1.6): the rows of that key
 across authored sources (frontmatter + inline, `ord` order) — exactly one
 row with `card = scalar` → the decoded scalar; otherwise the array of
 decoded values; no row → the nested object rebuilt from keys under `<k>.`
@@ -564,7 +581,7 @@ the pre-write bytes).
 
 ### 1.3 Functions
 
-Free: the `spec/oqx` builtins, plus `entries(<source handle>)` (§1.2: `_data`, `_frontmatter`, `_inline`),
+Free: the `spec/oqx` builtins, plus `entries(<source handle>)` (§1.2: `_data`, `_frontmatter`, `_inline`; `entries(_views)`, §1.6),
 `range(x)` — a range passes through, a string is parsed per
 `spec/properties` §2.2 into a range value, anything else is null — and
 **`refs(x)`** (1.5): the live documents the **document references** held in
@@ -937,6 +954,14 @@ three tiers of 4.6 — engine attribute, carried authored property, absent name
 3. a name **under a source handle** (`_data.x`, `_frontmatter.x`, `_inline.x`)
    is an authored lookup by construction: judged as 2 against the authored
    keys alone, its hint spelling the handle.
+4. (6.9, §1.6) **a declared view name is a known name on a document**: a bare
+   name that any live document of the repository declares as a view is known
+   and silent, like a key some document carries, and whatever follows it
+   (`newest._title`) navigates the view's value and is not judged. A name
+   **under the views handle** (`_views.x`) is judged against the declared
+   view names alone: declared → known (what follows navigates the value);
+   otherwise the complaint, its hint naming the handle. Under a source
+   handle a view name is not known (`_data.leads` reads the authored key).
 
 **Severity.**
 
@@ -1032,7 +1057,7 @@ the kind's, in the §1.2 order — attributes, then reach-throughs, then (docs)
 the source handles, then relations:
 
 - an unknown engine name, any kind (a read, and a selector reaching it):
-  `` `_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `_title`? ``
+  `` `_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `_title`? ``
   — `<name>` as judged (the path after any handle or relation); blocks list
   `_id, _path, _doc_id, _raw, _hash, _updated_at, _created_at, _type, _text,
   _attrs, _depth, _ordinal, _doc, _children, _nodes, _out_links, _section`,
@@ -1057,6 +1082,10 @@ the source handles, then relations:
   `_inline.x`), where the name is an authored lookup by construction:
   `` no document in this repository carries a property `paht` (`_data.paht`); did you mean `path`? ``
   — the nearest match drawn from the authored keys alone;
+- a name under the **views handle** (`_views.x`, 6.9) that no document
+  declares:
+  `` no document in this repository declares a view `totl` (`_views.totl`); did you mean `total`? ``
+  — the nearest match drawn from the declared view names alone;
 - a selector: the same text under the `select: ` prefix the selector's other
   refusals carry (`spec/mutate` §11.8; `filter_invalid { hint: "selection" }`).
 
@@ -1067,8 +1096,9 @@ and no block in this repository carries a property by that name ``, the
 suggestions are gone with the rule that made them necessary.
 
 **The nearest match.** Over the candidates a message names — the kind's
-engine names (attributes, reach-throughs, the source handles for docs,
-relations) and, where the name is authored, the authored keys — compared
+engine names (attributes, reach-throughs, the source handles and `_views` for
+docs, relations) and, where the name is authored, the authored keys and (on a
+document, 6.9) the declared view names — compared
 **case-insensitively**: a candidate qualifies when its optimal-string-alignment
 distance (Levenshtein with adjacent transpositions, every edit 1) to the name is
 **≤ 2**, OR when one of the two is a substring of the other and the shorter has
@@ -1093,6 +1123,121 @@ clause and scope shape, the dedup order, the message forms, the nearest-match
 truths, the closed-kind errors, the loud engine-name error, `hints` on every
 result shape; the 5.0 case `unknown-engine-name-is-loud`); the moved cases of
 4.6 are listed in §9.
+
+### 1.6 Views (6.9)
+
+A document **declares a view** with a fenced code block whose info string is
+`oqx view #<name>` — the language word `oqx`, the role `view`, `#` and a
+document-local name (`spec/graph` §2.1: the declaration is the `md:view`
+node, `_name` the view's name, `_value` the fence's body, `_block_id` the
+fence). The view's **value** is the result of running the body as an OQX
+query, **produced on demand whenever the name is read**. Nothing is stored
+and nothing is refreshed: no cache outlives a query, no fact is projected, a
+document that declares a view nobody reads costs nothing. A plain `oqx`
+fence is an example; a fence with a name and no `view` role, and every other
+info string, is inert; the `omg` fence and `omg run` are unchanged
+(`spec/cli` §6). The fence stays an ordinary `code_fence` block — its id,
+`_raw`, `lang` and `info` read as ever (`views::view-declaration-is-a-block`).
+
+````markdown
+# Sales package one
+
+```oqx view #leads
+docs { where type == "contact" and ^docs exists { where type == "contact-form-submission" and contact == ^_path and "classes" in interests } }
+```
+````
+
+```
+docs { select _path, n: leads count where _path == "/sales/sales-package-one.md" }
+docs { select former: ^docs[_path == "/sales/sales-package-one.md"].leads { select _title where customer_status == "former" } limit 1 }
+```
+
+**Reading.** On a document row a **bare name** reads, beside the authored
+property (§1.2), the views of that name the document declares. The collision
+rule is the one frontmatter and inline already follow:
+
+- a name only a view defines reads as **the view's value**, as it is;
+- a name an authored key **also** defines reads as **one flat list**: the
+  authored values first (the property rule's value — a scalar is one
+  element, a list its elements), then the view's rows; a view that is not a
+  list (a `count`, an `exists`, a `first`) contributes one element;
+- two views of one name in one document contribute in **document order**
+  (the declaring fences' pre-order rank), after the authored values — and
+  with no authored key they are still one flat list.
+
+On a document that does not declare the name the read is the authored
+property, as before (absent when there is none). The reach-throughs read the
+same way (`_doc.leads`, `_dst.leads`), since they hand out document rows.
+
+**The handle `_views`** (§1.2) reads the views alone: `_views.<name>` is that
+name's views without the authored values — one view its value, several the
+flat list, none absent — and produces **those views only** (a broken sibling
+is not read). `_data.<name>` and `_frontmatter.<name>` stay the authored
+value alone, so the three handles take a collision apart. Observed as a
+whole — `entries(_views)`, a projected `_views` — the handle is the record
+*name → value* of every view the document declares, in name order (bytewise;
+as `entries(_frontmatter)` is in key order), and producing it produces them
+all. `entries(_views)` is the one way to a view whose name is no bare OQX
+name: the name grammar is `[A-Za-z_][A-Za-z0-9_-]*`, and a name with a
+hyphen (`open-leads`) is declared, listed as a node and runnable
+(`omg run <path>#open-leads`), but `open-leads` in a query is a subtraction.
+
+**The value** is what the view's query yields, in the language's own shapes:
+a collection query → the list of its rows; `count` → a number; `exists` /
+`none` → a boolean; `first` / `single` → the row or `null`. When the body
+has **no `select`** the rows are the engine's own rows — a reader navigates
+any property (`leads { select _title where customer_status == "former" }`),
+`$key` is the row's id, and projected as a value they render as `{ _id,
+_path }` like every row-as-value (§1.4); with a `select` they are the
+projected records; `values` yields bare values; a grouped query its groups.
+The view's result is bounded only by its own `limit` — the tool's `limit`
+and `cursor` page the reading query's hits.
+
+**Evaluation.** A view runs as a **top-level query over the repository** —
+its roots are `docs`, `blocks`, `nodes`, `links`, `revisions` — with no access
+to the row that asked for it and no parameters. Its source is prepared
+exactly as a top-level query's: parsed, the root spellings checked (§1.1),
+the names judged (§1.5 — an unknown engine name refuses; hints are dropped),
+aliases resolved, row functions and path literals rewritten (§1.3, §1
+"Paths"). It is evaluated **inside the run that reads it**, in memory, over
+the reader's own context — the root scans, the store indexes and the property
+reads are shared — and a value produced once is reused for the rest of that
+run and no longer (the store does not change under a query). `semantic(…)`
+inside a view has no query vector (the phrases of a view are not embedded
+ahead of the run) and fails as it does without a provider.
+
+**Errors.** They are raised by the **read**, as `filter_invalid`:
+
+- a view whose body does not parse, or whose query raises:
+  `` view /sales/broken.md#raises: single { … } matched 3 rows; use first { … } for zero-or-one ``
+  — `view <path>#<name>: ` and the inner message; through another view the
+  prefixes nest, outermost first (`view /a.md#outer: view /a.md#inner: …`);
+- **a cycle** — a view that reads itself, directly or through other views —
+  detected at evaluation time by the stack of views being evaluated, naming
+  the chain from the view's first evaluation to the read that closes it:
+  `` circular view: /a.md#x -> /b.md#y -> /a.md#x ``;
+- **the nesting bound** — more than **8** views under evaluation at once:
+  `` views nest deeper than 8: /deep/chain.md#v1 -> … -> /deep/chain.md#v9 ``
+  (the first nine of the chain). The bound counts the chain a value already
+  produced in the run nested, so the answer does not depend on which view
+  the run read first.
+
+The last two name the whole chain and are not prefixed again on the way out.
+A view is read only where it is declared: `docs { select bad where type ==
+"contact" }` does not raise for a broken `bad` on a document the `where`
+excluded.
+
+**The planner** stands aside for views (§1 "Views"); **unknown names** know
+them (§1.5); **discovery** is the node kind — `nodes { _kind == "md:view" }`
+lists every view of the repository, and a duplicate name is two rows.
+A repository whose documents were ingested before graph 3.1 gains the nodes
+as each document is next ingested (`spec/graph` "Versioning").
+
+Pinned by `views.json` (§6): every value shape, the three collision forms,
+the handle (one view, the record, a hyphenated name, an undeclared name),
+navigation and identity of the rows, reach-throughs and outer scopes, the
+planner and index rules (planned = in-memory on every case), each error, the
+cycle from both sides, the bound at eight, nine and in either read order.
 
 ## 2. Reads
 
@@ -1972,6 +2117,12 @@ necessary.
 
 ## 6. Fixtures
 
+- **`views.json`** (6.9, §1.6): a query suite — the case shape and the
+  planned/in-memory differential below — over **its own corpus**, authored
+  in the fixture (a sales package declaring `leads`, a dashboard of views of
+  every shape, broken views, two cycles, a nine-deep chain), not the alchemy
+  repository: adding documents to the shared corpus would move every other
+  suite's expectations. Regeneration leaves its `corpus` as authored.
 - **corpus-backed query cases**: a suite carries `corpus: { "<path>":
   "<source>", … }` (the reference's alchemy repository, 20 documents since
   1.5 — the two `timeline/` milestones carry the `before` / `after` /
@@ -2864,6 +3015,25 @@ both and runs both harnesses.
 
 ## Decisions
 
+- 2026-11-30, surface 6.9 (`spec/graph` 3.1, `spec/cli` 5.7): **named views**
+  (§1.6). A fence `oqx view #<name>` declares a name on its document whose
+  value is the fence's query, produced when read; a third source under the
+  frontmatter/inline collision rule; the `_views` handle; cycles and a
+  nesting bound of 8 as eval errors naming the chain; the planner and the
+  store index stand aside for declared view names; a declared view name is
+  known to the unknown-names pass. Decided in the implementation: **`_data.<k>`
+  stays the authored read** (so `_data.<k>` ≡ `<k>` only where no view is
+  named `<k>`) — the three handles take a collision apart, and the pushed
+  `_data.<k>` SQL stays correct; **`_views.<name>` produces that view alone**
+  while the handle as a whole is the record of all of them (the reference
+  hands out a record of lazy members; the Rust engine, whose values are plain
+  data, rewrites `<row>._views.<name>` to a one-view read before the run —
+  same results, pinned by `views::views-handle-reads-one-view`); **a value
+  produced in a run is reused within it**, with the chain it nested, so the
+  nesting bound is independent of read order; **the engine names of docs gain
+  `_views`**, which moves the two `query-errors` messages that list them and
+  the `query_syntax` texts (`reads::query-syntax`, `examples::ladders`).
+  Fixtures: `views.json` (new, own corpus). Additive: a minor.
 - 2026-10-26, surface 6.5 (store 17.6, Phase 6b of `docs/modular-core/` —
   the git history provider's remote half, decided by Brendan 2026-10-26):
   `version.capabilities.history` gains **`remote`** — `{ name, branch,

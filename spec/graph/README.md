@@ -1,7 +1,7 @@
 # The omgbase graph specification
 
 The graph layer projects **semantic nodes** out of a document's blocks
-(links, wikilinks, tasks, anchors, inline fields, sections) and extracts the
+(links, wikilinks, tasks, anchors, inline fields, views, sections) and extracts the
 **authored edges** between documents (links, frontmatter relations, inline
 relations), resolves their targets to node ids, keeps the **open** edge set
 current across commits (3.0: `edges` holds the asserted relations only — the
@@ -55,7 +55,9 @@ scans only its own text and a feature belongs to the innermost block that
 contains it — since 1.1, §8) and then fenced code and inline code spans
 blanked (`spec/properties` §3.2 defines both; both are length-preserving so
 spans still index the original `raw`) — and skips `code_fence` blocks
-entirely. Code is not prose.
+entirely. Code is not prose. The one thing a `code_fence` projects is the
+view it declares (§2.1, `md:view`), read from its attrs and its body, never
+from a scan.
 
 ## 2. Nodes
 
@@ -71,6 +73,36 @@ mask_code(own(b.raw))` (empty for `code_fence`), in this order, all matches:
 | `md:task` | *b* is a `task` block | — | `b.text` (visible text) | `{ "checked": bool }` | `[0, len(raw))` |
 | `md:anchor` | `\^([a-zA-Z0-9_-]+)` | the ref | — | `{}` | the match |
 | `md:inline_field` | the bracketed form, then the line form, exactly as `spec/properties` §3.2 | key as written | value trimmed | `{}` | bracketed: the match; line form: from the key to the end of the trimmed value |
+
+| `md:view` | *b* is a `code_fence` whose `attrs.lang` is `oqx` and whose `attrs.info` is exactly `view #<name>`, `<name>` = `[A-Za-z_][A-Za-z0-9_-]*` | `<name>` | the fence's **body** (below) | `{}` | `[0, len(raw))` |
+
+**Views (3.1).** A fence whose info string is `oqx view #<name>` — the
+language word, one space, the role `view`, one space, `#` and the name; the
+Markdown adapter hands it over as `lang: "oqx"`, `info: "view #<name>"`
+(`spec/format` §3) — **declares a named view** on its document: a name whose
+value is the result of running the body as an OQX query, produced when the
+name is read (`spec/surface` §1.6). This spec owns the declaration only: one
+`md:view` node per declaring fence. Everything else is inert and projects
+nothing — a plain `oqx` fence (an example), a name without the role
+(`oqx #leads`), a role without a name, a name outside the grammar (`#1x`),
+anything after the name, a doubled space or a tab between the words, another
+language word (`omg view #x`), a different case (`oqx View #x`). A name with
+a hyphen is declared like any other; it cannot be written as a bare OQX
+name, so the query surface reaches it through the `_views` handle only.
+Two fences declaring one name are two nodes (each on its own block), so a
+duplicate is visible to `nodes { _kind == "md:view" }`. The fence stays an
+ordinary `code_fence` block: its id, `raw`, `text` and attrs are untouched.
+
+The **body** is the block's `raw` after steps 1–2 of `spec/format` §4.1 and
+nothing else: up to *q* blockquote markers removed from every line after the
+first (*q* = the fence's `blockquote` ancestors), the opening fence line
+dropped, the last line dropped when it is the matching closing fence; the
+remaining lines joined by `\n` (a `\r\n` or `\r` in the source is `\n` in
+the value). Whitespace inside a line is as written — the block's `text`
+joins the lines with a space, which would turn a `//` comment into the rest
+of the query — so an unclosed fence's body is everything after the opener, a
+fence in a list item keeps its continuation indentation, and an empty fence
+has the value `""`.
 
 `![alt](x)` matches `md:link` (the `!` is outside the pattern). A container's
 own text excludes its children, so a feature inside a list item is projected
@@ -295,7 +327,10 @@ minter). `expect` is the projection after the last step of:
   `{ src_doc, predicate, dst_node, dst_kind, count, samples }`.
 
 Suites: `nodes.json` (every kind, spans incl. non-ASCII, ordinal within a
-block, containers, masking, section nodes), `links.json` (each scanner,
+block, containers, masking, section nodes), `views.json` (3.1: the
+declaring info string and every inert one, the name grammar, the body —
+multi-line, in a blockquote, in a list item, unclosed, CRLF, empty —
+duplicates, removal on edit), `links.json` (each scanner,
 classification, anchors, images, dedup, inline-field precedence over plain
 links, frontmatter relations incl. arrays and case), `resolve.json`
 (relative paths, root paths, phantoms, self fragments, external minting and
@@ -417,6 +452,13 @@ prevents) is deleted by the next commit to the document.
   skipped.
 
 ## Decisions
+
+- 2026-11-30, graph 3.1: **`md:view`** — a `code_fence` with the info string
+  `oqx view #<name>` projects one node naming the view and carrying its body
+  (§2.1). Additive: a document without such a fence yields exactly 3.0's
+  rows. The body is cut from `raw`, not taken from `text`, because a query's
+  line structure is meaning (`//` comments). Evaluation is not this spec's:
+  `spec/surface` §1.6.
 
 - 2026-10-25, graph 3.0 (store 17.0 slice 3e-i — `docs/modular-core/` M6,
   D8, D9; the contracts `phase-1-contracts.md` §5.1, §5.2): **`edges` is the

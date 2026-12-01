@@ -19,7 +19,7 @@ import { HAS_GIT, HAS_HISTORY, HAS_SEMANTIC, Ledger, refuseUpdate } from "../com
 import { ensureRepo } from "../../src/core/attach.js";
 import { buildServer, toolDescriptions, toolNames, TOOLS_PROFILES, type ToolsProfile } from "../../src/mcp/server.js";
 import {
-  carriesCorpus, compositionQueryExpect, compositionReadsExpect, deepEqualTol, describeChange, diffQueryExpect, isEmbedStep, isGitCase, loadCorpus, readCorpusFromDisk, runCursorCase, runQueryCase, runReadsCase, sortKeys, suiteKind, touchesRevisions, validateFixtureFile,
+  carriesCorpus, ownsCorpus, compositionQueryExpect, compositionReadsExpect, deepEqualTol, describeChange, diffQueryExpect, isEmbedStep, isGitCase, loadCorpus, readCorpusFromDisk, runCursorCase, runQueryCase, runReadsCase, sortKeys, suiteKind, touchesRevisions, validateFixtureFile,
   type CursorCase, type CursorSuite, type ExamplesSuite, type FixtureFile, type LoadedCorpus, type ProfilesSuite, type QueryCase, type QuerySuite, type ReadsCase, type ReadsSuite,
 } from "./fixture.js";
 
@@ -121,8 +121,8 @@ async function regenerate(): Promise<string[]> {
     const before = cased.cases.map((c) => ({ ...c }));
     if (kind === "query") {
       const suite = doc as QuerySuite;
-      suite.corpus = corpus;
-      const loaded = loadCorpus(corpus);
+      if (!ownsCorpus(doc.suite)) suite.corpus = corpus;
+      const loaded = loadCorpus(suite.corpus);
       try {
         for (const c of suite.cases) {
           const { expect: generated, problems } = runQueryCase(loaded, c);
@@ -276,7 +276,7 @@ describe("surface spec fixtures (spec/surface/cases)", () => {
     const disk = readCorpusFromDisk();
     expect(Object.keys(disk).length).toBe(20);
     for (const [file, fixture] of loaded) {
-      if (!carriesCorpus(suiteKind(fixture.suite))) continue;
+      if (!carriesCorpus(suiteKind(fixture.suite)) || ownsCorpus(fixture.suite)) continue;
       expect((fixture as QuerySuite).corpus, `${file}: corpus drifted from corpus/oqx/fixtures/alchemy — run SURFACE_SPEC_UPDATE=1`).toEqual(disk);
     }
   });

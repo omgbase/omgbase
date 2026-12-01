@@ -1530,6 +1530,26 @@ source with `query`'s renderer (§6 `query`), read-only. Errors: no fence →
 `target_missing: the omg fence in <ref> is empty`; unknown →
 `doc_missing: no node <ref>`.
 
+`run <path>#<view> [--ids|--json|--jsonl]` (5.7) — evaluates a **view** the
+document declares (a ```` ```oqx view #<view> ```` fence; `spec/surface`
+§1.6): the view's query — its `md:view` node's value — run as a top-level
+query and printed exactly as `query` prints that source, in every mode. The
+argument is the view form when the text after its **last** `#` is a view
+name (`[A-Za-z_][A-Za-z0-9_-]*`, so a hyphenated name runs) and the text
+before it is not empty; the part before is a document ref — a path in either
+form or a doc id (a block or node ref names its document). Any other
+argument is the ref it always was, and `run <path>` still runs the
+document's first ```` ```omg ```` fence — a view fence is not one. Errors: no
+such document → `doc_missing: no node <path>`; no view of that name →
+`target_missing: no view #<view> in <path>`; the name declared more than
+once in the document (a query reads those as one list; `run` runs one
+query) → `ambiguous_target: more than one view #<view> in <path>`; an empty
+view → `target_missing: the view #<view> in <path> is empty`; a view whose
+query fails → that query's own error, as `query` prints it. Over MCP there
+is no tool for this: `query` reaches a view through its document
+(`docs { select <view> where _path == "<path>" }`). Pinned by
+`query::run-view` and `query::run-view-errors`.
+
 ### `shell`
 
 See §7.
@@ -2290,6 +2310,14 @@ was `b_314`).
 
 ## 10. Decisions
 
+- 2026-11-30, cli 5.7 (surface 6.9, graph 3.1): **`run <path>#<view>`** —
+  a view a document declares, run by name and printed as `query` prints it
+  (§6 `run`). The argument's last `#` splits it only when a view name
+  follows, so every existing ref keeps its meaning; a name declared twice
+  is `ambiguous_target` rather than a pick. `run`'s help gains the form;
+  the command list's line for `run` names it. Fixtures: `query::run-view`,
+  `query::run-view-errors`, and the help cases that print `run`. Additive: a
+  minor.
 - 2026-10-26, cli 5.6 (store 17.6 Phase 6b, surface 6.5, sync 4.6): **the
   git history provider's remote half** — `history remote set|unset|status`,
   `history push`, `history fetch`, `history remote resolve <path>

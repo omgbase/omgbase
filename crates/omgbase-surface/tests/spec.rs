@@ -140,7 +140,8 @@ fn validate(file: &str, doc: &Json) -> Result<SpecFile, Vec<String>> {
         "interop" => Kind::Interop,
         "examples" => Kind::Examples,
         "profiles" => Kind::Profiles,
-        s if s.starts_with("query-") => Kind::Query,
+        // `views` (6.9) is a query suite over its own corpus (README §6).
+        s if s.starts_with("query-") || s == "views" => Kind::Query,
         _ => {
             problems.push(format!("{file}: unknown suite"));
             return Err(problems);

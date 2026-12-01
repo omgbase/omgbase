@@ -19,13 +19,16 @@ use oqx::walk::{Clause, Node, VisitContext, Visitor, transform, visit};
 use oqx::{Consumer, Engine, InMemoryEngine, Value, build, resolve_aliases};
 use serde_json::{Map, Value as Json};
 
-use crate::context::{SemanticVec, StoreContext, Target, render_row_values, target_of};
+use crate::context::{
+    SemanticVec, StoreContext, Target, VIEW_METHOD, render_row_values, target_of,
+};
 use crate::cursor::{decode_path_cursor, encode_cursor};
 use crate::dates;
 use crate::error::{Result, SurfaceError};
 use crate::names::{UnknownNames, VocabularyCache, check_names};
 use crate::paths::reference_path;
 use crate::planner::{SqlitePlanner, root_target};
+use crate::views::VIEWS_HANDLE;
 
 /// The default page size.
 pub const DEFAULT_LIMIT: usize = 50;
@@ -403,8 +406,49 @@ pub fn rewrite_query(q: &Query, now_ms: i64) -> Query {
             args,
             span,
         },
-        other => fold_dates(root_path_literals(other), now_ms),
+        other => fold_dates(root_path_literals(view_member(other)), now_ms),
     })
+}
+
+/// `<row>._views.<name>` → `<row>.__oqx_view("<name>")` (`spec/surface` §1.6):
+/// one view of the row's document, produced alone — the handle `_views` on
+/// its own is the record of every view. The row is the scope's (`_views.x` →
+/// `$it`, `^_views.x` → `^$it`) or whatever `_views` was navigated from
+/// (`_doc._views.x` → `_doc`). The context answers the method
+/// ([`crate::context::VIEW_METHOD`]) and falls back to the plain navigation
+/// when the receiver is not a document.
+fn view_member(e: Expr) -> Expr {
+    let Expr::Member { recv, name, span } = e else {
+        return e;
+    };
+    let row = match *recv {
+        Expr::Ident {
+            name: ref handle, ..
+        } if handle == VIEWS_HANDLE => build::ident("$it"),
+        Expr::Outer {
+            levels,
+            name: ref handle,
+            ..
+        } if handle == VIEWS_HANDLE => build::outer(levels, "$it"),
+        Expr::Member {
+            recv: row,
+            name: ref handle,
+            ..
+        } if handle == VIEWS_HANDLE => *row,
+        other => {
+            return Expr::Member {
+                recv: Box::new(other),
+                name,
+                span,
+            };
+        }
+    };
+    Expr::Call {
+        recv: Some(Box::new(row)),
+        name: VIEW_METHOD.to_owned(),
+        args: vec![build::lit(name)],
+        span,
+    }
 }
 
 // ---- the root row (spec/surface §1.1, 2.0) ----------------------------------------------
@@ -1166,9 +1210,13 @@ impl Runner<'_> {
         let ctx = StoreContext::new(conn, self.repo_id, self.semantic.clone())
             .with_semantic_provider(self.store.semantic())
             .with_history_reader(reader.as_deref())
-            .with_now_ms(self.now_ms);
+            .with_now_ms(self.now_ms)
+            .with_view_checks(self.store);
         let plan = if self.planned {
+            // The declared view names are the run's: the context and the
+            // planner share one read (`spec/surface` §1.6).
             SqlitePlanner::new(conn, self.repo_id)
+                .with_view_names(ctx.view_names()?)
                 .try_plan(q, &[])
                 .map_err(|e| SurfaceError::other(format!("sqlite: {e}")))?
         } else {

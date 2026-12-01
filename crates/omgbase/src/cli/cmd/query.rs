@@ -243,6 +243,58 @@ fn fence_body(raw: &str) -> String {
     lines.join("\n")
 }
 
+/// `<ref>#<view>` (`spec/cli` §6 `run`, 5.7): the part before the last `#` and
+/// a view name after it (`spec/graph` §2.1's grammar), or `None`.
+fn view_ref(r: &str) -> Option<(&str, &str)> {
+    let (head, name) = r.rsplit_once('#')?;
+    let mut chars = name.chars();
+    let first = chars.next()?;
+    let named = (first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    (named && !head.is_empty()).then_some((head, name))
+}
+
+/// The query of the view `name` that the document `head` names declares
+/// (its `md:view` node's value — `spec/surface` §1.6). `head` is a document
+/// ref (a path in either form, a doc id; a block or node ref names its
+/// document). No such document → `doc_missing`; no such view →
+/// `target_missing`; the name declared more than once → `ambiguous_target`
+/// (a query reads those as one list; `run` runs one query); an empty view →
+/// `target_missing`.
+fn view_source(cli: &mut Cli, head: &str, name: &str) -> Result<String> {
+    let repo = cli.repo()?;
+    let conn = cli.store()?.conn();
+    let resolved = resolve_ref(conn, &repo.repo_id, head)?
+        .ok_or_else(|| CliError::engine("doc_missing", format!("no node {head}")))?;
+    let (ResolvedRef::Block { doc_id, .. } | ResolvedRef::Document { doc_id }) = resolved;
+    let mut stmt = conn.prepare(
+        "SELECT value FROM nodes WHERE doc_id = ?1 AND kind = 'md:view' AND name = ?2 LIMIT 2",
+    )?;
+    let declared: Vec<Option<String>> = stmt
+        .query_map(rusqlite::params![doc_id, name], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    match declared.as_slice() {
+        [] => Err(CliError::engine(
+            "target_missing",
+            format!("no view #{name} in {head}"),
+        )),
+        [source] => {
+            let source = source.clone().unwrap_or_default();
+            if source.trim().is_empty() {
+                return Err(CliError::engine(
+                    "target_missing",
+                    format!("the view #{name} in {head} is empty"),
+                ));
+            }
+            Ok(source)
+        }
+        _ => Err(CliError::engine(
+            "ambiguous_target",
+            format!("more than one view #{name} in {head}"),
+        )),
+    }
+}
+
 pub fn run(cli: &mut Cli, args: &[String]) -> Result<i32> {
     if wants_help(args) {
         return render_help_for(cli, "run");
@@ -251,6 +303,13 @@ pub fn run(cli: &mut Cli, args: &[String]) -> Result<i32> {
     let Some(r) = a.pos(0) else {
         return Err(CliError::usage("run requires a <locator|path>"));
     };
+    // `<path>#<view>`: the view's query is the source.
+    if let Some((head, name)) = view_ref(r) {
+        let source = view_source(cli, head, name)?;
+        let result = run_source(cli, &source, None, None, false)?;
+        capture_result(cli, &result);
+        return render_result(cli, &result, &source, false);
+    }
     let repo = cli.repo()?;
     let raw = {
         let conn = cli.store()?.conn();

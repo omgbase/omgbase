@@ -1,0 +1,638 @@
+{
+  "suite": "views",
+  "cases": [
+    {
+      "name": "view-declared",
+      "notes": "A fence whose info string is exactly `oqx view #<name>` projects one `md:view` node: `name` the view's name, `value` the fence's body, the span the whole block.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "# Sales package one\n\n```oqx view #leads\ndocs { where type == \"contact\" }\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "Sales package one",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 1
+            }
+          },
+          {
+            "node_id": "n_1910a5544784",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:view",
+            "name": "leads",
+            "value": "docs { where type == \"contact\" }",
+            "span_start": 0,
+            "span_end": 55,
+            "attrs": {}
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "view-body-keeps-its-lines",
+      "notes": "The value is the body as written, lines joined by `\\n`: indentation, blank lines and a `//` comment survive (the block's `text` would have joined them into one line).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```oqx view #leads\ndocs {\n  // contacts only\n  where type == \"contact\"\n\n  select _path\n}\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_396e2ff69e02",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:view",
+            "name": "leads",
+            "value": "docs {\n  // contacts only\n  where type == \"contact\"\n\n  select _path\n}",
+            "span_start": 0,
+            "span_end": 92,
+            "attrs": {}
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "plain-oqx-fence-is-inert",
+      "notes": "A plain `oqx` fence is an example: no node.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```oqx\ndocs count\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "name-without-the-view-role-is-inert",
+      "notes": "A name without the role `view` declares nothing.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```oqx #leads\ndocs count\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "other-info-strings-are-inert",
+      "notes": "Only `oqx view #<name>` declares: no `#`, a name starting with a digit, a trailing word, a doubled space, a tab, another language word, the `omg` fence and an upper-cased role all project nothing.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```oqx view leads\ndocs count\n```\n\n```oqx view #1x\ndocs count\n```\n\n```oqx view #a b\ndocs count\n```\n\n```oqx view  #c\ndocs count\n```\n\n```oqx view\t#d\ndocs count\n```\n\n```sql view #e\ndocs count\n```\n\n```omg view #f\ndocs count\n```\n\n```oqx View #g\ndocs count\n```\n\n```oqx view #\ndocs count\n```\n\n```OQX view #h\ndocs count\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "name-grammar",
+      "notes": "A name is `[A-Za-z_][A-Za-z0-9_-]*`: a hyphenated name and an underscore-led name are declared (the first cannot be written as a bare OQX name and is reached through `_views`).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```oqx view #open-leads\ndocs count\n```\n\n```oqx view #_x9\ndocs count\n```\n\n```oqx view #Leads\ndocs count\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_1910a5544784",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:view",
+            "name": "_x9",
+            "value": "docs count",
+            "span_start": 0,
+            "span_end": 31,
+            "attrs": {}
+          },
+          {
+            "node_id": "n_396e2ff69e02",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:view",
+            "name": "open-leads",
+            "value": "docs count",
+            "span_start": 0,
+            "span_end": 38,
+            "attrs": {}
+          },
+          {
+            "node_id": "n_7c95a20072d1",
+            "doc_id": "d_0",
+            "block_id": "b_2",
+            "kind": "md:view",
+            "name": "Leads",
+            "value": "docs count",
+            "span_start": 0,
+            "span_end": 33,
+            "attrs": {}
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "two-views-of-one-name",
+      "notes": "Two fences declaring the same name are two nodes, each on its own block (ordinal 0 of its `(kind, block_id)`); the duplicate is visible to a reader of `nodes`.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```oqx view #n\ndocs count\n```\n\nBetween.\n\n```oqx view #n\nblocks count\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_396e2ff69e02",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:view",
+            "name": "n",
+            "value": "docs count",
+            "span_start": 0,
+            "span_end": 29,
+            "attrs": {}
+          },
+          {
+            "node_id": "n_7c95a20072d1",
+            "doc_id": "d_0",
+            "block_id": "b_2",
+            "kind": "md:view",
+            "name": "n",
+            "value": "blocks count",
+            "span_start": 0,
+            "span_end": 31,
+            "attrs": {}
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "tilde-fence",
+      "notes": "A tilde fence declares as a backtick fence does; the longer closing run is the closer.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "~~~oqx view #t\ndocs count\n~~~~\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_396e2ff69e02",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:view",
+            "name": "t",
+            "value": "docs count",
+            "span_start": 0,
+            "span_end": 30,
+            "attrs": {}
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "view-in-blockquote",
+      "notes": "Inside a blockquote the body's quote markers are removed (spec/format §4.1 step 1), so the value is the query.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "> ```oqx view #q\n> docs {\n>   where layer == \"draft\"\n> }\n> ```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_1910a5544784",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:view",
+            "name": "q",
+            "value": "docs {\n  where layer == \"draft\"\n}",
+            "span_start": 0,
+            "span_end": 60,
+            "attrs": {}
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "view-in-list-item",
+      "notes": "Inside a list item the continuation indentation stays in the value (whitespace to OQX); the node is the fence's, not the item's.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "- item\n\n  ```oqx view #li\n  docs count\n  ```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_48a945902ac7",
+            "doc_id": "d_0",
+            "block_id": "b_3",
+            "kind": "md:view",
+            "name": "li",
+            "value": "  docs count",
+            "span_start": 0,
+            "span_end": 34,
+            "attrs": {}
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "unclosed-fence",
+      "notes": "An unclosed fence runs to the end of the document; its body is everything after the opener.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```oqx view #u\ndocs count\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_396e2ff69e02",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:view",
+            "name": "u",
+            "value": "docs count",
+            "span_start": 0,
+            "span_end": 25,
+            "attrs": {}
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "crlf-body",
+      "notes": "Line endings in the value are `\\n` whatever the source used.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```oqx view #w\r\ndocs\r\n  count\r\n```\r\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_396e2ff69e02",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:view",
+            "name": "w",
+            "value": "docs\n  count",
+            "span_start": 0,
+            "span_end": 34,
+            "attrs": {}
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "empty-body",
+      "notes": "A view with no body is declared with an empty value (reading it is a parse error at the query surface).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```oqx view #e\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_396e2ff69e02",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:view",
+            "name": "e",
+            "value": "",
+            "span_start": 0,
+            "span_end": 18,
+            "attrs": {}
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "non-ascii-body-byte-span",
+      "notes": "The span is the whole block in bytes.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```oqx view #cafe\ndocs { where _title == \"café\" }\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_396e2ff69e02",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:view",
+            "name": "cafe",
+            "value": "docs { where _title == \"café\" }",
+            "span_start": 0,
+            "span_end": 54,
+            "attrs": {}
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "view-beside-other-nodes",
+      "notes": "A view's body is code: the link, wikilink, anchor and inline field inside it project nothing; the prose around it projects as ever, and the section node comes last.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "# T\n\nSee [a](/x.md).\n\n```oqx view #v\ndocs { where x == \"[b](/y.md) [[w]] ^ref [k:: v]\" }\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "T",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 2
+            }
+          },
+          {
+            "node_id": "n_7c95a20072d1",
+            "doc_id": "d_0",
+            "block_id": "b_2",
+            "kind": "md:view",
+            "name": "v",
+            "value": "docs { where x == \"[b](/y.md) [[w]] ^ref [k:: v]\" }",
+            "span_start": 0,
+            "span_end": 70,
+            "attrs": {}
+          },
+          {
+            "node_id": "n_7f86eccd7a7c",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:link",
+            "name": "a",
+            "value": "/x.md",
+            "span_start": 4,
+            "span_end": 14,
+            "attrs": {}
+          }
+        ],
+        "external_nodes": [],
+        "edges": [
+          {
+            "edge_id": "e_0",
+            "src_doc": "d_0",
+            "src_block": "b_1",
+            "src_field": null,
+            "predicate": "references",
+            "dst_kind": "document",
+            "dst_node": "phantom:x.md",
+            "anchor": null,
+            "provenance": "link",
+            "via_node": null
+          }
+        ],
+        "doc_edges": [
+          {
+            "src_doc": "d_0",
+            "predicate": "references",
+            "dst_node": "phantom:x.md",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "view-removed-on-edit",
+      "notes": "Nodes are rewritten on every commit: dropping the role removes the node, the fence block stays.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```oqx view #gone\ndocs count\n```\n\n```oqx view #kept\ndocs count\n```\n"
+              }
+            ]
+          }
+        },
+        {
+          "observe": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```oqx\ndocs count\n```\n\n```oqx view #kept\ndocs count\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_1910a5544784",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:view",
+            "name": "kept",
+            "value": "docs count",
+            "span_start": 0,
+            "span_end": 32,
+            "attrs": {}
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    }
+  ]
+}

@@ -826,6 +826,223 @@
       ]
     },
     {
+      "name": "run-view",
+      "notes": "§6 `run` (5.7): `run <path>#<view>` evaluates the view a document declares with a ```oqx view #<view> fence — its query, as a top-level query, with the query renderer in every mode; the path in either form or a doc id; a hyphenated name runs too. The same view is a name on its document in `query`, and an `md:view` node. A view fence is not an ```omg fence: `run <path>` is unchanged.",
+      "workspace": "alchemy",
+      "steps": [
+        {
+          "argv": [
+            "new",
+            "sales/package.md",
+            "-m",
+            "# Package\n\n```oqx view #texts\ndocs { select _title where type == \"text\" }\n```\n\n```oqx view #n\ndocs count { where type == \"text\" }\n```\n\n```oqx view #open-tasks\nnodes { select _path, _value where _kind == \"md:task\" and not checked limit 2 }\n```\n\nAn example, not a view:\n\n```oqx\ndocs count\n```\n",
+            "--actor",
+            "human:spec"
+          ],
+          "pin_stderr": true,
+          "expect": {
+            "exit": 0,
+            "stdout": "d_20\n",
+            "stderr": "  ok created /sales/package.md\n    create /sales/package.md (6 blocks)\n"
+          }
+        },
+        {
+          "argv": [
+            "run",
+            "sales/package.md#texts"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout": "_id   _path                     _title\nd_16  /texts/emerald-tablet.md  The Emerald Tablet\nd_17  /texts/mutus-liber.md     Mutus Liber\n"
+          }
+        },
+        {
+          "argv": [
+            "run",
+            "/sales/package.md#n"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout": "2\n"
+          }
+        },
+        {
+          "argv": [
+            "run",
+            "sales/package.md#open-tasks",
+            "--json"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout": "{\"hits\":[{\"_id\":\"n_6647b1c32a15\",\"_path\":\"/lab/2026-01-notes.md\",\"_value\":\"Tabulate the metal sulphides by colour\"},{\"_id\":\"n_7d73d8ff9294\",\"_path\":\"/lab/2026-01-notes.md\",\"_value\":\"Repeat the series with copper\"}],\"truncated\":false,\"cursor\":null,\"consumer\":\"collect\"}\n"
+          }
+        },
+        {
+          "argv": [
+            "run",
+            "d_20#texts",
+            "--ids"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout": "d_16\nd_17\n"
+          }
+        },
+        {
+          "argv": [
+            "run",
+            "sales/package.md#texts",
+            "--jsonl"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout": "{\"_id\":\"d_16\",\"_path\":\"/texts/emerald-tablet.md\",\"_title\":\"The Emerald Tablet\"}\n{\"_id\":\"d_17\",\"_path\":\"/texts/mutus-liber.md\",\"_title\":\"Mutus Liber\"}\n"
+          }
+        },
+        {
+          "argv": [
+            "query",
+            "docs { select _path, n: texts count, same: n where _path == \"/sales/package.md\" }"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout": "_id   _path              n  same\nd_20  /sales/package.md  2  2\n"
+          }
+        },
+        {
+          "argv": [
+            "query",
+            "nodes { select _path, _name where _kind == \"md:view\" }"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout": "_id             _path              _name\nn_2375d70de43f  /sales/package.md  open-tasks\nn_5a49ee00bc47  /sales/package.md  texts\nn_e9e7c13debf8  /sales/package.md  n\n"
+          }
+        },
+        {
+          "argv": [
+            "run",
+            "sales/package.md"
+          ],
+          "expect": {
+            "exit": 1,
+            "stdout": "",
+            "stderr": "error[target_missing]: no ```omg fence in sales/package.md\n"
+          }
+        }
+      ]
+    },
+    {
+      "name": "run-view-errors",
+      "notes": "§6 `run` (5.7): no such view → `target_missing`; a name declared twice → `ambiguous_target`; an empty view → `target_missing`; a view whose query fails is the query's own error; an unknown document → `doc_missing`; a tail that is no view name is not the view form (the whole argument is the ref).",
+      "workspace": "alchemy",
+      "steps": [
+        {
+          "argv": [
+            "new",
+            "sales/broken.md",
+            "-m",
+            "# Broken\n\n```oqx view #dup\ndocs count\n```\n\n```oqx view #dup\nblocks count\n```\n\n```oqx view #empty\n```\n\n```oqx view #bad\ndocs { where }\n```\n\n```oqx view #loop\ndocs { select v: loop where _path == \"/sales/broken.md\" }\n```\n",
+            "--actor",
+            "human:spec"
+          ],
+          "pin_stderr": true,
+          "expect": {
+            "exit": 0,
+            "stdout": "d_20\n",
+            "stderr": "  ok created /sales/broken.md\n    create /sales/broken.md (6 blocks)\n"
+          }
+        },
+        {
+          "argv": [
+            "run",
+            "sales/broken.md#missing"
+          ],
+          "expect": {
+            "exit": 1,
+            "stdout": "",
+            "stderr": "error[target_missing]: no view #missing in sales/broken.md\n"
+          }
+        },
+        {
+          "argv": [
+            "run",
+            "sales/broken.md#dup"
+          ],
+          "expect": {
+            "exit": 1,
+            "stdout": "",
+            "stderr": "error[ambiguous_target]: more than one view #dup in sales/broken.md\n"
+          }
+        },
+        {
+          "argv": [
+            "run",
+            "sales/broken.md#empty"
+          ],
+          "expect": {
+            "exit": 1,
+            "stdout": "",
+            "stderr": "error[target_missing]: the view #empty in sales/broken.md is empty\n"
+          }
+        },
+        {
+          "argv": [
+            "run",
+            "sales/broken.md#bad"
+          ],
+          "expect": {
+            "exit": 1,
+            "stdout": "",
+            "stderr": "error[filter_invalid]: unexpected '}' — expected a value (at offset 13)\n  {\n    \"reason\": \"unexpected '}' — expected a value (at offset 13)\",\n    \"hint\": \"OQX\"\n  }\n"
+          }
+        },
+        {
+          "argv": [
+            "run",
+            "sales/broken.md#loop"
+          ],
+          "expect": {
+            "exit": 1,
+            "stdout": "",
+            "stderr": "error[filter_invalid]: circular view: /sales/broken.md#loop -> /sales/broken.md#loop\n  {\n    \"reason\": \"circular view: /sales/broken.md#loop -> /sales/broken.md#loop\",\n    \"hint\": \"OQX\"\n  }\n"
+          }
+        },
+        {
+          "argv": [
+            "run",
+            "nope.md#texts"
+          ],
+          "expect": {
+            "exit": 1,
+            "stdout": "",
+            "stderr": "error[doc_missing]: no node nope.md\n"
+          }
+        },
+        {
+          "argv": [
+            "run",
+            "sales/broken.md#1x"
+          ],
+          "expect": {
+            "exit": 1,
+            "stdout": "",
+            "stderr": "error[doc_missing]: no node sales/broken.md#1x\n"
+          }
+        },
+        {
+          "argv": [
+            "query",
+            "docs { select dup where _path == \"/sales/broken.md\" }"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout": "_id   _path             dup\nd_20  /sales/broken.md  [21,333]\n"
+          }
+        }
+      ]
+    },
+    {
       "name": "path-literal-rooted",
       "notes": "spec/surface §1 Paths (cli 2.0): hits print the rooted path; a rooted literal matches it.",
       "workspace": "alchemy",

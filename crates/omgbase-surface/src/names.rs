@@ -55,6 +55,7 @@ use rusqlite::params;
 use crate::context::{SOURCE_HANDLES, Target, attributes, reach_throughs};
 use crate::error::{Result, SurfaceError};
 use crate::planner;
+use crate::views::{VIEW_KIND, VIEWS_HANDLE};
 
 /// What to do with an unknown bare name on an open kind: record it in `hints`
 /// (every read) or refuse the query (a write selector).
@@ -110,14 +111,16 @@ pub fn handles(t: Target) -> &'static [(&'static str, Target)] {
 }
 
 /// Every engine name of a kind, in the §1.2 table's order: attributes,
-/// reach-throughs, source handles (docs), relations — the list the messages
-/// carry and the candidates a nearest match is drawn from.
+/// reach-throughs, source handles and the views handle (docs), relations —
+/// the list the messages carry and the candidates a nearest match is drawn
+/// from.
 #[must_use]
 pub fn engine_names(t: Target) -> Vec<&'static str> {
     let mut out: Vec<&'static str> = attributes(t).to_vec();
     out.extend(reach_throughs(t));
     if t == Target::Docs {
         out.extend(SOURCE_HANDLES);
+        out.push(VIEWS_HANDLE);
     }
     out.extend(relations(t).iter().map(|(n, _)| *n));
     out
@@ -196,6 +199,9 @@ pub struct Vocabulary {
 struct RepoCache {
     head: i64,
     vocab: HashMap<Target, Rc<Vocabulary>>,
+    /// The view names any live document declares (`spec/surface` §1.6), in
+    /// name order.
+    views: Option<Rc<Vec<String>>>,
 }
 
 /// The vocabulary cache of one store: per repository, keyed on the head
@@ -275,10 +281,12 @@ impl VocabularyCache {
         let c = repos.entry(repo_id.to_owned()).or_insert(RepoCache {
             head,
             vocab: HashMap::new(),
+            views: None,
         });
         if c.head != head {
             c.head = head;
             c.vocab.clear();
+            c.views = None;
         }
         if let Some(v) = c.vocab.get(&target) {
             return Ok(Rc::clone(v));
@@ -298,6 +306,47 @@ impl VocabularyCache {
             list,
         });
         c.vocab.insert(target, Rc::clone(&v));
+        Ok(v)
+    }
+}
+
+impl VocabularyCache {
+    /// The view names any live document of the repository declares
+    /// (`spec/surface` §1.6): a declared view name is a known name on a
+    /// document. Cached with the vocabulary, on the head.
+    pub fn declared_views(&self, store: &Store, repo_id: &str) -> Result<Rc<Vec<String>>> {
+        let head = head_seq(store, repo_id)?;
+        let mut repos = self.repos.borrow_mut();
+        let c = repos.entry(repo_id.to_owned()).or_insert(RepoCache {
+            head,
+            vocab: HashMap::new(),
+            views: None,
+        });
+        if c.head != head {
+            c.head = head;
+            c.vocab.clear();
+            c.views = None;
+        }
+        if let Some(v) = &c.views {
+            return Ok(Rc::clone(v));
+        }
+        let sql = format!(
+            "SELECT DISTINCT n.name AS name FROM {} WHERE {} AND n.kind = ? ORDER BY name",
+            planner::from_clause(Target::Nodes),
+            planner::guards(Target::Nodes)
+        );
+        let mut stmt = store.conn().prepare(&sql)?;
+        let rows = stmt.query_map(params![repo_id, VIEW_KIND], |r| {
+            r.get::<_, Option<String>>(0)
+        })?;
+        let mut names = Vec::new();
+        for name in rows {
+            if let Some(name) = name? {
+                names.push(name);
+            }
+        }
+        let v = Rc::new(names);
+        c.views = Some(Rc::clone(&v));
         Ok(v)
     }
 }
@@ -491,6 +540,8 @@ enum Why {
     Closed,
     /// A bare name no object of the kind carries.
     Authored,
+    /// A name under `_views` no document declares.
+    View,
 }
 
 struct Verdict {
@@ -530,6 +581,23 @@ impl Judge<'_> {
                 } else {
                     self.judge_authored(Target::Docs, rest, Some(head))
                 };
+            }
+            // The views handle (§1.6): the name under it is a view some
+            // document declares — what follows is the value's own navigation
+            // — or the complaint.
+            if target == Target::Docs && *head == VIEWS_HANDLE {
+                let Some(name) = rest.first() else {
+                    return Ok(None);
+                };
+                if self.declared_views()?.iter().any(|v| v == name) {
+                    return Ok(None);
+                }
+                return Ok(Some(Verdict {
+                    target,
+                    name: (*name).to_owned(),
+                    why: Why::View,
+                    handle: None,
+                }));
             }
             if let Some(via) =
                 lookup(handles(target), head).or_else(|| lookup(relations(target), head))
@@ -578,6 +646,16 @@ impl Judge<'_> {
         if v.keys.contains(&name) {
             return Ok(None);
         }
+        // A bare name some document declares as a view is known (§1.6);
+        // whatever follows it (`leads.customer_status`) navigates the view's
+        // value. Under a source handle the read is the authored one, which a
+        // view never answers.
+        if target == Target::Docs
+            && handle.is_none()
+            && self.declared_views()?.iter().any(|v| v == path[0])
+        {
+            return Ok(None);
+        }
         Ok(Some(Verdict {
             target,
             name,
@@ -586,8 +664,14 @@ impl Judge<'_> {
         }))
     }
 
+    /// The view names any live document declares (§1.6).
+    fn declared_views(&self) -> Result<Rc<Vec<String>>> {
+        self.cache.declared_views(self.store, self.repo_id)
+    }
+
     /// The candidates of a bare name: the kind's engine names (so `title`
-    /// finds `_title`) and, on an open kind, its authored keys.
+    /// finds `_title`), on an open kind its authored keys and, on a
+    /// document, the declared view names.
     fn candidates(&self, target: Target) -> Result<Vec<String>> {
         let mut out: Vec<String> = engine_names(target)
             .into_iter()
@@ -596,7 +680,21 @@ impl Judge<'_> {
         if !closed(target) {
             out.extend(self.vocabulary(target)?.list.iter().cloned());
         }
+        if target == Target::Docs {
+            out.extend(self.declared_views()?.iter().cloned());
+        }
         Ok(out)
+    }
+
+    /// The hint of a name under the views handle: `` no document in this
+    /// repository declares a view `leeds` (`_views.leeds`); did you mean
+    /// `leads`? `` — the nearest match drawn from the declared view names
+    /// alone.
+    fn view_hint_message(&self, name: &str) -> Result<String> {
+        Ok(format!(
+            "no document in this repository declares a view `{name}` (`{VIEWS_HANDLE}.{name}`){}",
+            suggestion(name, &self.declared_views()?)
+        ))
     }
 
     /// The error of an unknown engine name: `` `_target` is not an engine name
@@ -848,13 +946,13 @@ pub fn check_names(
                     "OQX",
                 ));
             }
-            Why::Authored => {}
+            Why::Authored | Why::View => {}
         }
-        let message = judge.property_hint_message(
-            verdict.target,
-            &verdict.name,
-            verdict.handle.as_deref(),
-        )?;
+        let message = if verdict.why == Why::View {
+            judge.view_hint_message(&verdict.name)?
+        } else {
+            judge.property_hint_message(verdict.target, &verdict.name, verdict.handle.as_deref())?
+        };
         if mode == UnknownNames::Refuse {
             return Err(SurfaceError::filter_invalid(message, "OQX"));
         }
@@ -915,7 +1013,7 @@ mod tests {
         check_names(store, repo, &raw, mode, &VocabularyCache::default()).unwrap_err()
     }
 
-    const DOCS_NAMES: &str = "_id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _blocks, _nodes, _out_links, _in_links, _revisions";
+    const DOCS_NAMES: &str = "_id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _blocks, _nodes, _out_links, _in_links, _revisions";
     const BLOCKS_NAMES: &str = "_id, _path, _raw, _hash, _updated_at, _created_at, _doc_id, _type, _text, _attrs, _depth, _ordinal, _doc, _children, _nodes, _out_links, _section";
     const LINKS_NAMES: &str = "_id, _path, _doc_id, _block_id, _via_id, _dst_id, _dst_path, _uri, _field, _dst_kind, _predicate, _provenance, _anchor, _doc, _dst, _block";
     const REVISIONS_NAMES: &str = "_id, _path, _rev, _seq, _doc_id, _commit, _ts, _origin, _actor, _reason, _hash, _is_current, _archived, _doc";

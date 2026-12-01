@@ -442,6 +442,8 @@ query::root-caret-past-the-root
 query::run
 query::run-empty-fence
 query::run-hits-and-count
+query::run-view
+query::run-view-errors
 query::select-bool-and-number
 query::select-cells
 query::select-path-drops-path-column

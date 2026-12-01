@@ -123,7 +123,8 @@ hashtags in document order; `null` when both are absent) is `_tags`, the engine'
 `/`-rooted location is `_path`. The **source handles** narrow an authored read
 to one provenance: `_data.<k>` is the merged authored view (frontmatter + inline
 by the property rule — exactly the read a bare `<k>` performs, so `_data.<k>` ≡
-`<k>`), `_frontmatter.<k>` / `_inline.<k>` one source each — and the one way to
+`<k>` wherever no view is named `<k>`; see "Views" under `docs`),
+`_frontmatter.<k>` / `_inline.<k>` one source each — and the one way to
 an authored key whose own name begins with `_` (a bare `_x` is always read as an
 engine name). `entries(_data)` lists every authored top-level key (frontmatter ∪
 inline, deduped, key order). Collections stay bare — `docs { … }`, `^docs`,
@@ -179,7 +180,7 @@ not aliases, `$`-names, bindings or function names.
 
 | kind | engine attributes | engine handles / relations | bare names |
 | --- | --- | --- | --- |
-| docs | `_id` `_path` `_raw` `_hash` `_updated_at` `_created_at` `_title` `_tags` `_format` | `_data` `_frontmatter` `_inline`; `_blocks` `_nodes` `_out_links` `_in_links` `_revisions` | every authored property (frontmatter + inline) — `title`, `tags`, `id`, `path`, `doc`, `format` included |
+| docs | `_id` `_path` `_raw` `_hash` `_updated_at` `_created_at` `_title` `_tags` `_format` | `_data` `_frontmatter` `_inline` `_views`; `_blocks` `_nodes` `_out_links` `_in_links` `_revisions` | every authored property (frontmatter + inline) — `title`, `tags`, `id`, `path`, `doc`, `format` included |
 | blocks | `_id` `_path` `_doc_id` `_raw` `_hash` `_updated_at` `_created_at` `_type` `_text` `_attrs` `_depth` `_ordinal` | `_doc`; `_children` `_nodes` `_out_links` `_section` | an `attrs` key (`checked`, `level`, `lang`; `_attrs.<k>` ≡ `<k>`) |
 | nodes | `_id` `_path` `_doc_id` `_block_id` `_kind` `_name` `_value` `_attrs` | `_doc` `_block`; `_blocks` `_subsections` `_children` | an `attrs` key (`checked`, `first_ordinal`, …) |
 | links | `_id` `_path` `_doc_id` `_block_id` `_via_id` `_dst_id` `_dst_path` `_uri` `_field` `_dst_kind` `_predicate` `_provenance` `_anchor` | `_doc` `_dst` `_block` | none (closed) |
@@ -267,6 +268,49 @@ column) so pushed SQL and the in-memory engine agree.
   also the only self (5.0): the `doc` alias a document once carried is gone, so
   `$it.layer` or the bare `layer` reads a property, and a bare `doc` is an
   authored key.
+- **Views** (surface 6.9; `spec/surface` §1.6): a fenced code block whose info
+  string is `oqx view #<name>` declares a view on its document. The name then
+  reads, on that document, as the result of running the fence's body as an
+  OQX query — produced when it is read, never stored, cached only within the
+  query that read it.
+
+  ````markdown
+  # Sales package one
+
+  ```oqx view #leads
+  docs { where type == "contact" and ^docs exists { where type == "contact-form-submission" and contact == ^_path and "classes" in interests } }
+  ```
+  ````
+
+  `docs { select _path, n: leads count where _path == "/sales/sales-package-one.md" }`
+  counts them; `^docs[_path == "/sales/sales-package-one.md"].leads { select
+  _title where customer_status == "former" }` reads them from any row. The
+  value is what the query yields: a list of rows for a collection query (the
+  engine's own rows when the body has no `select`, so any property is
+  navigable and a projected row renders as `{ _id, _path }`; the projected
+  records with one), a number for `count`, a boolean for `exists` / `none`, a
+  record or `null` for `first` / `single`. The view runs as a top-level query
+  over the repository — it sees no row and takes no parameters — and its
+  result is bounded only by its own `limit`.
+  **Collisions** follow the frontmatter/inline rule: a name only the view
+  defines is the view's value; a name an authored key also defines is one
+  flat list, authored values first, then the view's rows (a view that is not
+  a list is one element); two views of one name contribute in document
+  order. **`_views.<name>`** is the view alone (and evaluates that view
+  alone), `_data.<name>` the authored value alone; `entries(_views)` is every
+  view of the document as name → value in name order — the one way to a name
+  with a hyphen: the grammar is `[A-Za-z_][A-Za-z0-9_-]*`, and `open-leads`
+  is declared, listed and runnable (`omg run <path>#open-leads`) but is a
+  subtraction in a query. **Errors** are raised by the read: a body that
+  does not parse, or raises, is `view /path.md#name: <the message>`; a view
+  that reads itself, directly or through others, is `circular view: /a.md#x
+  -> /b.md#y -> /a.md#x`; more than 8 views under evaluation at once is
+  `views nest deeper than 8: …`. A plain `oqx` fence is an example, a name
+  without the `view` role declares nothing, and the fence stays an ordinary
+  `code_fence` block. Every view is an `md:view` node — `nodes { select
+  _path, _name, _value where _kind == "md:view" }` lists them (`_value` is
+  the query, `_block_id` the fence), duplicates included. A document
+  ingested before this version gains its nodes the next time it is ingested.
 - **Relations:** `_nodes`, `_blocks`, `_out_links`/`_in_links` (a doc's
   links as rows), `_revisions`. There is no `out`/`in` relation (3.0): the documents at the
   other end of the links are `_out_links distinct { from _dst }` (linked
@@ -914,7 +958,11 @@ flattened row — the hit is the parent row, templates read the bound name
   no index for: the handle is read once and filtered in memory (same answer).
   Not indexed — the engine's own hash index over the handle, built once per
   run — `_format`, `_raw`, `_hash`, `_updated_at`, `_tags`, edge `_predicate` /
-  `_field`, multi-segment paths (`meta.id`), the source handles. With several
+  `_field`, multi-segment paths (`meta.id`), the source handles. A bare docs
+  name some document declares as a view (surface 6.9) has no store index
+  either, and a query that reads such a name — or `_views` — anywhere is
+  not planned at all: the properties table holds the authored half only, so
+  the in-memory path, which merges the view, answers. With several
   equalities the varying one is probed and the rest stay residual conjuncts in
   their original order. Nothing here changes a result: `corpus/oqx/
   conformance.test.ts` runs the correlated shapes planned vs. in-memory, and

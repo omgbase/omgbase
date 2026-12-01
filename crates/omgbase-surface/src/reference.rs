@@ -126,11 +126,13 @@ engine's /-rooted location and `path` your `path:` key; `_tags` is your tags ∪
 body #hashtags and `tags` the authored list alone; `_title` the computed title (the
 first H1) and `title` your `title:`; `_data.<k>` ≡ `<k>` (the merged authored view —
 kept for `entries(_data)` and to reach an authored key that itself starts with
-`_`), `_frontmatter.<k>` / `_inline.<k>` one source each. Same value, same name
+`_`), `_frontmatter.<k>` / `_inline.<k>` one source each, `_views.<k>` a view the
+document declares (docs: views — where a view is named `<k>` the bare `<k>` is
+the authored value AND the view, and `_data.<k>` the authored value alone). Same value, same name
 everywhere: a hit's `_id` is docs_read's `_id` and the `_id` argument of blocks_read.
 
   Engine names per kind (attributes | handles | relations):
-    docs    _id _path _raw _hash _updated_at _created_at _title _tags _format | _data _frontmatter _inline | _blocks _nodes _out_links _in_links _revisions
+    docs    _id _path _raw _hash _updated_at _created_at _title _tags _format | _data _frontmatter _inline _views | _blocks _nodes _out_links _in_links _revisions
     blocks  _id _path _doc_id _raw _hash _updated_at _created_at _type _text _attrs _depth _ordinal | _doc | _children _nodes _out_links _section
     nodes   _id _path _doc_id _block_id _kind _name _value _attrs | _doc _block | _blocks _subsections _children
     links   _id _path _doc_id _block_id _via_id _dst_id _dst_path _uri _field _dst_kind _predicate _provenance _anchor | _doc _dst _block | —
@@ -146,7 +148,8 @@ everywhere: a hit's `_id` is docs_read's `_id` and the `_id` argument of blocks_
   selector it is refused. On links and revisions (closed: no authored data reaches
   them) a bare name is a filter_invalid error. A `_x` that is no engine name of
   the kind is filter_invalid naming the kind's engine names. A property some
-  objects carry is known (partial presence is normal).
+  objects carry is known (partial presence is normal), and so is a name some
+  document declares as a view.
 
 docs:
   - bare identifier  = a document PROPERTY (frontmatter + inline `key:: value`,
@@ -157,6 +160,29 @@ docs:
                        bare key) / _frontmatter.<k> / _inline.<k>; the whole bag
                        as a collection via entries(_data) / entries(_frontmatter)
                        / entries(_inline) (see entries()).
+  - views            = a code fence whose info string is `oqx view #<name>` DECLARES
+                       a view on its document: there the bare `<name>` reads as
+                       the result of running the fence's body — an OQX query over
+                       the repository; it sees no row and takes no parameters —
+                       produced when it is read, never stored. A collection
+                       query is its rows (the engine's own rows when the body has
+                       no select, so `leads count` and a block over `leads` read
+                       any property), count a number, exists/none a boolean,
+                       first/single a record or null. A name an authored key
+                       ALSO defines reads as ONE flat list: the authored values
+                       first, then the view's rows (two views of one name in
+                       document order). `_views.<name>` is the view alone,
+                       `_data.<name>` the authored value alone; entries(_views)
+                       is every view of the document as ($key the name, $it the
+                       value) — the one way to a name with a hyphen, which is no
+                       bare OQX name. The name is `[A-Za-z_][A-Za-z0-9_-]*`. A
+                       plain `oqx` fence is an example and declares nothing.
+                       A view whose body does not parse, or raises, makes the
+                       READ raise (`view /a.md#leads: …`); a view that reads
+                       itself, directly or through others, is `circular view:
+                       /a.md#x -> /b.md#y -> /a.md#x`; at most 8 nest. Every
+                       view is an md:view node: `_name` the view, `_value` its
+                       query, `_block_id` the fence (an ordinary code_fence).
   - attributes       = _id, _path (/-rooted, see Paths), _updated_at (ISO-8601,
                        sorts chronologically), _created_at, _raw (the whole file,
                        frontmatter included), _hash (its sha256, 64 hex), _title
@@ -195,7 +221,8 @@ nodes:
   - bare fields      = the attrs keys flattened onto the row (checked, level,
                        first_ordinal; `_attrs.<k>` is the same read).
   - attributes       = _id, _path, _doc_id, _block_id (null for a block-less
-                       node), _kind (md:task / md:link / md:section / yaml:…),
+                       node), _kind (md:task / md:link / md:section / md:view /
+                       yaml:…),
                        _name, _value, _attrs.
   - reach-through    = _doc.<key> / _doc._id / _doc._path, _block._type /
                        _block._text / _block._id / _block._path.
@@ -549,6 +576,10 @@ text()/where prune the candidate set; only order by reweights.
   revisions { select p: _path, d: _doc._path where _doc == null }
   docs { select layer, n: count($rows), titles: collect(_title), open: $rows count { _nodes exists { _kind == "md:task" and not checked } } group by layer having count($rows) > 1 order by count($rows) desc }
   docs { select _path, tag: tags where "process" in tags flatten tags order by _path, tags }
+  nodes { select _path, _name, _value where _kind == "md:view" }
+  docs { select _path, n: leads count where _path == "/sales/sales-package-one.md" }
+  docs { select former: ^docs[_path == "/sales/sales-package-one.md"].leads { select _title where customer_status == "former" } limit 1 }
+  docs { select v: entries(_views) { name: $key, value: $it } where _path == "/sales/sales-package-one.md" }
 
 Common mistake: `$path`/`$id` — omgbase has no $ names; the engine's location and
 identity are `_path`/`_id` (a `$` name no row carries, with a did-you-mean hint
@@ -718,12 +749,12 @@ date(due) < date("today").minus(dur("30 days")), _updated_at >= "2026-08-01".
 
 NAMES: a BARE name is YOURS (frontmatter, inline key:: value, a block's attrs); an UNDERSCORE name is the ENGINE's;
 $ is OQX's ($it $key $depth $stop $ordinal). title tags path id are your keys; _title _tags _path _id the engine's.
-  docs       _id _path _raw _hash _updated_at _created_at _title _tags _format | _data _frontmatter _inline | _blocks _nodes _out_links _in_links _revisions
+  docs       _id _path _raw _hash _updated_at _created_at _title _tags _format | _data _frontmatter _inline _views | _blocks _nodes _out_links _in_links _revisions
   blocks     _id _path _doc_id _raw _hash _type _text _attrs _depth _ordinal | _doc | _children _nodes _out_links _section
   nodes      _id _path _doc_id _block_id _kind _name _value _attrs | _doc _block | _blocks _subsections _children
   links      _id _path _doc_id _block_id _via_id _dst_id _dst_path _uri _dst_kind _predicate _provenance _anchor _field | _doc _dst _block
   revisions  _id _path _rev _seq _doc_id _commit _ts _origin _actor _reason _hash _is_current _archived | _doc
-Handles _data.<k> ≡ <k>, _frontmatter.<k> / _inline.<k>; entries(_data) the bag as rows ($key, $it). Reach-through
+Handles _data.<k> ≡ <k>, _frontmatter.<k> / _inline.<k>; entries(_data) as rows ($key, $it). Reach-through
 _doc.<k> the owning document, _dst.<k> a link's target. Scoping: a bare name is the CURRENT row; ^name one scope
 out; ^docs ^blocks ^nodes ^links the repository from a row. An unknown bare name is absent plus a hints line.
 

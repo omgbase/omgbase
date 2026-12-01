@@ -22,6 +22,8 @@ import { makeStoreContext, tagRows, type StoreContextOptions } from "./context.j
 import { translatePredicate, type Target, type TranslateCtx } from "./sql/translate.js";
 import { ALIAS, COLS, FROM, ORDER, guards } from "./sql/scan.js";
 import { REACH_THROUGH, ROOTS, TARGETS, isTargetRelationOf } from "./root-row.js";
+import { VIEW_KIND } from "../graph/views.js";
+import { readsViewName } from "./views.js";
 
 // The root collection a query scans, if it is a bare `docs|blocks|nodes|links`
 // source at the root scope (else null — not a pushable shape; a nested `^docs`
@@ -158,6 +160,14 @@ export class SQLiteQueryPlanner implements QueryPlanner {
     const target = rootTarget(query.source);
     if (!target) return null;
 
+    // Views (spec/surface §1.6; decline (d)): a bare name some document
+    // declares as a view is answered by that view's query merged with the
+    // authored values, never by the properties table alone — and a view read
+    // may raise, which a pushed conjunct that empties the scan would hide. A
+    // query that reads such a name anywhere (or the `_views` handle) runs
+    // unplanned; the in-memory path merges the view.
+    if (this.readsView(query)) return null;
+
     const ctx: TranslateCtx = { target, self: ALIAS[target].self, doc: ALIAS[target].doc, params };
     const { pushed, residual } = partitionPushable(query.where, (e) => translatePredicate(e, ctx) !== null);
     if (pushed.length === 0) return null; // nothing to push — let the engine do it all
@@ -174,5 +184,20 @@ export class SQLiteQueryPlanner implements QueryPlanner {
     // produced rows (relations/intrinsics/domain fns still hit the store).
     const context: DataContext = makeStoreContext(this.store, this.repoId, { ...this.ctxOpts, rowsRoot: { name: ROWS_ROOT, rows } });
     return { rows: () => rows, residual: residualQuery(query, residual), context };
+  }
+
+  // The declared view names are the run's (`ctxOpts.views`, shared with the
+  // context); a planner made without a run reads them itself, once.
+  private names: ReadonlySet<string> | null = null;
+  private readsView(query: Query): boolean {
+    const shared = this.ctxOpts.views;
+    let names = shared ? shared.names : this.names;
+    if (names === null) {
+      const g = guards("nodes", this.repoId);
+      names = new Set((this.store.db.prepare(`SELECT DISTINCT n.name AS name FROM ${FROM.nodes} WHERE ${g.sql} AND n.kind = ?`).all(...g.params, VIEW_KIND) as { name: string }[]).map((r) => r.name));
+      if (shared) shared.names = names;
+      else this.names = names;
+    }
+    return readsViewName(query, names);
   }
 }

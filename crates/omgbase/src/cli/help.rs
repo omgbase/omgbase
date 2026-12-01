@@ -409,15 +409,21 @@ pub fn card(name: &'static str, prog: &str) -> Option<HelpSpec> {
         ),
         "run" => spec(
             s(
-                "Evaluate the ```omg fence (an OQX query) at a locator — or the first fence in a document — and print its results",
+                "Evaluate the ```omg fence (an OQX query) at a locator — or the first fence in a document, or a view a document declares — and print its results",
             ),
-            vec![s("run <locator|path> [--ids|--json|--jsonl]")],
-            opts(&[(
-                "<locator|path>",
-                "a fence block's locator, or a document whose first ```omg fence is run",
-            )]),
+            vec![s("run <locator|path|path#view> [--ids|--json|--jsonl]")],
+            opts(&[
+                (
+                    "<locator|path>",
+                    "a fence block's locator, or a document whose first ```omg fence is run",
+                ),
+                (
+                    "<path>#<view>",
+                    "a view the document declares with a ```oqx view #<view> fence: its query is run",
+                ),
+            ]),
             vec![s(
-                "Strictly read-and-print: fences stay inert in the corpus; nothing is projected or written.",
+                "Strictly read-and-print: an ```omg fence stays inert in the corpus, a view is produced when asked for; nothing is written.",
             )],
         ),
         "log" => spec(
