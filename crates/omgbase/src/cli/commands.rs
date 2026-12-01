@@ -166,7 +166,7 @@ pub static COMMANDS: &[Command] = &[
     cmd(
         "run",
         &[],
-        "Evaluate an ```omg fence (OQX, inert, read-only)",
+        "Evaluate an ```omg fence or a document's named view (OQX, read-only)",
         cmd::query::run,
     ),
     cmd(

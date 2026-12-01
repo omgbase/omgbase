@@ -42,6 +42,8 @@
 import type { Expr, Follow, Query, ReferenceStep } from "@omgbase/oqx";
 import { references } from "@omgbase/oqx";
 import { ATTRIBUTES, REACH_THROUGHS, SOURCE_HANDLES, type Kind } from "./context.js";
+import { VIEWS_HANDLE } from "./views.js";
+import { VIEW_KIND } from "../graph/views.js";
 import { ROOTS } from "./root-row.js";
 import { FROM, guards } from "./sql/scan.js";
 import type { Store } from "../core/store/store.js";
@@ -74,9 +76,9 @@ const CLOSED: ReadonlySet<Kind> = new Set<Kind>(["links", "revisions"]);
 
 const NOUN: Readonly<Record<Kind, string>> = { docs: "document", blocks: "block", nodes: "node", links: "link", revisions: "revision" };
 
-/** Every engine name of a kind, in the §1.2 table's order: attributes, reach-throughs, source handles (docs), relations. */
+/** Every engine name of a kind, in the §1.2 table's order: attributes, reach-throughs, source handles and the views handle (docs), relations. */
 export function engineNames(target: Kind): string[] {
-  return [...ATTRIBUTES[target], ...REACH_THROUGHS[target], ...(target === "docs" ? [...SOURCE_HANDLES] : []), ...Object.keys(RELATIONS[target])];
+  return [...ATTRIBUTES[target], ...REACH_THROUGHS[target], ...(target === "docs" ? [...SOURCE_HANDLES, VIEWS_HANDLE] : []), ...Object.keys(RELATIONS[target])];
 }
 
 // ---- vocabulary ------------------------------------------------------------
@@ -93,6 +95,8 @@ interface Vocabulary {
 interface RepoCache {
   head: number;
   vocab: Partial<Record<Kind, Vocabulary>>;
+  /** the view names any live document declares (spec/surface §1.6), in name order */
+  views?: readonly string[];
 }
 
 const CACHE = new WeakMap<Store, Map<string, RepoCache>>();
@@ -159,6 +163,18 @@ function vocabularyOf(store: Store, repoId: string, target: Kind): Vocabulary {
   v = { present: list.length > 0 || present(store, repoId, target), keys, list };
   c.vocab[target] = v;
   return v;
+}
+
+/** The view names any live document of the repository declares (spec/surface
+ * §1.6): a declared view name is a known name on a document. Cached with the
+ * vocabulary, on the head. */
+function declaredViews(store: Store, repoId: string): readonly string[] {
+  const c = repoCache(store, repoId);
+  if (c.views === undefined) {
+    const g = guards("nodes", repoId);
+    c.views = (store.db.prepare(`SELECT DISTINCT n.name AS name FROM ${FROM.nodes} WHERE ${g.sql} AND n.kind = ? ORDER BY name`).all(...g.params, VIEW_KIND) as { name: string }[]).map((r) => r.name);
+  }
+  return c.views;
 }
 
 // ---- the kind of a scope ---------------------------------------------------
@@ -262,8 +278,8 @@ interface Verdict {
   target: Kind;
   /** the dotted name judged (the path after any reach-through or relation) */
   name: string;
-  /** `engine`: an underscore name that is no engine name of the kind; `closed`: a bare name on a kind that carries no authored data; `authored`: a bare name no object of the kind carries */
-  why: "engine" | "closed" | "authored";
+  /** `engine`: an underscore name that is no engine name of the kind; `closed`: a bare name on a kind that carries no authored data; `authored`: a bare name no object of the kind carries; `view`: a name under `_views` no document declares */
+  why: "engine" | "closed" | "authored" | "view";
   /** the source handle the name was read through (`_data`, `_frontmatter`, `_inline`), when it was */
   handle?: string;
 }
@@ -276,6 +292,12 @@ function judge(store: Store, repoId: string, target: Kind, path: readonly string
     if (ATTRIBUTES[target].has(head)) return null;
     // The source handles reach the authored data under them.
     if (target === "docs" && SOURCE_HANDLES.has(head)) return rest.length === 0 ? null : judgeAuthored(store, repoId, "docs", rest, head);
+    // The views handle (§1.6): the name under it is a view some document
+    // declares — what follows is the value's own navigation — or the complaint.
+    if (target === "docs" && head === VIEWS_HANDLE) {
+      if (rest.length === 0 || declaredViews(store, repoId).includes(rest[0]!)) return null;
+      return { target, name: rest[0]!, why: "view" };
+    }
     const via = HANDLES[target][head] ?? RELATIONS[target][head];
     if (via !== undefined) return rest.length === 0 ? null : judge(store, repoId, via, rest);
     // Not an engine name of this kind: the closed set is the whole set.
@@ -292,6 +314,10 @@ function judgeAuthored(store: Store, repoId: string, target: Kind, path: readonl
   const v = vocabularyOf(store, repoId, target);
   if (!v.present) return null; // no object of the kind: no vocabulary to judge by
   if (v.keys.has(name)) return null;
+  // A bare name some document declares as a view is known (§1.6); whatever
+  // follows it (`leads.customer_status`) navigates the view's value. Under a
+  // source handle the read is the authored one, which a view never answers.
+  if (target === "docs" && handle === undefined && declaredViews(store, repoId).includes(path[0]!)) return null;
   return { target, name, why: "authored", ...(handle !== undefined ? { handle } : {}) };
 }
 
@@ -373,10 +399,11 @@ function suggestion(name: string, candidates: readonly string[]): string {
   return c === null ? "" : `; did you mean \`${c}\`?`;
 }
 
-/** The candidates of a bare name: the kind's engine names (so `title` finds `_title`) and its authored keys. */
+/** The candidates of a bare name: the kind's engine names (so `title` finds `_title`), its authored keys and, on a document, the declared view names. */
 function candidates(store: Store, repoId: string, target: Kind): string[] {
   const out = engineNames(target);
   if (!CLOSED.has(target)) out.push(...vocabularyOf(store, repoId, target).list);
+  if (target === "docs") out.push(...declaredViews(store, repoId));
   return out;
 }
 
@@ -435,6 +462,11 @@ export function propertyHintMessage(store: Store, repoId: string, target: Kind, 
   return `no ${NOUN[target]} in this repository carries a property \`${name}\`${suggestion(name, candidates(store, repoId, target))}`;
 }
 
+/** The hint of a name under the views handle: `` no document in this repository declares a view `leeds` (`_views.leeds`); did you mean `leads`? `` — the nearest match drawn from the declared view names alone. */
+export function viewHintMessage(store: Store, repoId: string, name: string): string {
+  return `no document in this repository declares a view \`${name}\` (\`${VIEWS_HANDLE}.${name}\`)${suggestion(name, declaredViews(store, repoId))}`;
+}
+
 // ---- the pass --------------------------------------------------------------
 
 /**
@@ -455,7 +487,7 @@ export function checkNames(store: Store, repoId: string, raw: Query, mode: Unkno
     if (verdict === null) continue;
     if (verdict.why === "engine") throw new FilterInvalid(engineNameErrorMessage(store, repoId, verdict.target, verdict.name), "OQX");
     if (verdict.why === "closed") throw new FilterInvalid(closedKindErrorMessage(verdict.target, verdict.name, verdict.handle), "OQX");
-    const message = propertyHintMessage(store, repoId, verdict.target, verdict.name, verdict.handle);
+    const message = verdict.why === "view" ? viewHintMessage(store, repoId, verdict.name) : propertyHintMessage(store, repoId, verdict.target, verdict.name, verdict.handle);
     if (mode === "refuse") throw new FilterInvalid(message, "OQX");
     if (!seen.has(message)) {
       seen.add(message);

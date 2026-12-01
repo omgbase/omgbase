@@ -7,7 +7,8 @@ use std::fmt;
 use std::sync::LazyLock;
 
 use omgbase_format::hash::{hex, sha256};
-use omgbase_format::{AttrValue, BlockKind};
+use omgbase_format::text::{strip_kind_syntax, strip_quote_markers};
+use omgbase_format::{AttrValue, Attrs, BlockKind};
 use omgbase_properties::{DocBlock, line_field, own_text};
 use regex::Regex;
 use serde_json::{Map as JsonMap, Value as Json};
@@ -49,6 +50,7 @@ pub enum NodeKind {
     Task,
     Anchor,
     InlineField,
+    View,
     Section,
 }
 
@@ -62,6 +64,7 @@ impl NodeKind {
             NodeKind::Task => "md:task",
             NodeKind::Anchor => "md:anchor",
             NodeKind::InlineField => "md:inline_field",
+            NodeKind::View => "md:view",
             NodeKind::Section => "md:section",
         }
     }
@@ -75,6 +78,7 @@ impl NodeKind {
             "md:task" => Some(NodeKind::Task),
             "md:anchor" => Some(NodeKind::Anchor),
             "md:inline_field" => Some(NodeKind::InlineField),
+            "md:view" => Some(NodeKind::View),
             "md:section" => Some(NodeKind::Section),
             _ => None,
         }
@@ -140,7 +144,44 @@ impl ProjectedNode {
     }
 }
 
-fn scan_block(b: &DocBlock<'_>, out: &mut Vec<ProjectedNode>) {
+/// The view a code fence declares (§2.1, since 3.1), from its attrs
+/// (`spec/format`: `lang` is the info string's first word, `info` the rest):
+/// its name when `lang` is `oqx` and `info` is exactly `view #<name>` with
+/// `<name>` = `[A-Za-z_][A-Za-z0-9_-]*`, else `None` — a plain `oqx` fence, a
+/// fence with a name and no `view` role, and every other info string are
+/// inert.
+#[must_use]
+pub fn view_name(attrs: &Attrs) -> Option<&str> {
+    if !matches!(attrs.get("lang"), Some(AttrValue::Str(lang)) if lang == "oqx") {
+        return None;
+    }
+    let Some(AttrValue::Str(info)) = attrs.get("info") else {
+        return None;
+    };
+    let name = info.strip_prefix("view #")?;
+    let mut chars = name.chars();
+    let first = chars.next()?;
+    if !(first.is_ascii_alphabetic() || first == '_') {
+        return None;
+    }
+    chars
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        .then_some(name)
+}
+
+/// A code fence's body (§2.1): its `raw` after `spec/format` §4.1 steps 1–2
+/// — up to `quote_depth` blockquote markers removed from every line after
+/// the first, the opening fence line and the matching closing fence line
+/// dropped — with its lines joined by `\n`. Whitespace is otherwise as
+/// written.
+#[must_use]
+pub fn fence_body(raw: &str, quote_depth: usize) -> String {
+    let unquoted = strip_quote_markers(raw, quote_depth);
+    let body = strip_kind_syntax(&unquoted, BlockKind::CodeFence);
+    body.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+fn scan_block(b: &DocBlock<'_>, quote_depth: usize, out: &mut Vec<ProjectedNode>) {
     let id = b.block_id;
     // §1: the block's own text (children blanked — a feature belongs to the
     // innermost block), then code masked; a code_fence projects nothing. Both
@@ -208,14 +249,32 @@ fn scan_block(b: &DocBlock<'_>, out: &mut Vec<ProjectedNode>) {
             None => next,
         };
     }
+    // §2.1 (3.1): a fence whose info string is exactly `oqx view #<name>`
+    // declares a view — `name` the view's name, `value` the body, the span
+    // the whole block.
+    if b.kind == BlockKind::CodeFence
+        && let Some(name) = view_name(b.attrs)
+    {
+        let mut n = ProjectedNode::new(NodeKind::View, id);
+        n.name = Some(name.to_owned());
+        n.value = Some(fence_body(b.raw, quote_depth));
+        n.span = Some((0, b.raw.len()));
+        out.push(n);
+    }
+    let inner = if b.kind == BlockKind::Blockquote {
+        quote_depth + 1
+    } else {
+        quote_depth
+    };
     for child in &b.children {
-        scan_block(child, out);
+        scan_block(child, inner, out);
     }
 }
 
 /// §2.1: the Markdown adapter's nodes over the body blocks in pre-order —
 /// per block, over its own text, all links, all wikilinks, the task, all
-/// anchors, then the inline fields (bracketed, then line form). A container's
+/// anchors, then the inline fields (bracketed, then line form), then the view
+/// a fence declares (3.1). A container's
 /// own text excludes its children, so a feature inside a list item is
 /// projected once, for the item (1.1; §8). Spans are bytes into the block's
 /// `raw`.
@@ -223,7 +282,7 @@ fn scan_block(b: &DocBlock<'_>, out: &mut Vec<ProjectedNode>) {
 pub fn project_nodes(blocks: &[DocBlock<'_>]) -> Vec<ProjectedNode> {
     let mut out = Vec::new();
     for b in blocks {
-        scan_block(b, &mut out);
+        scan_block(b, 0, &mut out);
     }
     out
 }
@@ -575,9 +634,73 @@ mod tests {
             NodeKind::Task,
             NodeKind::Anchor,
             NodeKind::InlineField,
+            NodeKind::View,
             NodeKind::Section,
         ] {
             assert_eq!(NodeKind::parse(k.as_str()), Some(k));
         }
+    }
+
+    #[test]
+    fn a_view_is_declared_by_the_exact_info_string() {
+        let n = nodes_of(
+            "# T\n\n```oqx view #leads\ndocs {\n  // contacts\n  where type == \"contact\"\n}\n```\n",
+        );
+        assert_eq!(
+            view(&n),
+            vec![(
+                NodeKind::View,
+                "b_1",
+                Some("leads"),
+                Some("docs {\n  // contacts\n  where type == \"contact\"\n}"),
+                Some((0, 71))
+            )]
+        );
+        // a hyphenated and an underscore-led name are declared
+        let n = nodes_of(
+            "```oqx view #open-leads\ndocs count\n```\n\n~~~oqx view #_x9\ndocs count\n~~~\n",
+        );
+        assert_eq!(
+            n.iter().map(|n| n.name.as_deref()).collect::<Vec<_>>(),
+            [Some("open-leads"), Some("_x9")]
+        );
+        // everything else is inert
+        for info in [
+            "oqx",
+            "oqx #leads",
+            "oqx view leads",
+            "oqx view #1x",
+            "oqx view #a b",
+            "oqx view  #c",
+            "sql view #e",
+            "omg view #f",
+            "oqx View #g",
+            "oqx view #",
+        ] {
+            let n = nodes_of(&format!("```{info}\ndocs count\n```\n"));
+            assert!(n.is_empty(), "{info} should declare nothing");
+        }
+    }
+
+    #[test]
+    fn a_fence_body_drops_the_fence_lines_and_the_quote_markers() {
+        assert_eq!(
+            fence_body("```oqx view #x\ndocs count\n```", 0),
+            "docs count"
+        );
+        assert_eq!(fence_body("```oqx view #x\ndocs count", 0), "docs count");
+        assert_eq!(fence_body("```oqx view #x\n```", 0), "");
+        assert_eq!(
+            fence_body("```oqx view #x\r\ndocs\r\n  count\r\n```", 0),
+            "docs\n  count"
+        );
+        assert_eq!(
+            fence_body("```oqx view #q\n> docs {\n>   where a == 1\n> }\n> ```", 1),
+            "docs {\n  where a == 1\n}"
+        );
+        // in a blockquote the view is the fence's, with the markers gone
+        let n = nodes_of("> ```oqx view #q\n> docs count\n> ```\n");
+        assert_eq!(n.len(), 1);
+        assert_eq!(n[0].value.as_deref(), Some("docs count"));
     }
 }

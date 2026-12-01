@@ -72,6 +72,7 @@ Legend: `--server` = is this CLI command remote-capable? ✅ wired · ▫️ pla
 | Repo shape (dir tree + totals) | `docsTree` | — | **`docs_tree`** | — |
 | Graph neighborhood | `graphNeighborhood` | (`query … follow`) | `graph` | — |
 | Run an OQX fence | `oqxRun` | `run` | `query` | ▫️ |
+| Run a document's named view | `oqxRun` | `run <path>#<view>` | `query` (the view is a name on its document: `docs { select <view> where _path == "<path>" }`) | ▫️ |
 
 ### History
 

@@ -9,6 +9,7 @@ import { parse, PlannedEngine, InMemoryEngine, OqxError, resolveAliases, transfo
 import type { Engine } from "@omgbase/oqx";
 import type { Query, Expr, SelectItem } from "@omgbase/oqx";
 import { makeStoreContext, rowRef, type StoreContextOptions } from "./context.js";
+import { newViewRuntime } from "./views.js";
 import { SQLiteQueryPlanner } from "./planner.js";
 import { REPO_REMOVED_MESSAGE, ROOTS, bareTargetMessage, pastRootMessage, unknownTargetMessage } from "./root-row.js";
 import { checkNames, kindOfScope, type UnknownNames } from "./names.js";
@@ -539,7 +540,18 @@ function runResolved(store: Store, repoId: string, raw: Query, opts: OqxOptions)
   // renames/injects items (an engine evaluates the query it is given).
   const parsed = rewriteQuery(resolveAliases(raw));
   const consumer = parsed.consumer as OqxConsumer;
-  const ctxOpts: StoreContextOptions = opts.semanticVectors ? { semanticVectors: opts.semanticVectors } : {};
+  // One view runtime per run (views.ts, spec/surface §1.6), shared by the
+  // context, the planner and any residual context: a view's source is prepared
+  // exactly as a top-level query is — parsed, its root spellings and names
+  // checked (an unknown engine name is refused; hints are the reader's own),
+  // its aliases resolved, its row functions and path literals rewritten.
+  const views = newViewRuntime((source) => {
+    const view = parse(source);
+    checkRootSpellings(view);
+    checkNames(store, repoId, view, "hint");
+    return rewriteQuery(resolveAliases(view));
+  });
+  const ctxOpts: StoreContextOptions = { views, ...(opts.semanticVectors ? { semanticVectors: opts.semanticVectors } : {}) };
   const ctx = makeStoreContext(store, repoId, ctxOpts);
   // Tier-3 pushdown reduces the scan in SQL; the in-memory fallback finishes the
   // residual (and runs anything not pushable), so results match a pure scan.

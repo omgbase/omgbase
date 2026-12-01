@@ -23,6 +23,9 @@
 //! ([`crate::StoreContext::with_rows_root`]) — the same six lines
 //! `oqx::PlannedEngine::run` would execute.
 
+use std::collections::HashSet;
+use std::rc::Rc;
+
 use oqx::Consumer;
 use oqx::ast::{Expr, Follow, FollowDestination, OpNode, Query, SelectItem, Subquery, Where};
 use oqx::{Plan, QueryPlanner, Value, partition_pushable, residual_query};
@@ -31,6 +34,7 @@ use rusqlite::types::Value as SqlValue;
 
 use crate::context::{REVISION_COLS, REVISION_FROM, Target, fetch_rows, tag_rows};
 use crate::translate::{TranslateCtx, translate_predicate};
+use crate::views::{declared_view_names, reads_view_name};
 
 /// The SQL aliases of the scanned row (`self`) and its owning doc (`doc`).
 fn aliases(t: Target) -> (&'static str, &'static str) {
@@ -376,6 +380,9 @@ pub fn compile(query: &Query, params: &[Value], repo_id: &str) -> Option<Compile
 pub struct SqlitePlanner<'a> {
     conn: &'a Connection,
     repo_id: String,
+    /// The declared view names of the run ([`Self::with_view_names`]); read
+    /// from the store when the runner lent none.
+    view_names: Option<Rc<HashSet<String>>>,
 }
 
 impl<'a> SqlitePlanner<'a> {
@@ -384,7 +391,16 @@ impl<'a> SqlitePlanner<'a> {
         Self {
             conn,
             repo_id: repo_id.to_owned(),
+            view_names: None,
         }
+    }
+
+    /// Plan with the run's set of declared view names (the context's — one
+    /// statement per run) instead of reading it again.
+    #[must_use]
+    pub fn with_view_names(mut self, names: Rc<HashSet<String>>) -> Self {
+        self.view_names = Some(names);
+        self
     }
 
     /// Plan `query`: `Ok(None)` when the shape declines, `Ok(Some(plan))`
@@ -392,6 +408,19 @@ impl<'a> SqlitePlanner<'a> {
     /// residual, `Err` when the statement itself failed (a store error, not
     /// a decline — the runner reports it rather than silently rescanning).
     pub fn try_plan(&self, query: &Query, params: &[Value]) -> rusqlite::Result<Option<Plan>> {
+        // Views (`spec/surface` §1.6; decline (d)): a bare name some document
+        // declares as a view is answered by that view's query merged with the
+        // authored values, never by the properties table alone — and a view
+        // read may raise, which a pushed conjunct that empties the scan would
+        // hide. A query that reads such a name anywhere (or the `_views`
+        // handle) runs unplanned; the in-memory path merges the view.
+        let names = match &self.view_names {
+            Some(names) => Rc::clone(names),
+            None => Rc::new(declared_view_names(self.conn, &self.repo_id)?),
+        };
+        if reads_view_name(query, &names) {
+            return Ok(None);
+        }
         let Some(compiled) = compile(query, params, &self.repo_id) else {
             return Ok(None);
         };

@@ -1,0 +1,208 @@
+//! Named views at the query surface (`spec/surface` §1.6, 6.9). A document
+//! declares a view with a fence whose info string is `oqx view #<name>`
+//! (`spec/graph` §2.1: the `md:view` node, `name` the view's name, `value`
+//! the query source). Reading the name on that document's row runs the query
+//! — in the SAME run and the SAME store context as the reader, in memory —
+//! and the result is the value. Nothing is stored: a view nobody reads costs
+//! nothing, and the only thing remembered is a value already produced in THIS
+//! run (the store does not change under a query).
+//!
+//! This module is the state one run shares — the set of declared names (read
+//! once; the pushdown planner and the store indexes stand aside for them),
+//! the stack of views being evaluated (cycles, the nesting bound), the values
+//! produced so far — and the static test the planner applies. The evaluation
+//! itself is the context's ([`crate::context`]), where a row read happens.
+//! Port of `packages/core/src/oqx-js/views.ts`.
+
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+use crate::context::VIEW_METHOD;
+use oqx::ast::{Expr, Query};
+use oqx::{Node, Value, VisitContext, Visitor, visit};
+use rusqlite::Connection;
+
+/// The node kind a view declaration projects (`spec/graph` §2.1).
+pub const VIEW_KIND: &str = "md:view";
+
+/// The handle that reads a document's views alone (§1.2): `_views.<name>`,
+/// `entries(_views)`.
+pub const VIEWS_HANDLE: &str = "_views";
+
+/// How many views may be under evaluation at once: a view reading a view
+/// reading a view … (§1.6).
+pub const VIEW_DEPTH_LIMIT: usize = 8;
+
+/// One view under evaluation: its `md:view` node id (identity), its label
+/// (`/path.md#name`, for messages) and the longest chain of views evaluated
+/// beneath it so far (labels, nearest first).
+pub(crate) struct ViewFrame {
+    pub(crate) id: String,
+    pub(crate) label: String,
+    pub(crate) below: Vec<String>,
+}
+
+/// A value produced in this run, with the longest chain of views its
+/// evaluation nested (its own label first) — so a remembered value answers
+/// the nesting bound exactly as a fresh evaluation would, whatever was read
+/// first.
+pub(crate) struct ViewValue {
+    pub(crate) value: Value,
+    pub(crate) chain: Vec<String>,
+}
+
+/// What one query run shares about views.
+#[derive(Default)]
+pub(crate) struct ViewRuntime {
+    /// The names any live document of the repository declares; `None` until
+    /// first asked.
+    pub(crate) names: RefCell<Option<Rc<HashSet<String>>>>,
+    /// The views being evaluated, outermost first.
+    pub(crate) stack: RefCell<Vec<ViewFrame>>,
+    /// The values produced in this run, by `md:view` node id.
+    pub(crate) values: RefCell<HashMap<String, ViewValue>>,
+    /// Set when the run was failed by a refusal about the SHAPE of the view
+    /// graph — a cycle, the nesting bound — as opposed to a view whose own
+    /// query failed: it names the whole chain, so the views it passes through
+    /// on the way out do not wrap it again (the reference's `ViewRefusal`).
+    pub(crate) refused: Cell<bool>,
+}
+
+/// How a view is named in an error or a chain: its document's reference
+/// path, `#`, its name.
+#[must_use]
+pub fn view_label(reference_path: &str, name: &str) -> String {
+    format!("{reference_path}#{name}")
+}
+
+/// `circular view: /a.md#x -> /b.md#y -> /a.md#x` — the chain from the view's
+/// first evaluation to the read that closes it.
+#[must_use]
+pub fn circular_view_message(chain: &[String]) -> String {
+    format!("circular view: {}", chain.join(" -> "))
+}
+
+/// `views nest deeper than 8: /a.md#v1 -> … -> /a.md#v9` — the chain that
+/// would be under evaluation.
+#[must_use]
+pub fn view_depth_message(chain: &[String]) -> String {
+    format!(
+        "views nest deeper than {VIEW_DEPTH_LIMIT}: {}",
+        chain.join(" -> ")
+    )
+}
+
+/// `view /a.md#x: <the inner message>` — a view whose query did not parse, or
+/// raised.
+#[must_use]
+pub fn view_error_message(label: &str, inner: &str) -> String {
+    format!("view {label}: {inner}")
+}
+
+/// The names any live document of `repo_id` declares as a view — one
+/// statement, served by `idx_nodes_kind`.
+pub fn declared_view_names(conn: &Connection, repo_id: &str) -> rusqlite::Result<HashSet<String>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT DISTINCT n.name AS name FROM nodes n JOIN docs d ON d.doc_id = n.doc_id \
+         WHERE n.repo_id = ?1 AND d.deleted_at IS NULL AND n.kind = ?2",
+    )?;
+    let rows = stmt.query_map(rusqlite::params![repo_id, VIEW_KIND], |r| {
+        r.get::<_, Option<String>>(0)
+    })?;
+    let mut out = HashSet::new();
+    for name in rows {
+        if let Some(name) = name? {
+            out.insert(name);
+        }
+    }
+    Ok(out)
+}
+
+struct ReadsView<'n> {
+    names: &'n HashSet<String>,
+    found: bool,
+}
+
+impl Visitor<'_> for ReadsView<'_> {
+    fn enter(&mut self, node: Node<'_>, _ctx: &VisitContext<'_>) -> bool {
+        match node {
+            Node::Expr(
+                Expr::Ident { name, .. } | Expr::Outer { name, .. } | Expr::Member { name, .. },
+            ) if name == VIEWS_HANDLE || self.names.contains(name) => self.found = true,
+            // `_views.<name>` as the runner rewrote it (`crate::query`).
+            Node::Expr(Expr::Call { name, .. }) if name == VIEW_METHOD => self.found = true,
+            _ => {}
+        }
+        !self.found
+    }
+}
+
+/// Does the query read a name a view may answer — the `_views` handle, or any
+/// declared view name, as a bare name, a `^` name or a member (`leads`,
+/// `^leads`, `_doc.leads`, `_data.leads`)? Judged over every name in the
+/// tree, at any depth and whatever row it is read from: conservative (a block
+/// attribute that happens to share a view's name counts), never wrong. The
+/// pushdown planner declines such a query whole ([`crate::planner`]): the
+/// properties table cannot answer a view, and a view read may raise.
+#[must_use]
+pub fn reads_view_name(q: &Query, names: &HashSet<String>) -> bool {
+    let mut v = ReadsView {
+        names,
+        found: false,
+    };
+    visit(Node::Query(q), &mut v);
+    v.found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names() -> HashSet<String> {
+        HashSet::from(["leads".to_owned()])
+    }
+
+    #[test]
+    fn a_view_name_is_seen_at_any_depth_and_in_every_position() {
+        for src in [
+            "docs { leads count > 0 }",
+            "docs { select n: _blocks count { ^leads count > 0 } }",
+            "blocks { _doc.leads count > 0 }",
+            "docs { select _data.leads }",
+            "docs { select x: _views.other }",
+            "docs { order by leads count }",
+        ] {
+            let q = oqx::parse_string(src).unwrap();
+            assert!(reads_view_name(&q, &names()), "{src}");
+        }
+        for src in [
+            "docs { type == \"contact\" }",
+            "docs { select lead, stage where _title == \"leads\" }",
+        ] {
+            let q = oqx::parse_string(src).unwrap();
+            assert!(!reads_view_name(&q, &names()), "{src}");
+        }
+    }
+
+    #[test]
+    fn the_messages_are_the_reference_s() {
+        let chain = [
+            "/a.md#x".to_owned(),
+            "/b.md#y".to_owned(),
+            "/a.md#x".to_owned(),
+        ];
+        assert_eq!(
+            circular_view_message(&chain),
+            "circular view: /a.md#x -> /b.md#y -> /a.md#x"
+        );
+        assert_eq!(
+            view_depth_message(&chain[..2]),
+            "views nest deeper than 8: /a.md#x -> /b.md#y"
+        );
+        assert_eq!(
+            view_error_message(&view_label("/a.md", "x"), "boom"),
+            "view /a.md#x: boom"
+        );
+    }
+}

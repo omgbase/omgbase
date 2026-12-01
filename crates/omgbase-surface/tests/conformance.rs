@@ -596,3 +596,142 @@ fn agrees_across_a_paginated_sweep() {
         }
     }
 }
+
+// ---- named views (spec/surface §1.6, 6.9) -------------------------------------------------
+
+/// A code fence declaring the view `name`.
+fn view_fence(name: &str, body: &str) -> String {
+    format!("```oqx view #{name}\n{body}\n```\n")
+}
+
+/// A small repository whose `/board.md` declares views: `status` (also an
+/// authored key there), `open` and `total`.
+fn views_store() -> (Store, String) {
+    let mut store = Store::open_in_memory_with_capabilities(
+        Box::new(SequentialMinter::new()),
+        omgbase_store::Capabilities::standard_from_env().expect("OMGBASE_CAPABILITIES"),
+    )
+    .expect("store");
+    let repo = store.create_repo("views").expect("repo");
+    let board = format!(
+        "---\ntype: board\nstatus: open\n---\n# Board\n\n{}\n{}\n{}",
+        view_fence("status", "docs count { where type == \"contact\" }"),
+        view_fence(
+            "open",
+            "docs { where type == \"contact\" and status == \"open\" }"
+        ),
+        view_fence("total", "docs count"),
+    );
+    let docs: [(&str, &str); 4] = [
+        ("board.md", &board),
+        (
+            "contacts/ada.md",
+            "---\ntype: contact\nstatus: open\nowner: /team/kim.md\n---\n# Ada\n",
+        ),
+        (
+            "contacts/ben.md",
+            "---\ntype: contact\nstatus: closed\nowner: /team/kim.md\n---\n# Ben\n",
+        ),
+        ("team/kim.md", "---\ntype: person\n---\n# Kim\n"),
+    ];
+    let items: Vec<BatchItem> = docs
+        .iter()
+        .map(|(p, s)| BatchItem::observed(p, s))
+        .collect();
+    store
+        .observe_batch(&repo, &items, CORPUS_TS, &Config::default())
+        .expect("views corpus observed");
+    (store, repo)
+}
+
+/// A bare docs name some document declares as a view is the view's value
+/// merged with the authored one — never the properties table alone. The
+/// planner stands aside for a query that reads such a name and the store
+/// index offers none, so planned must equal in-memory; the answers pinned at
+/// the end are the ones the properties table would get WRONG. Port of the
+/// reference's "named views" block.
+#[test]
+fn planned_equals_in_memory_over_named_views() {
+    let (store, repo) = views_store();
+    let queries = [
+        "docs { select _path where status == \"open\" }",
+        "docs { select _path where type == \"board\" and status == \"open\" }",
+        "docs { select _path where _path == \"/board.md\" and total == 4 }",
+        "docs { select _path, total where total == 4 }",
+        "docs { select _path, n: open count where type == \"board\" }",
+        "docs { select _path, who: open { select _path, status } where _path == \"/board.md\" }",
+        "docs { select _path, d: _data.status, v: _views.status, s: status where type == \"board\" }",
+        "docs { select _path where _data.status == \"open\" order by _path }",
+        "docs { select _path, same: ^docs { select _path values where status == ^status } where type == \"contact\" order by _path }",
+        "docs { select _path, hit: ^docs count { where total == 4 } where type == \"person\" }",
+        "blocks { select _path, t: _doc.total where _type == \"heading\" and _doc.total == 4 }",
+        "links { select _path, t: _dst.total where _dst.type == \"person\" }",
+        "docs count { where status == \"open\" }",
+        "docs exists { where total == 4 }",
+        "docs { select _path where type == \"contact\" order by status, _path }",
+        "nodes { select _path, _name where _kind == \"md:view\" order by _name }",
+    ];
+    let mut failures = Vec::new();
+    for q in queries {
+        let planned = run(&store, &repo, q, 100, None, false);
+        let memory = run(&store, &repo, q, 100, None, true);
+        let agree = match (&planned, &memory) {
+            (Ok(p), Ok(m)) => p == m,
+            (Err(p), Err(m)) => p.code == m.code && p.message == m.message,
+            _ => false,
+        };
+        if !agree {
+            failures.push(format!(
+                "{q}\n    planned:   {}\n    in-memory: {}",
+                describe(&planned),
+                describe(&memory)
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} conformance failure(s):\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+
+    let paths = |q: &str| -> Vec<String> {
+        let res = run(&store, &repo, q, 10, None, false).expect("runs");
+        res.to_json()["hits"]
+            .as_array()
+            .expect("hits")
+            .iter()
+            .map(|h| h["_path"].as_str().expect("_path").to_owned())
+            .collect()
+    };
+    // /board.md authors `status: open`, but its bare `status` is `["open", 2]`.
+    assert_eq!(
+        paths("docs { select _path where status == \"open\" }"),
+        ["/contacts/ada.md"]
+    );
+    assert_eq!(
+        paths("docs { select _path where _data.status == \"open\" order by _path }"),
+        ["/board.md", "/contacts/ada.md"]
+    );
+    assert_eq!(
+        paths("docs { select _path where total == 4 }"),
+        ["/board.md"]
+    );
+}
+
+/// The planner declines a query that reads a view name (or the `_views`
+/// handle) and plans the same shape over any other name.
+#[test]
+fn the_planner_declines_a_query_that_reads_a_view() {
+    let (store, repo) = views_store();
+    let planner = omgbase_surface::SqlitePlanner::new(store.conn(), &repo);
+    let plan = |q: &str| {
+        let parsed = rewrite_query(&oqx::parse_string(q).expect("parses"), 0);
+        planner.try_plan(&parsed, &[]).expect("no store error")
+    };
+    assert!(plan("docs { where type == \"board\" }").is_some());
+    assert!(plan("docs { where type == \"board\" and total == 4 }").is_none());
+    assert!(plan("docs { select n: _views.total where type == \"board\" }").is_none());
+    assert!(plan("docs { select v: _views where type == \"board\" }").is_none());
+    assert!(plan("blocks { where _type == \"heading\" and _doc.total == 4 }").is_none());
+}

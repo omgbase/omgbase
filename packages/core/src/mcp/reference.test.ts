@@ -27,6 +27,8 @@
 //     and is skipped — which is what makes a select-last relic unskippable: it
 //     carries its `from`, so it is a query and must parse.
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { parse } from "@omgbase/oqx";
 import { QUERY_SYNTAX, QUERY_SYNTAX_CARD, QUERY_SYNTAX_SECTIONS, QUERY_SYNTAX_SECTION_NAMES, querySyntaxSection } from "./reference.js";
 
@@ -89,6 +91,18 @@ describe("query_syntax (reference.ts)", () => {
     // Fragments are projections shown on their own; the rule names them so a
     // reviewer can see what was NOT checked.
     for (const f of fragments) expect(f, "a fragment must not carry a top-level from").not.toMatch(/ from (docs|blocks|nodes|links|revisions)\b/);
+  });
+
+  // spec/surface §1.6 (6.9): the manual's view examples are over the `views`
+  // suite's corpus, where they RUN — each is the `query` of a case of
+  // spec/surface/cases/views.json, executed by both engines, planned and in
+  // memory. An example edited here without its case fails this test.
+  it("every view example of the manual is a case the views suite runs", () => {
+    const suite = JSON.parse(readFileSync(fileURLToPath(new URL("../../../../spec/surface/cases/views.json", import.meta.url)), "utf8")) as { cases: { query: string }[] };
+    const run = new Set(suite.cases.map((c) => c.query));
+    const views = queries.filter((q) => q.section === "Examples" && /\bleads\b|_views\b|md:view/.test(q.query));
+    expect(views.length).toBeGreaterThanOrEqual(4);
+    for (const { line, query } of views) expect(run.has(query), `line ${line}: ${query} is not a views.json case`).toBe(true);
   });
 
   it("every extracted example parses", () => {

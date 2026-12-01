@@ -120,6 +120,19 @@ function stripTableRow(line: string): string {
  * Call this only for leaves — containers go through visibleText().
  */
 export function normalizeVisibleText(raw: string, type: string, quoteDepth = 0): string {
+  // 3–7.
+  return normalizeText(stripBlockSyntax(raw, type, quoteDepth));
+}
+
+/**
+ * Steps 1–2 of the leaf rule alone (spec/format §4.1): the block's raw with up
+ * to `quoteDepth` blockquote markers removed from every line after the first
+ * and the kind's own syntax removed, its lines joined by `\n` — whitespace
+ * otherwise as written. For a code fence this is its BODY (spec/graph §2.1: an
+ * `md:view` node's `value`), where line structure matters and `text` has lost
+ * it.
+ */
+export function stripBlockSyntax(raw: string, type: string, quoteDepth = 0): string {
   let lines = raw.split(LINE_ENDING);
 
   // 1. Blockquote markers on continuation lines (the first line starts at content).
@@ -175,8 +188,7 @@ export function normalizeVisibleText(raw: string, type: string, quoteDepth = 0):
       break; // paragraph, html_block, opaque: nothing
   }
 
-  // 3–7.
-  return normalizeText(lines.join("\n"));
+  return lines.join("\n");
 }
 
 /** norm_hash — sha256 of the normalized text (02 §1, §5.2). */

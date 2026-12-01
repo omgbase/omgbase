@@ -154,6 +154,16 @@ pub(crate) fn index_for<'c, 'a>(
     target: Target,
     path: &[String],
 ) -> Option<Rc<dyn RowIndex + 'c>> {
+    // A bare docs name some document declares as a view (`spec/surface` §1.6)
+    // has no store index: the properties table holds the authored half only,
+    // so the engine builds its own over the rows, whose reads merge the view.
+    if target == Target::Docs
+        && let [key] = path
+        && !key.starts_with(['_', '$'])
+        && ctx.view_names().ok()?.contains(key)
+    {
+        return None;
+    }
     let probe = probe_for(target, path)?;
     Some(Rc::new(StoreIndex {
         ctx,

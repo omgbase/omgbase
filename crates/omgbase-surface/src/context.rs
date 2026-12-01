@@ -36,7 +36,7 @@
 //!   `entries(_frontmatter)` read the same values either way.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::error::SurfaceError;
@@ -45,14 +45,20 @@ use omgbase_search::{cosine_bytes, sanitize_fts_query};
 use omgbase_store::{HistoryReader, RevisionQueryRow, SemanticProvider};
 use oqx::semantics::{builtin_function, builtin_method_with, make_range, string_form};
 use oqx::{
-    CompiledRegex, DataContext, Object, OqxError, RegexDialect, RowIndex, Value, compile_regex,
+    CompiledRegex, DataContext, Engine, InMemoryEngine, Object, OqxError, RegexDialect, RowIndex,
+    Value, compile_regex,
 };
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::{Connection, params_from_iter};
 
 use crate::dates;
+use crate::names::{UnknownNames, VocabularyCache, check_names};
 use crate::paths::{reference_path, storage_path};
 use crate::planner;
+use crate::views::{
+    VIEW_DEPTH_LIMIT, VIEW_KIND, VIEWS_HANDLE, ViewFrame, ViewRuntime, ViewValue,
+    circular_view_message, declared_view_names, view_depth_message, view_error_message, view_label,
+};
 
 /// The hidden column tagging a store row with its target.
 pub const TAG_KEY: &str = "__oqx_target";
@@ -295,6 +301,81 @@ pub const LAZY_KEY: &str = "__oqx_lazy";
 /// `ABSENT_SINGLE`.
 pub const ABSENT_KEY: &str = "__oqx_absent";
 
+/// `_views.<name>` as a row method (§1.6): the reference's handle is a record
+/// of lazy members, so `_views.<name>` produces that one view and nothing
+/// else; values here are plain data, so the runner rewrites the navigation
+/// `<row>._views.<name>` to `<row>.__oqx_view("<name>")`
+/// ([`crate::query::rewrite_query`]) and this context answers the call — one
+/// view, by name — while a `_views` not followed by a name stays the handle,
+/// the whole record.
+pub const VIEW_METHOD: &str = "__oqx_view";
+
+/// The collision rule (§1.6), the one frontmatter and inline already follow:
+/// one contributor is its value as it is; more than one is ONE FLAT LIST —
+/// the authored values first, then each view's rows in document order (a
+/// view that is not a list contributes one element).
+fn merge_views(authored: Value, mut values: Vec<Value>) -> Value {
+    if values.is_empty() {
+        return authored;
+    }
+    if matches!(authored, Value::Undefined) && values.len() == 1 {
+        return values.pop().expect("one value");
+    }
+    let mut out = match authored {
+        Value::Undefined => Vec::new(),
+        Value::Array(a) => a,
+        other => vec![other],
+    };
+    for v in values {
+        match v {
+            Value::Array(a) => out.extend(a),
+            other => out.push(other),
+        }
+    }
+    Value::Array(out)
+}
+
+/// This context, borrowed, as the context of a view's own engine: a view is
+/// evaluated inside the run that reads it, over the reader's scans, indexes
+/// and memos ([`InMemoryEngine`] wants an owned context).
+struct Borrowed<'c, 'a>(&'c StoreContext<'a>);
+
+impl DataContext for Borrowed<'_, '_> {
+    fn root(&self, name: &str) -> Value {
+        self.0.root(name)
+    }
+    fn root_object(&self) -> Value {
+        self.0.root_object()
+    }
+    fn get(&self, row: &Value, key: &str) -> oqx::Result<Value> {
+        self.0.get(row, key)
+    }
+    fn to_rows(&self, value: &Value) -> Vec<Value> {
+        self.0.to_rows(value)
+    }
+    fn is_single(&self, value: &Value) -> bool {
+        self.0.is_single(value)
+    }
+    fn materialize(&self, value: Value) -> Value {
+        self.0.materialize(value)
+    }
+    fn identity(&self, row: &Value) -> Value {
+        self.0.identity(row)
+    }
+    fn call_function(&self, name: &str, args: &[Value]) -> Option<oqx::Result<Value>> {
+        self.0.call_function(name, args)
+    }
+    fn call_method(&self, name: &str, recv: &Value, args: &[Value]) -> Option<oqx::Result<Value>> {
+        self.0.call_method(name, recv, args)
+    }
+    fn regex_dialect(&self) -> RegexDialect {
+        self.0.regex_dialect()
+    }
+    fn index_for(&self, collection: &Value, path: &[String]) -> Option<Rc<dyn RowIndex + '_>> {
+        self.0.index_for(collection, path)
+    }
+}
+
 fn absent_single() -> Value {
     let mut o = Object::with_capacity(1);
     o.insert(ABSENT_KEY, Value::Bool(true));
@@ -374,6 +455,16 @@ pub struct StoreContext<'a> {
     /// the wall clock unless the runner threads a pinned one in
     /// ([`Self::with_now_ms`]); read once per run.
     now_ms: i64,
+    /// What the run knows about views (`crate::views`, `spec/surface` §1.6):
+    /// the declared names, the evaluation stack, the values produced.
+    views: ViewRuntime,
+    /// The store behind `conn`, when the runner lent it
+    /// ([`Self::with_view_checks`]): a view's source is name-checked as a
+    /// top-level query is, and that check reads the vocabulary through the
+    /// store.
+    views_store: Option<&'a omgbase_store::Store>,
+    /// The vocabulary a view's name check judges by — this run's own.
+    vocabulary: VocabularyCache,
 }
 
 /// The planned rows behind [`oqx::ROWS_ROOT`]: cloned out on every read, or
@@ -590,7 +681,21 @@ impl<'a> StoreContext<'a> {
             statements_run: Cell::new(0),
             owners: RefCell::new(HashMap::new()),
             now_ms: dates::wall_clock_ms(),
+            views: ViewRuntime::default(),
+            views_store: None,
+            vocabulary: VocabularyCache::default(),
         }
+    }
+
+    /// Check a view's source as a top-level query is checked (`spec/surface`
+    /// §1.6): with the store, its names are judged (§1.5) before it runs — an
+    /// unknown engine name refuses the read. Without it (a context made on
+    /// its own) a view's source is parsed, its root spellings checked and its
+    /// row functions rewritten, and its names are not judged.
+    #[must_use]
+    pub fn with_view_checks(mut self, store: &'a omgbase_store::Store) -> Self {
+        self.views_store = Some(store);
+        self
     }
 
     /// Score `semantic(…)` through the store's semantic capability
@@ -938,6 +1043,252 @@ impl<'a> StoreContext<'a> {
     /// ([`HistoryReader::doc_revision_rows`], Phase 4a).
     fn doc_revisions(&self, doc_id: &str) -> oqx::Result<Value> {
         self.revision_rows(|h| h.doc_revision_rows(self.conn, doc_id))
+    }
+
+    // ---- views (spec/surface §1.6, 6.9) ---------------------------------------------------
+    //
+    // A view is declared by an `md:view` node (`spec/graph` §2.1): `name` the
+    // view's name, `value` the OQX source. Its value is that query's result,
+    // produced HERE, when a row read asks for it: in this context (so the
+    // root scans, the store indexes and the property memo are the reader's),
+    // in memory (the view runs as a top-level query over the repository — its
+    // roots — with no access to the row that asked), and remembered for the
+    // rest of the run only.
+
+    /// The names any live document of the repository declares — one statement
+    /// per run, served by `idx_nodes_kind`. The planner and
+    /// [`crate::store_index`] stand aside for these names; a read of any
+    /// other name never looks for a view.
+    pub(crate) fn view_names(&self) -> oqx::Result<Rc<HashSet<String>>> {
+        if let Some(names) = self.views.names.borrow().as_ref() {
+            return Ok(Rc::clone(names));
+        }
+        let names = Rc::new(declared_view_names(self.conn, &self.repo_id).map_err(sql_err)?);
+        *self.views.names.borrow_mut() = Some(Rc::clone(&names));
+        Ok(names)
+    }
+
+    /// A document's view declarations — every one, or those of one name — in
+    /// DOCUMENT order (the declaring fences' pre-order rank, then the node id;
+    /// a single declaration needs no ranking).
+    fn doc_view_nodes(
+        &self,
+        doc_id: &str,
+        path: &str,
+        name: Option<&str>,
+    ) -> oqx::Result<Vec<Object>> {
+        let mut rows = match name {
+            Some(n) => self.all(
+                "SELECT node_id, block_id, name, value FROM nodes WHERE doc_id = ?1 AND kind = ?2 AND name = ?3",
+                &[
+                    SqlValue::Text(doc_id.to_owned()),
+                    SqlValue::Text(VIEW_KIND.to_owned()),
+                    SqlValue::Text(n.to_owned()),
+                ],
+            )?,
+            None => self.all(
+                "SELECT node_id, block_id, name, value FROM nodes WHERE doc_id = ?1 AND kind = ?2",
+                &[
+                    SqlValue::Text(doc_id.to_owned()),
+                    SqlValue::Text(VIEW_KIND.to_owned()),
+                ],
+            )?,
+        };
+        if rows.len() < 2 {
+            return Ok(rows);
+        }
+        let rank: HashMap<String, usize> = self
+            .doc_blocks_preorder(doc_id, path)?
+            .iter()
+            .enumerate()
+            .map(|(i, b)| (col_str(b, "block_id"), i))
+            .collect();
+        let text = |r: &Object, k: &str| -> String {
+            r.get(k)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        rows.sort_by_cached_key(|r| {
+            (
+                rank.get(&text(r, "block_id"))
+                    .copied()
+                    .unwrap_or(usize::MAX),
+                text(r, "node_id"),
+            )
+        });
+        Ok(rows)
+    }
+
+    /// A view's source as the value its query yields: parsed, checked and
+    /// rewritten exactly as a top-level query is, then run in memory over
+    /// this context — a list of rows for a collection query (the engine's own
+    /// rows when the body has no `select`), a number for `count`, a boolean
+    /// for `exists`/`none`, a record or null for `first`/`single`.
+    fn run_view(&self, source: &str) -> oqx::Result<Value> {
+        let surface = |e: SurfaceError| OqxError::eval(e.message);
+        let raw = oqx::parse_string(source)?;
+        crate::query::check_root_spellings(&raw).map_err(surface)?;
+        if let Some(store) = self.views_store {
+            check_names(
+                store,
+                &self.repo_id,
+                &raw,
+                UnknownNames::Hint,
+                &self.vocabulary,
+            )
+            .map_err(surface)?;
+        }
+        let parsed = crate::query::rewrite_query(&oqx::resolve_aliases(&raw)?, self.now_ms);
+        Ok(InMemoryEngine::new(Borrowed(self))
+            .run(&parsed, &[])?
+            .into_value())
+    }
+
+    /// One view's value (see [`Self::run_view`]). A view already under
+    /// evaluation is a cycle; more than [`VIEW_DEPTH_LIMIT`] under evaluation
+    /// is refused; a source that does not parse, or raises, makes THIS read
+    /// raise, naming the view.
+    fn view_value(&self, node: &Object, path: &str) -> oqx::Result<Value> {
+        let text = |k: &str| -> String {
+            node.get(k)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let id = text("node_id");
+        // The nesting bound counts the views that WOULD be under evaluation:
+        // the stack plus the chain a remembered value nested, so the answer
+        // does not depend on what this run happened to read first.
+        let bound = |chain: &[String]| -> oqx::Result<()> {
+            let mut stack = self.views.stack.borrow_mut();
+            if stack.len() + chain.len() > VIEW_DEPTH_LIMIT {
+                let mut labels: Vec<String> = stack.iter().map(|f| f.label.clone()).collect();
+                labels.extend(chain.iter().cloned());
+                labels.truncate(VIEW_DEPTH_LIMIT + 1);
+                self.views.refused.set(true);
+                return Err(OqxError::eval(view_depth_message(&labels)));
+            }
+            if let Some(parent) = stack.last_mut()
+                && chain.len() > parent.below.len()
+            {
+                parent.below = chain.to_vec();
+            }
+            Ok(())
+        };
+        let known = self
+            .views
+            .values
+            .borrow()
+            .get(&id)
+            .map(|v| (v.value.clone(), v.chain.clone()));
+        if let Some((value, chain)) = known {
+            bound(&chain)?;
+            return Ok(value);
+        }
+        let label = view_label(&reference_path(path), &text("name"));
+        let cycle = {
+            let stack = self.views.stack.borrow();
+            stack.iter().position(|f| f.id == id).map(|at| {
+                let mut chain: Vec<String> = stack[at..].iter().map(|f| f.label.clone()).collect();
+                chain.push(label.clone());
+                chain
+            })
+        };
+        if let Some(chain) = cycle {
+            self.views.refused.set(true);
+            return Err(OqxError::eval(circular_view_message(&chain)));
+        }
+        bound(std::slice::from_ref(&label))?;
+        self.views.stack.borrow_mut().push(ViewFrame {
+            id: id.clone(),
+            label: label.clone(),
+            below: Vec::new(),
+        });
+        let result = self.run_view(&text("value"));
+        let frame = self
+            .views
+            .stack
+            .borrow_mut()
+            .pop()
+            .expect("the frame pushed above");
+        let value = match result {
+            Ok(v) => v,
+            // A refusal about the shape of the view graph names the whole
+            // chain: the views it passes through do not wrap it again.
+            Err(e) if self.views.refused.get() => return Err(e),
+            Err(e) => return Err(OqxError::eval(view_error_message(&label, &e.message))),
+        };
+        let mut chain = Vec::with_capacity(frame.below.len() + 1);
+        chain.push(label);
+        chain.extend(frame.below);
+        if let Some(parent) = self.views.stack.borrow_mut().last_mut()
+            && chain.len() > parent.below.len()
+        {
+            parent.below.clone_from(&chain);
+        }
+        self.views.values.borrow_mut().insert(
+            id,
+            ViewValue {
+                value: value.clone(),
+                chain,
+            },
+        );
+        Ok(value)
+    }
+
+    /// The values of the views named `key` that a document declares, in
+    /// document order.
+    fn doc_view_values(&self, doc_id: &str, path: &str, key: &str) -> oqx::Result<Vec<Value>> {
+        self.doc_view_nodes(doc_id, path, Some(key))?
+            .iter()
+            .map(|n| self.view_value(n, path))
+            .collect()
+    }
+
+    /// A bare name on a document: the authored property, merged with the
+    /// views of that name the document declares.
+    fn doc_read(&self, row: &Value, key: &str) -> oqx::Result<Value> {
+        let doc_id = col_str(row, "doc_id");
+        let authored = self.doc_prop(&doc_id, key, None)?;
+        if !self.view_names()?.contains(key) {
+            return Ok(authored);
+        }
+        let path = col_str(row, "path");
+        Ok(merge_views(
+            authored,
+            self.doc_view_values(&doc_id, &path, key)?,
+        ))
+    }
+
+    /// `_views.<name>`: the views alone.
+    fn doc_view_read(&self, doc_id: &str, path: &str, key: &str) -> oqx::Result<Value> {
+        if !self.view_names()?.contains(key) {
+            return Ok(Value::Undefined);
+        }
+        Ok(merge_views(
+            Value::Undefined,
+            self.doc_view_values(doc_id, path, key)?,
+        ))
+    }
+
+    /// The `_views` handle (§1.2): the record name → value of the views a
+    /// document declares, in name order (as `entries(_frontmatter)` is in key
+    /// order) — what `entries(_views)` lists and a projected `_views`
+    /// renders. Every view of the document is produced; `_views.<name>` reads
+    /// one ([`VIEW_METHOD`]).
+    fn doc_view_bag(&self, doc_id: &str, path: &str) -> oqx::Result<Value> {
+        let names: BTreeSet<String> = self
+            .doc_view_nodes(doc_id, path, None)?
+            .iter()
+            .filter_map(|n| n.get("name").and_then(Value::as_str).map(str::to_owned))
+            .collect();
+        let mut out = Object::with_capacity(names.len());
+        for name in names {
+            let v = self.doc_view_read(doc_id, path, &name)?;
+            out.insert(name.as_str(), v);
+        }
+        Ok(Value::Object(out))
     }
 
     // ---- properties ---------------------------------------------------------------------
@@ -2082,6 +2433,12 @@ impl DataContext for StoreContext<'_> {
             if t == Target::Docs && SOURCE_HANDLES.contains(&key) {
                 return self.doc_prop_bag(&col_str(row, "doc_id"), handle_source(key));
             }
+            // `_views`: the document's views alone (§1.6) — the record name →
+            // value, every view produced. (`_views.<name>` never gets here:
+            // the runner rewrites it to the one-view read, [`VIEW_METHOD`].)
+            if t == Target::Docs && key == VIEWS_HANDLE {
+                return self.doc_view_bag(&col_str(row, "doc_id"), &col_str(row, "path"));
+            }
             // Any other `_name` is no engine name of this kind (the names pass
             // refuses it statically, before any row is read): absent.
             return Ok(Value::Undefined);
@@ -2098,9 +2455,10 @@ impl DataContext for StoreContext<'_> {
                 named, None,
             )));
         }
-        // the author's data — every bare name.
+        // the author's data — every bare name; on a document, merged with the
+        // views it declares under that name (§1.6).
         Ok(match t {
-            Target::Docs => self.doc_prop(&col_str(row, "doc_id"), key, None)?,
+            Target::Docs => self.doc_read(row, key)?,
             // blocks / nodes: a bare identifier flattens into `_attrs.<k>`; an
             // absent key is undefined, matching a doc's missing frontmatter key.
             Target::Blocks | Target::Nodes => Self::jattr(row, key),
@@ -2167,6 +2525,7 @@ impl DataContext for StoreContext<'_> {
         if name == "refs" {
             return Some(self.refs(args.first().unwrap_or(&Value::Undefined)));
         }
+
         // `date(x)` / `dur(x)` (`spec/surface` §1.3 "Dates and durations",
         // 4.8): pure over their argument except the named points, which read
         // the host clock the runner threaded in. `query.rs` folds a literal
@@ -2196,6 +2555,19 @@ impl DataContext for StoreContext<'_> {
     }
 
     fn call_method(&self, name: &str, recv: &Value, args: &[Value]) -> Option<oqx::Result<Value>> {
+        // `_views.<name>` (§1.6), as the runner rewrote it: that view alone
+        // on a document row; on anything else, the plain navigation it was.
+        if name == VIEW_METHOD {
+            let Some(Value::Str(key)) = args.first() else {
+                return Some(Ok(Value::Undefined));
+            };
+            return Some(if target_of(recv) == Some(Target::Docs) {
+                self.doc_view_read(&col_str(recv, "doc_id"), &col_str(recv, "path"), key)
+            } else {
+                self.get(recv, VIEWS_HANDLE)
+                    .and_then(|handle| self.get(&handle, key))
+            });
+        }
         // `^docs.size()`: the receiver, a value, is materialized by the
         // engine before the call.
         if let Some(t) = target_of(recv) {

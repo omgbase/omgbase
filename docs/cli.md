@@ -156,6 +156,8 @@ Alias `omg q`. The source is one OQX expression (`docs|blocks|nodes|links [count
 
 `omg run <locator|path>` — evaluate the ```` ```omg ```` fence at a locator (or the first fence in a doc) and print its results with the same renderer. Strictly read-and-print: fences stay **inert** in the corpus (ADR-011 §8 reservations hold; nothing is projected, nothing is written). This is the fence-authoring loop: edit fence, `omg run`, repeat.
 
+`omg run <path>#<view>` — evaluate a **view** the document declares (a ```` ```oqx view #<view> ```` fence; `docs/query-language.md` §2 "Views") and print its result exactly as `omg query` prints that query, in every output mode. The path may be in either form or a doc id; the text after the last `#` must be a view name (`[A-Za-z_][A-Za-z0-9_-]*`), so every other argument is the ref it always was and `omg run <path>` still runs the first ```` ```omg ```` fence. No such view is `target_missing`; a name the document declares twice is `ambiguous_target` (a query reads those as one list; `run` runs one query). Over MCP no tool is needed: `query` reaches a view through its document.
+
 ### 5.4 Graph
 
 | Command | Does |

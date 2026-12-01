@@ -205,9 +205,17 @@ export function suiteKind(suite: string): CaseKind {
   return "query";
 }
 
-/** The suites that embed the alchemy corpus (README §6). */
+/** The suites that embed a corpus (README §6): the alchemy corpus, unless `ownsCorpus`. */
 export function carriesCorpus(kind: CaseKind): boolean {
   return kind === "query" || kind === "interop" || kind === "examples";
+}
+
+/** The query suites whose `corpus` is their own, authored in the fixture, not
+ * the alchemy repository (README §6): `views` (6.9) — its documents declare
+ * the views its cases read, and adding them to the shared corpus would move
+ * every other suite's expectations. */
+export function ownsCorpus(suite: string): boolean {
+  return suite === "views";
 }
 
 export const CASE_KEYS: Record<CaseKind, readonly string[]> = {

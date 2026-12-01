@@ -13,7 +13,9 @@
 // pushes the hot predicates down; both must agree (conformance suite).
 
 import type { DataContext, CallResult, RowIndex } from "@omgbase/oqx";
-import { semantics } from "@omgbase/oqx";
+import { InMemoryEngine, OqxError, parse, semantics } from "@omgbase/oqx";
+import { VIEWS_HANDLE, VIEW_DEPTH_LIMIT, ViewRefusal, circularViewMessage, newViewRuntime, viewDepthMessage, viewErrorMessage, type ViewRuntime } from "./views.js";
+import { VIEW_KIND, viewLabel } from "../graph/views.js";
 import { storeIndexFor } from "./store-index.js";
 import { ROOTS, ROOT_NAMES, bareTargetMessage, type Root } from "./root-row.js";
 import { COLS, FROM, ORDER, guards } from "./sql/scan.js";
@@ -44,6 +46,8 @@ const PROP_SOURCE = Symbol("oqx.propSource");
 
 interface RootRow { [ROOT_ROW]: true }
 interface PropSourceRef { [PROP_SOURCE]: true; docId: string; source: string | null }
+/** A document as its views are read (§1.6): its id and storage path. */
+interface ViewsRef { docId: string; path: string }
 
 function tag(row: Record<string, unknown> | undefined, t: Kind): Row | undefined {
   if (!row) return undefined;
@@ -70,14 +74,18 @@ function tagAll(rows: Record<string, unknown>[], t: Kind): Row[] {
 // hashtags) and `_format`; a foreign key named for what it is (`_doc_id`,
 // `_block_id`, `_via_id`, `_dst_id`, `_dst_path`, `_uri`), a column its column
 // (`_type`, `_text`, `_depth`, `_ordinal`, `_kind`, `_predicate`, `_field`); the
-// handles `_data`/`_frontmatter`/`_inline`, the reach-throughs `_doc`/`_block`/
-// `_dst` and the relations (`_blocks`, `_children`, `_out_links`, …). A bare
-// name is ALWAYS the author's: on a document a property (frontmatter + inline
-// by the property rule — `title`, `tags`, `id`, `path`, `doc` included; nothing
-// is reserved), on a block or node an `attrs` key (`checked`). `_data.<k>` is
-// the same merged read as the bare `<k>` (kept as the handle for
-// `entries(_data)`), `_frontmatter.<k>` / `_inline.<k>` one source each — and
-// the only way to reach an authored key that itself begins with `_`. The self
+// handles `_data`/`_frontmatter`/`_inline`/`_views`, the reach-throughs `_doc`/
+// `_block`/`_dst` and the relations (`_blocks`, `_children`, `_out_links`, …).
+// A bare name is ALWAYS the author's: on a document a property (frontmatter +
+// inline by the property rule — `title`, `tags`, `id`, `path`, `doc` included;
+// nothing is reserved) or a VIEW the document declares (§1.6, 6.9: a third
+// source under the same collision rule — authored values first, then the
+// view's rows), on a block or node an `attrs` key (`checked`). `_data.<k>` is
+// the authored read of `<k>` — frontmatter and inline merged, the bare `<k>`
+// wherever no view is named `<k>` (kept as the handle for `entries(_data)`),
+// `_frontmatter.<k>` / `_inline.<k>` one source each — and the only way to
+// reach an authored key that itself begins with `_`; `_views.<k>` is the views
+// alone. The self
 // aliases (`doc` on a document, `block` on a block, `section` on a node) are
 // gone: `$it` is the self. Collections stay bare (`from docs`, `^docs`) — a
 // root name names a collection, not a row property — and so do the row
@@ -144,6 +152,12 @@ export interface StoreContextOptions {
    * `ROWS_ROOT` source (planner.ts). The rows are already target-tagged store
    * rows, so `get`/relations/domain-fns resolve against them unchanged. */
   rowsRoot?: { name: string; rows: unknown[] };
+  /** What the run shares about views (views.ts, spec/surface §1.6): the
+   * declared names, the evaluation stack, the values produced. The runner makes
+   * one per run and hands it to the planner too, so a residual context shares
+   * it; absent (a context made on its own), the context makes its own, whose
+   * view sources are parsed as written. */
+  views?: ViewRuntime;
 }
 
 export function makeStoreContext(store: Store, repoId: string, opts: StoreContextOptions = {}): DataContext {
@@ -337,6 +351,130 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
       cur[rest[rest.length - 1]!] = decodeProp(r);
     }
     return out;
+  };
+
+  // ---- views (spec/surface §1.6, 6.9) ---------------------------------------
+  // A view is declared by an `md:view` node (spec/graph §2.1): `name` the
+  // view's name, `value` the OQX source. Its value is that query's result,
+  // produced HERE, when a row read asks for it: in this context (so the lazy
+  // roots, the prepared statements, the store indexes and the property memo
+  // are the reader's), in memory (the view runs as a top-level query over the
+  // repository — its roots — with no access to the row that asked), and
+  // remembered for the rest of the run only.
+  const views: ViewRuntime = opts.views ?? newViewRuntime(parse);
+  // The names any live document of the repository declares — one statement per
+  // run, served by `idx_nodes_kind`. The planner (planner.ts) and `indexFor`
+  // below stand aside for these names; a read of any other name never looks
+  // for a view.
+  const viewNames = (): ReadonlySet<string> => {
+    if (views.names === null) {
+      const g = guards("nodes", repoId);
+      views.names = new Set(all(`SELECT DISTINCT n.name AS name FROM ${FROM.nodes} WHERE ${g.sql} AND n.kind = ?`, ...g.params, VIEW_KIND).map((r) => String(r.name)));
+    }
+    return views.names;
+  };
+  // A document's view declarations — every one, or those of one name — in
+  // DOCUMENT order (the declaring fences' pre-order rank; a single declaration
+  // needs no ranking).
+  const docViewNodes = (docId: string, path: string, name?: string): Row[] => {
+    const rows = (name === undefined
+      ? all(`SELECT node_id, block_id, name, value FROM nodes WHERE doc_id = ? AND kind = ?`, docId, VIEW_KIND)
+      : all(`SELECT node_id, block_id, name, value FROM nodes WHERE doc_id = ? AND kind = ? AND name = ?`, docId, VIEW_KIND, name)) as Row[];
+    if (rows.length < 2) return rows;
+    const rank = new Map<string, number>();
+    docBlocksPreorder(docId, path).forEach((x, i) => rank.set(x.row.block_id as string, i));
+    const pos = (n: Row): number => rank.get(n.block_id as string) ?? Number.MAX_SAFE_INTEGER;
+    return rows.sort((a, b) => pos(a) - pos(b) || (String(a.node_id) < String(b.node_id) ? -1 : 1));
+  };
+  // One view's value: what its query yields (the language's own shapes — a
+  // list of rows for a collection query, the engine's own rows when the body
+  // has no `select`; a number for `count`, a boolean for `exists`/`none`, a
+  // record or null for `first`/`single`). A view already under evaluation is a
+  // cycle; more than `VIEW_DEPTH_LIMIT` under evaluation is refused; a source
+  // that does not parse, or raises, makes THIS read raise, naming the view.
+  const viewValue = (node: Row, path: string): unknown => {
+    const id = String(node.node_id);
+    const parent = views.stack[views.stack.length - 1];
+    // The nesting bound counts the views that WOULD be under evaluation: the
+    // stack plus the chain a remembered value nested, so the answer does not
+    // depend on what this run happened to read first.
+    const bound = (chain: readonly string[]): void => {
+      if (views.stack.length + chain.length > VIEW_DEPTH_LIMIT) {
+        throw new ViewRefusal(viewDepthMessage([...views.stack.map((f) => f.label), ...chain].slice(0, VIEW_DEPTH_LIMIT + 1)), "OQX");
+      }
+      if (parent && chain.length > parent.below.length) parent.below = chain;
+    };
+    const known = views.values.get(id);
+    if (known) {
+      bound(known.chain);
+      return known.value;
+    }
+    const label = viewLabel(referencePath(path), String(node.name));
+    const at = views.stack.findIndex((f) => f.id === id);
+    if (at >= 0) throw new ViewRefusal(circularViewMessage([...views.stack.slice(at).map((f) => f.label), label]), "OQX");
+    bound([label]);
+    const frame = { id, label, below: [] as readonly string[] };
+    views.stack.push(frame);
+    let value: unknown;
+    try {
+      const res = new InMemoryEngine(self).run(views.prepare(String(node.value ?? "")), []);
+      switch (res.consumer) {
+        case "collect": value = res.single ? (res.rows[0] ?? null) : res.rows; break;
+        case "count": value = res.count; break;
+        case "exists": value = res.exists; break;
+        case "none": value = res.none; break;
+        case "first": case "single": value = res.row ?? null; break;
+      }
+    } catch (e) {
+      if (e instanceof ViewRefusal) throw e;
+      if (e instanceof OqxError || e instanceof FilterInvalid) throw new FilterInvalid(viewErrorMessage(label, e.message), "OQX");
+      throw e;
+    } finally {
+      views.stack.pop();
+    }
+    const chain = [label, ...frame.below];
+    views.values.set(id, { value, chain });
+    if (parent && chain.length > parent.below.length) parent.below = chain;
+    return value;
+  };
+  // The collision rule (§1.6), the one frontmatter and inline already follow:
+  // one contributor is its value as it is; more than one is ONE FLAT LIST —
+  // the authored values first, then each view's rows in document order (a
+  // view that is not a list contributes one element).
+  const mergeViews = (authored: unknown, values: unknown[]): unknown => {
+    if (values.length === 0) return authored;
+    if (authored === undefined && values.length === 1) return values[0];
+    const out: unknown[] = authored === undefined ? [] : Array.isArray(authored) ? [...authored] : [authored];
+    for (const v of values) {
+      if (Array.isArray(v)) out.push(...v);
+      else out.push(v);
+    }
+    return out;
+  };
+  // A bare name on a document: the authored property, merged with the views of
+  // that name the document declares.
+  const docRead = (r: Row, key: string): unknown => {
+    const authored = docProp(String(r.doc_id), key);
+    if (!viewNames().has(key)) return authored;
+    const path = String(r.path);
+    return mergeViews(authored, docViewNodes(String(r.doc_id), path, key).map((n) => viewValue(n, path)));
+  };
+  // `_views.<name>`: the views alone.
+  const docViewRead = (ref: ViewsRef, key: string): unknown => {
+    if (!viewNames().has(key)) return undefined;
+    return mergeViews(undefined, docViewNodes(ref.docId, ref.path, key).map((n) => viewValue(n, ref.path)));
+  };
+  // The `_views` handle (§1.2): the record name → value of the views a
+  // document declares, in name order (as `entries(_frontmatter)` is in key
+  // order). Each member is LAZY — a getter that produces that view when it is
+  // read — so `_views.<name>` evaluates that view alone, while `entries(_views)`
+  // and a projected `_views` (which enumerate it) read them all.
+  const docViewBag = (ref: ViewsRef): Record<string, unknown> => {
+    const names = [...new Set(docViewNodes(ref.docId, ref.path).map((n) => String(n.name)))].sort();
+    return Object.defineProperties(
+      Object.create(null) as Record<string, unknown>,
+      Object.fromEntries(names.map((name) => [name, { enumerable: true, get: () => docViewRead(ref, name) }])),
+    );
   };
 
   // ---- top-ordinal of a block's top-level ancestor (for section ranges) -----
@@ -706,6 +844,8 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
       // (frontmatter + inline), the other two one source each; `_data.<k>` is
       // the bare `<k>`, and the one way to an authored key spelled `_x`.
       if (t === "docs" && SOURCE_HANDLES.has(key)) return { [PROP_SOURCE]: true, docId: String(r.doc_id), source: handleSource(key) } as PropSourceRef;
+      // `_views`: the document's views alone (§1.6) — `_views.<name>`, `entries(_views)`.
+      if (t === "docs" && key === VIEWS_HANDLE) return docViewBag({ docId: String(r.doc_id), path: String(r.path) });
       // Any other `_name` is no engine name of this kind (names.ts refuses it
       // statically, before any row is read): absent.
       return undefined;
@@ -718,8 +858,9 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
     // row and `revisions` on anything but a document do.
     if (ROOTS.has(key)) throw new FilterInvalid(bareTargetMessage(key, null), "OQX");
 
-    // the author's data — every bare name.
-    if (t === "docs") return docProp(String(r.doc_id), key);
+    // the author's data — every bare name; on a document, merged with the
+    // views it declares under that name (§1.6).
+    if (t === "docs") return docRead(r, key);
     // blocks / nodes: a bare identifier flattens into attrs: `checked` reads
     // `_attrs.checked`. An absent key is undefined (silently false in a
     // predicate), matching a doc's missing frontmatter key.
@@ -880,7 +1021,7 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
     return row;
   };
 
-  return {
+  const self: DataContext = {
     // The root scope's names (spec/oqx §2 step 5 at the root): the five lazy
     // scans and `_id`, the repository id — so `^docs` / `0^docs` from any row is
     // the scan and `^_id` / `0^_id` the id.
@@ -920,6 +1061,10 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
       // The revisions scan has no store index (4.7): the engine builds its own
       // over the materialized rows (one SELECT per context).
       if (!root || root.target === "revisions") return undefined;
+      // A bare docs name some document declares as a view (§1.6) has no store
+      // index: the properties table holds the authored half only, so the
+      // engine builds its own over the rows, whose reads merge the view.
+      if (root.target === "docs" && path.length === 1 && !/^[_$]/.test(path[0]!) && viewNames().has(path[0]!)) return undefined;
       const key = `${root.target}\u0000${JSON.stringify(path)}`;
       let index = indexes.get(key);
       if (index === undefined) {
@@ -972,6 +1117,7 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
       return fn ? { handled: true, value: fn(recv, args) } : { handled: false };
     },
   };
+  return self;
 }
 
 function requireTarget(t: Kind | undefined, want: Target, fn: string): void {

@@ -5,6 +5,8 @@ import type { BlockTree, RawBlock } from "../core/parse/types.js";
 import { parseTree, assertFullCoverage } from "../core/parse/tree.js";
 import { render } from "../core/parse/render.js";
 import { extractFromBlock, extractFromFrontmatter, ownText, scanText, INLINE_FIELD_BRACKETED, INLINE_FIELD_LINE, type ExtractedEdge } from "../graph/extract.js";
+import { VIEW_KIND, viewName } from "../graph/views.js";
+import { stripBlockSyntax } from "../core/hash.js";
 
 export const MARKDOWN_FORMAT = "markdown";
 
@@ -88,7 +90,7 @@ export const markdownAdapter: FormatAdapter = {
       spanStart: m.index ?? 0,
       spanEnd: (m.index ?? 0) + m[0].length,
     });
-    const walk = (list: RawBlock[], parentId: string): void => {
+    const walk = (list: RawBlock[], parentId: string, quoteDepth: number): void => {
       for (const b of list) {
         // Anchor to the block's OWN assigned id (zipped on by ingest); fall back
         // to the parent's id, then "root", for pre-identity/parse-time callers.
@@ -135,10 +137,20 @@ export const markdownAdapter: FormatAdapter = {
           const end = (m.index ?? 0) + m[0].replace(/[ \t]+$/, "").length;
           nodes.push({ kind: "md:inline_field", name: m[2], value: m[3], blockId: id, spanStart: start, spanEnd: end });
         }
-        if (b.children.length > 0) walk(b.children, id);
+        // Views (spec/graph §2.1, 3.1): a fence whose info string is exactly
+        // `oqx view #<name>` declares a named view — `name` the view's name,
+        // `value` the fence's body (the OQX source, line structure as written),
+        // the span the whole block. Every other fence projects nothing.
+        if (b.type === "code_fence") {
+          const name = viewName(b.attrs);
+          if (name !== null) {
+            nodes.push({ kind: VIEW_KIND, name, value: stripBlockSyntax(b.raw, "code_fence", quoteDepth), blockId: id, spanStart: 0, spanEnd: b.raw.length });
+          }
+        }
+        if (b.children.length > 0) walk(b.children, id, b.type === "blockquote" ? quoteDepth + 1 : quoteDepth);
       }
     };
-    walk(blocks, "");
+    walk(blocks, "", 0);
     return nodes;
   },
 
