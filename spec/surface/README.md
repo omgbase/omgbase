@@ -1575,6 +1575,7 @@ docs { select n: _views["active-workstreams"] count }          a hyphenated view
 docs { select ws: $it["active-workstreams"] { select _title } }  …and as the row reads the name
 docs { select src: _named_blocks["open-items"]._source }       a hyphenated named fence, as a block (6.12)
 docs["d_14"] { select _title }                                 the document with that id
+docs["d_14"]                                                   …alone: the same document, unprojected (OQX 0.33)
 docs { select t: ^docs["d_14"]._title }                        …from inside a row
 @"/notes/alpha.md"["my-key"]                                   a key of the row an address resolves to
 ```
@@ -1613,9 +1614,14 @@ language's rule for a list of strings). It is never a path: a path is an
 **In row position** the language's cardinality rule applies: the row a key
 names is one row, so `docs["d_14"] { select _title }` as a whole query is
 **one hit** (or none), and `^docs["d_14"] { _title }` in a `select` one
-record. A lone `docs["d_14"]` is not a whole query (`spec/oqx` GRAMMAR §4:
-write `docs["d_14"] { }` or `docs["d_14"] first`). The hit rule of §1.4
-stands: a whole query must yield store rows.
+record. **A key lookup alone is a whole query** (`spec/oqx` 0.33, GRAMMAR
+§2): a chain that ends in a key lookup, with nothing after it, is that chain
+with the empty block, so `docs["d_14"]` is `docs["d_14"] { }` — the document
+with that id as one hit, no hit when there is none — and likewise
+`blocks["b_1x2y3z4"]` and `@"/notes/alpha.md"["open-leads"]` (the view's
+rows as hits). A chain that ends in anything else is still a parse error
+(`docs` alone, `filter_invalid`). The hit rule of §1.4 stands: a whole query
+must yield store rows.
 
 **Cost.** `docs["d_14"]` over a root **does not scan the root**: the engine
 asks the context for an index on the rows' identity (`spec/oqx` §27: the
@@ -1638,9 +1644,9 @@ authored list, a hyphenated view through `_views[…]` and through the row
 (its rows, their identity, absent elsewhere), the collision read through
 the bracket and taken apart by the handles, a sibling view that does not
 parse left unread, a view whose body reads a key, a root row by id (as a
-whole query, with a consumer, missing, not by path, from a row, `is` the
+whole query, alone, with a consumer, missing, not by path, from a row, `is` the
 row a predicate and an address find), a relation row by id, a key through a
-dereference, every unknown-name outcome, the reserved computed key, and a
+dereference (in a `select`, heading a query, and alone), every unknown-name outcome, the reserved computed key, and a
 compared string staying a predicate.
 
 ## 2. Reads

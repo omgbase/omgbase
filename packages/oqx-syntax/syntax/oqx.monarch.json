@@ -1,6 +1,6 @@
 {
   "languageId": "oqx",
-  "languageVersion": "0.32",
+  "languageVersion": "0.33",
   "defaultToken": "invalid",
   "tokenPostfix": ".oqx",
   "ignoreCase": false,

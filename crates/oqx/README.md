@@ -267,9 +267,13 @@ decides the form; the receiver's **value** decides the meaning, per evaluation:
 Every other bracket keeps its meaning (`x[0]`, `x[name == "k"]`, a bound
 `x[${n}]`). The lookup is a postfix suffix and a navigation step: it chains,
 takes `!` and `?`, and is a receiver wherever `.name` is (`prefs["theme"] { … }`,
-`where $it["line-items"] exists { … }`, `follow $it["next-steps"]`). It is not a
-directive, so a lone `x["k"]` is not a whole query (`x["k"] { }` and `x["k"]
-first` are). An unaliased lookup names its item by its key; a `group by` key
+`where $it["line-items"] exists { … }`, `follow $it["next-steps"]`). **Alone it
+is a whole query** (since 0.33, GRAMMAR §2): a receiver chain whose last step
+is a key lookup, with nothing after it, is that receiver with the empty block
+— `docs["d_14"]` parses to the tree of `docs["d_14"] { }`, so the result is one
+record over an object, a list over a list and `[]` when the key refers to
+nothing. A chain that ends in anything else (`docs`, `meta.owner`) is still
+the parse error it was. An unaliased lookup names its item by its key; a `group by` key
 and a `flatten` take that name only when it is an identifier. A template
 literal alone in a bracket (`` x[`${name}`] ``) is a parse error, reserved for
 a computed key. The node is `Expr::Lookup { recv, name }`

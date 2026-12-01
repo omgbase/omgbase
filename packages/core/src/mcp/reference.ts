@@ -85,8 +85,9 @@ Every form here is shorthand for an explicit directive (the AST is the explicit 
                                        _views["open-leads"]; unaliased it projects under its key. On a collection it
                                        is the row with that $key — its _id: ^docs["d_14"]._title is that document
                                        (one id probe, never a scan; a PATH is an address: @"/a.md"). Absent when there
-                                       is none; x["k"]! requires it; x["k"] { … } is a block over it. Not a whole query
-                                       alone: write a block or \`first\` after it. A bound \${s} in a bracket stays an index.
+                                       is none; x["k"]! requires it; x["k"] { … } is a block over it. ALONE it is a whole
+                                       query (0.33): docs["d_14"] ≡ docs["d_14"] { }, that document as the one hit.
+                                       A bound \${s} in a bracket stays an index.
   _title!                             required: _title, or an error naming the expression (and the row's $key — its _id)
                                        — never a filter, never a coercion (0!, ""! are values); tightest: a!.b vs a.b!
   @customer  @"/a.md"  @(meta.owner)  the row the VALUE refers to (0.31; see @x under Domain predicates): a path, an id

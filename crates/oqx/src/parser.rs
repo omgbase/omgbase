@@ -520,6 +520,33 @@ impl Parser {
                 Ok(Expr::Op(op)) if self.at(TokType::Eof) => {
                     return Ok(self.query_from_op(*op, start));
                 }
+                // A receiver chain that ENDS in a key lookup, with nothing
+                // after it, is that receiver with the empty block (0.33):
+                // `docs["d_14"]` ≡ `docs["d_14"] { }`, the implicit `collect`.
+                // Only a lookup — a chain ending in a name (`docs`,
+                // `meta.owner`) or a bare dereference stays the body form's
+                // error.
+                Ok(source @ Expr::Lookup { .. }) if self.at(TokType::Eof) => {
+                    let body = BodyClauses::default();
+                    return Ok(Query {
+                        source,
+                        from: body.froms,
+                        r#where: body.r#where,
+                        select: body.select,
+                        order_by: body.order_by,
+                        consumer: Consumer::Collect,
+                        follow: body.follow,
+                        frontier: body.frontier,
+                        flatten: body.flatten,
+                        group_by: body.group_by,
+                        having: body.having,
+                        distinct: false,
+                        values: body.values,
+                        limit: body.limit,
+                        offset: body.offset,
+                        span: self.sp(start),
+                    });
+                }
                 Ok(_) => {}
                 Err(e) if e.stage == crate::errors::Stage::Parse => {}
                 Err(e) => return Err(e),

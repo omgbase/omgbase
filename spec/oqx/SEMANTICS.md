@@ -1285,7 +1285,11 @@ collection, any other object is one row). The rules, in order:
    `` `x["k"]!` is absent ``), filtered with `?` (§5c), and in row or receiver
    position it is coerced by §3: `x["k"] { name }` is one record over an
    object, a list over a list, `[]` over an absent one, and the scalar error
-   over a scalar — what a block over `x.k` is.
+   over a scalar — what a block over `x.k` is. **A whole query that is a
+   chain ending in a key lookup** (since 0.33, GRAMMAR §2) is that receiver
+   with the empty block, so its result is this same coercion: `prefs["theme"]`
+   alone is the record `prefs.theme` holds, `entries(prefs)["theme"]` alone
+   the row found, `[]` when the key refers to nothing.
 
 The lookup is **total**: it never raises of itself (§23). Which of rules 3 and
 4 applies is decided per evaluation by the value, never by the syntax, so one

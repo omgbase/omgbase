@@ -168,6 +168,12 @@ Shape rules the parser guarantees (and `cases/ast.json`, `cases/group-by.json` p
   so the projection-block merge never applies to it. A `flatten` or a `group
   by` key is named by a `lookup` only when its `name` is an identifier
   (GRAMMAR §3).
+- A key lookup alone (0.33): a whole query that is a receiver chain ending in
+  a `lookup` (GRAMMAR §2) is the `query` whose `source` is that `lookup`,
+  whose `consumer` is `collect` and whose every clause is empty (`from: []`,
+  `select: []`, `flatten: []`, the rest `null` / `false`) — **the tree of
+  `x["k"] { }`**, field for field. Nothing records that the block was not
+  written, as nothing records a clause-form spelling.
 - Flatten (0.25): `flatten tags` and `flatten tags as tags` are one tree (the
   `flatten` node's `name` is always filled); `flatten tags { where p } as t` is a
   `flatten` whose `expr` is the `collect` op over `tags` — there is no block
@@ -230,7 +236,9 @@ last:
   (`$it["my-key"]` at 4 spans `[4, 17]`, with `$it` at `[4, 7]`; in
   `a["b"]["c"]` at 0 the outer spans `[0, 11]` and its `recv` `[0, 6]`); a
   suffix after it belongs to the enclosing node (`x["k"]!` is a `required`
-  over `[0, 7]` whose operand is the `lookup` `[0, 6]`);
+  over `[0, 7]` whose operand is the `lookup` `[0, 6]`); a whole query that
+  is a lone lookup (0.33) ends where its lookup does (`a["k"]` is a `query`
+  over `[0, 6]`, as its `source` is);
 - `deref` (0.31): the `@` through the end of its operand — the closing
   parenthesis of a parenthesized or tuple operand included (`@customer` at 9
   spans `[9, 18]`, `@(a.b)` at 0 `[0, 6]` with its `member` spanning the
@@ -536,7 +544,11 @@ one** — the bare expression, which names itself again on the way back in
 like every item, `theme: prefs["theme"]`) — and when such an item **leads** its
 body the projection keeps its keyword (`x { select jobs first { offset 0
 }["a-b"] }`), since a body that opens with a bare expression may read as a
-where-first predicate (GRAMMAR §2).
+where-first predicate (GRAMMAR §2). **A whole query written as a lone key
+lookup prints with its braces** (since 0.33): `docs["d_14"]` parses to the tree
+of `docs["d_14"] { }` and the printer, which sees only the tree, writes
+`docs["d_14"] { }` — the bare `collect` keeps its braces, as above. The
+round-trip law holds because both spellings are one tree.
 
 Form: every query whose source can head a block — a bare name, an outer
 reference, a binding, a tuple, a dereference (0.31), or a postfix chain headed
@@ -602,4 +614,5 @@ document says which `major.minor` produced it.
 | 0.24 | Added (minor): the `groupBy` and `key` nodes; `query.groupBy`, `query.having`, `subquery.groupBy`, `subquery.having` (materialized as `null`); the `aggregate` expression node (a free call by an aggregate name parses to it, never to a `call`); the traversal clauses `groupBy` and `having`; a `groupBy` node as a `references` step; `count` as a value-position directive (an `op` with `op: "count"` in a `collect` item or an operand). Nothing renamed or removed. A reader of an older minor meets the two new fields on every body and the new kinds. |
 | 0.31 | Added (minor): the `deref` expression node (`expr`, the operand of `@`), traversed through `expr`, read by `references` as its operand, substituted into by `resolveAliases` like any expression, printed as `@operand`. `@` was a lex error through 0.30. Nothing renamed or removed; a reader of an older minor may meet the new kind. |
 | 0.32 | Added (minor): the `lookup` expression node (`recv`, `name`) — `x["name"]`, a bracket whose whole content is one string literal — traversed through `recv`, read by `references` as a segment of its chain, substituted into by `resolveAliases` like any expression, printed `recv["name"]`. Through 0.31 that text parsed to the predicate bracket's `first` op over an always-true `where`. A `field` item's `name` may now be a string that is not an identifier (a `lookup`'s key); the printer writes such an item without an alias. A bracket holding one template literal is now a parse error (reserved). Nothing renamed or removed; a reader of an older minor may meet the new kind. |
+| 0.33 | No node or field added, renamed or removed. A whole query that is a receiver chain ending in a key lookup, with nothing after it, now parses — to the tree of the same receiver with the empty block (`x["k"]` ≡ `x["k"] { }`: `source` the `lookup`, `consumer` `collect`, every clause empty); through 0.32 it was a parse error. The canonical print of that tree is unchanged (`x["k"] { }`). |
 | 0.29 | **Removed (major): the `aggregate` node.** A reduction is an ordinary `call` (`count($rows)`, `sum(e)`), so `name`/`arg`/`distinct` are gone and a reduction traverses and prints through `args`. The group scope gained the per-row list read for a non-key bare name, and `rows` became the intrinsic **`$rows`**, total (`[$it]` when ungrouped). A consumer of a 0.24–0.28 tree maps `aggregate` → `call` as the field table says. |

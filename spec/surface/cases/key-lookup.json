@@ -443,6 +443,74 @@
       }
     },
     {
+      "name": "root-row-by-id-alone",
+      "notes": "A key lookup alone is a whole query (OQX 0.33): `docs[\"<id>\"]` is `docs[\"<id>\"] { }` — the document with that id, one hit.",
+      "query": "docs[\"d_2\"]",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/ws/one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "root-row-by-id-alone-missing",
+      "notes": "…and no hit when no document has that id.",
+      "query": "docs[\"d_999\"]",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "blocks-root-by-id-alone",
+      "notes": "Every root answers the bare form.",
+      "query": "blocks[\"b_0\"]",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_0",
+            "_path": "/notes/alpha.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "dereference-through-a-key-alone",
+      "notes": "A dereferenced document's hyphenated view, alone: its rows as the hits.",
+      "query": "@\"/notes/alpha.md\"[\"active-workstreams\"]",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/ws/one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "name-alone-is-still-not-a-query",
+      "notes": "Only a chain ending in a key lookup is a whole query; a bare root still needs its block.",
+      "query": "docs",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "a query must name its source before its body: `<collection> { … }` (or `<collection> <consumer> { … }`; the clause form `select … from <collection> …` is still read) (at offset 4)"
+      }
+    },
+    {
       "name": "root-row-by-id-missing",
       "notes": "No document with that id: no hit.",
       "query": "docs[\"d_999\"] { select _title }",

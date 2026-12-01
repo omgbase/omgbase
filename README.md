@@ -148,7 +148,7 @@ Any fenced code block can be **named** the same way — `<language> #<name>` or 
 
 A property that holds a document path is followed with **`@`**, OQX's dereference operator: `docs { select _path, who: @customer._title }` reads the title of the document each `customer` names, `@"/sales/sales-package-one.md".leads { select _title where customer_status == "former" }` starts from a document by its path and reads its view, and `@jobs { @employer._title values }` resolves a list of paths and then each one's own reference. An address is a document path (`/a.md` or `a.md`), a `d_` / `b_` / `n_` id, or `path#Heading` for a block; what is not there is absent, never an error (`docs/query-language.md` §5 "`@x`").
 
-A property whose name is not an identifier — `my-key`, a view called `open-leads` — is read with OQX's **string-key bracket**: `docs { select k: $it["my-key"], by: meta["created-by"] }`, `_frontmatter["my-key"]`, `_views["open-leads"]`. Over a collection the same bracket picks the row with that id: `docs["d_14"] { select _title }` (`docs/query-language.md` §3.6).
+A property whose name is not an identifier — `my-key`, a view called `open-leads` — is read with OQX's **string-key bracket**: `docs { select k: $it["my-key"], by: meta["created-by"] }`, `_frontmatter["my-key"]`, `_views["open-leads"]`. Over a collection the same bracket picks the row with that id: `docs["d_14"] { select _title }`, or `docs["d_14"]` alone for the document itself (`docs/query-language.md` §3.6).
 
 ### Structural query functions
 
