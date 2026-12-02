@@ -1085,19 +1085,6 @@
             "val_num": null,
             "val_bool": null,
             "val_json": null
-          },
-          {
-            "prop_id": "p_a9b8ab259719",
-            "block_id": null,
-            "source": "computed",
-            "key": "_tags",
-            "card": "list",
-            "ord": 0,
-            "type": "string",
-            "val_text": "rec",
-            "val_num": null,
-            "val_bool": null,
-            "val_json": null
           }
         ],
         "grouped": {
@@ -1106,18 +1093,11 @@
             "rec.company": "abc corp",
             "rec.nested.k": "v"
           },
-          "computed": {
-            "_tags": [
-              "rec"
-            ]
-          }
+          "computed": {}
         },
         "merged": {
           "rec.company": "abc corp",
-          "rec.nested.k": "v",
-          "_tags": [
-            "rec"
-          ]
+          "rec.nested.k": "v"
         }
       }
     },

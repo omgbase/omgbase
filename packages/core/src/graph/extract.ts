@@ -98,6 +98,35 @@ export function ownText(block: SpannedBlock): string {
   return out;
 }
 
+/**
+ * A block's `raw` with the span of every DESCENDANT block — at any depth —
+ * whose type `excluded` names blanked to spaces (newlines kept), found as
+ * `ownText` finds a child: a block inside an excluded block goes with it, a
+ * block inside any other child is looked for in that child. Length-preserving.
+ * The `_tags` scan (spec/properties §3.3) reads a container this way, so a
+ * `code_fence` or a `heading` nested in a list item or a blockquote is skipped
+ * as a top-level one is. Nothing stored changes: this is a view of `raw`.
+ */
+export function rawWithout(block: SpannedBlock & { type: string }, excluded: ReadonlySet<string>): string {
+  if (block.children.length === 0) return block.raw;
+  const raw = block.raw;
+  let out = raw;
+  let cursor = 0;
+  for (const child of block.children as (SpannedBlock & { type: string })[]) {
+    const len = child.raw.length;
+    if (len === 0) continue;
+    let at = child.span.start - block.span.start;
+    if (!(at >= cursor && at + len <= raw.length && raw.startsWith(child.raw, at))) {
+      at = raw.indexOf(child.raw, cursor);
+      if (at < 0) continue;
+    }
+    const seen = excluded.has(child.type) ? blank(child.raw) : rawWithout(child, excluded);
+    if (seen !== child.raw) out = out.slice(0, at) + seen + out.slice(at + len);
+    cursor = at + len;
+  }
+  return out;
+}
+
 /** What the scanners see for a block: nothing for a `code_fence`, else
  *  `maskCode(ownText(block))` — own text first (a child's fence is blanked
  *  either way), code second. Same length as `raw`. */

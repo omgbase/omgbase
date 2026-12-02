@@ -805,6 +805,466 @@
       }
     },
     {
+      "name": "tags-named-fence-in-list-item",
+      "notes": "2.2: a fence nested in a list item is skipped as a top-level one is — neither the `#packages` of its info string nor a `#word` in its code is a tag — while a real `#tag` in the same item before and after the fence still is.",
+      "source": "- item #before\n\n  ```liquid template #packages\n  {{ x }} #incode\n  ```\n\n  after #after\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_a9b8ab259719",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "before",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_553632e567b3",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 1,
+            "type": "string",
+            "val_text": "after",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {
+            "_tags": [
+              "before",
+              "after"
+            ]
+          }
+        },
+        "merged": {
+          "_tags": [
+            "before",
+            "after"
+          ]
+        }
+      }
+    },
+    {
+      "name": "tags-named-fence-in-blockquote",
+      "notes": "2.2: the same inside a blockquote — a data fence's `#rec` and a `#c` in its contents are not tags; the quote's own `#q1` and `#q2` are.",
+      "source": "> quote #q1\n>\n> ```yaml data #rec\n> a: 1 #c\n> ```\n>\n> tail #q2\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_757995f746fe",
+            "block_id": "b_2",
+            "source": "inline",
+            "key": "rec.a",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 1,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_a9b8ab259719",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "q1",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_553632e567b3",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 1,
+            "type": "string",
+            "val_text": "q2",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "rec.a": 1
+          },
+          "computed": {
+            "_tags": [
+              "q1",
+              "q2"
+            ]
+          }
+        },
+        "merged": {
+          "rec.a": 1,
+          "_tags": [
+            "q1",
+            "q2"
+          ]
+        }
+      }
+    },
+    {
+      "name": "tags-named-fence-in-nested-list",
+      "notes": "2.2: at any depth — a fence in an item of a list nested in an item is excluded from the scan of every container above it.",
+      "source": "- a #top\n  - b #deep\n\n    ```js #snippet\n    // #todo\n    ```\n\n    tail #tail\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_a9b8ab259719",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "top",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_553632e567b3",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 1,
+            "type": "string",
+            "val_text": "deep",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_e5ea99454015",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 2,
+            "type": "string",
+            "val_text": "tail",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {
+            "_tags": [
+              "top",
+              "deep",
+              "tail"
+            ]
+          }
+        },
+        "merged": {
+          "_tags": [
+            "top",
+            "deep",
+            "tail"
+          ]
+        }
+      }
+    },
+    {
+      "name": "tags-fence-in-list-in-blockquote",
+      "notes": "2.2: through mixed containers (a list item inside a blockquote).",
+      "source": "> - item #a\n>\n>   ```py #name\n>   #c\n>   ```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_a9b8ab259719",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "a",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {
+            "_tags": [
+              "a"
+            ]
+          }
+        },
+        "merged": {
+          "_tags": [
+            "a"
+          ]
+        }
+      }
+    },
+    {
+      "name": "tags-hash-word-in-nested-code",
+      "notes": "2.2: a `#word` inside nested code — an unnamed fence, a tilde fence in an ordered item — is not a tag: code fences are skipped wherever they sit.",
+      "source": "- item\n\n  ```\n  #define X\n  #include\n  ```\n\n1. step\n\n   ~~~sh\n   #!/bin/sh\n   echo #shtag\n   ~~~\n\n#real\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_a9b8ab259719",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "real",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {
+            "_tags": [
+              "real"
+            ]
+          }
+        },
+        "merged": {
+          "_tags": [
+            "real"
+          ]
+        }
+      }
+    },
+    {
+      "name": "tags-nested-indented-code",
+      "notes": "2.2: an indented code block is a `code_fence` block too, and is excluded when nested.",
+      "source": "- item #i\n\n      #indented\n\n#real\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_a9b8ab259719",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "i",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_553632e567b3",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 1,
+            "type": "string",
+            "val_text": "real",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {
+            "_tags": [
+              "i",
+              "real"
+            ]
+          }
+        },
+        "merged": {
+          "_tags": [
+            "i",
+            "real"
+          ]
+        }
+      }
+    },
+    {
+      "name": "tags-top-level-named-fence",
+      "notes": "A top-level named fence yields no tag, from its info string or its contents (unchanged by 2.2).",
+      "source": "```liquid template #packages\n#x\n```\n\n#real\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_a9b8ab259719",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "real",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {
+            "_tags": [
+              "real"
+            ]
+          }
+        },
+        "merged": {
+          "_tags": [
+            "real"
+          ]
+        }
+      }
+    },
+    {
+      "name": "tags-nested-heading-skipped",
+      "notes": "2.2: a heading nested in a blockquote or a list item is skipped as a top-level heading is; the container's other text is still scanned.",
+      "source": "> ## Sub #h\n>\n> body #b\n\n- # In item #i\n\n  text #t\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_a9b8ab259719",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "b",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_553632e567b3",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 1,
+            "type": "string",
+            "val_text": "t",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_1989c3f86560",
+            "block_id": null,
+            "source": "computed",
+            "key": "_title",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "In item #i",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {
+            "_title": "In item #i",
+            "_tags": [
+              "b",
+              "t"
+            ]
+          }
+        },
+        "merged": {
+          "_title": "In item #i",
+          "_tags": [
+            "b",
+            "t"
+          ]
+        }
+      }
+    },
+    {
+      "name": "tags-inline-code-in-a-container-still-counts",
+      "notes": "Inline code is not a `code_fence` block: a tag inside an inline code span after whitespace still counts in a container, as at the top level (§8).",
+      "source": "- see `x #inl` here\n\n> and `#not` there `y #inq`\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_a9b8ab259719",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "inl",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_553632e567b3",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 1,
+            "type": "string",
+            "val_text": "inq",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {
+            "_tags": [
+              "inl",
+              "inq"
+            ]
+          }
+        },
+        "merged": {
+          "_tags": [
+            "inl",
+            "inq"
+          ]
+        }
+      }
+    },
+    {
       "name": "title-and-tags-together",
       "notes": "§3.3: a `#` word in the heading is title text, not a tag; the paragraph's tag counts.",
       "source": "# T #notatag\n\n#tag one\n",

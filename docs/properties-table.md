@@ -278,6 +278,7 @@ and the bare `title`/`tags` are the author's:
 ```
 _title                # the computed title: the first H1 (null when none); title is the authored key
 _tags                 # authored tags ∪ body #hashtags, deduped, authored first; tags is the authored list
+                      # (a #word in a heading or a code fence, nested in a container or not, is no hashtag)
 ```
 
 So `_title == "x"` matches the *computed* H1-derived title and `title == "x"`

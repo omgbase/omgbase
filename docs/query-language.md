@@ -119,7 +119,9 @@ handle or relation alike (`_id`, `_path`, `_title`, `_data`, `_blocks`,
 carry user data later. Nothing is reserved: an authored `title:`, `tags:`, `id:`,
 `path:`, `doc:` or `format:` key is read by its bare name; the computed title is
 `_title`, the authored tags ∪ the body `#hashtags` (deduped, authored first, then
-hashtags in document order; `null` when both are absent) is `_tags`, the engine's
+hashtags in document order; `null` when both are absent; a `#word` in a heading
+or a code fence — the `#name` of a named fence included, nested in a list item or
+a blockquote or not — is never a hashtag) is `_tags`, the engine's
 `/`-rooted location is `_path`. The **source handles** narrow an authored read
 to one provenance: `_data.<k>` is the document's data, whatever produced it —
 the authored values (frontmatter, then inline, by the property rule) merged

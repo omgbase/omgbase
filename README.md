@@ -138,7 +138,7 @@ Document-level properties live in one indexed `properties` table (design in `doc
 
 - **frontmatter** — the parsed YAML fence (markdown), or the whole parsed object (YAML/JSON files);
 - **inline** — what is authored as data in a Markdown body: dataview-style `key:: value` fields, accumulating across occurrences, and **data fences** — a code fence `yaml data` / `json data` whose top-level keys become keys of the document, or `yaml data #<name>` / `json data #<name>` whose parsed value becomes the key `<name>` (`employee_record.company`);
-- **computed** — engine-derived values stored under `_title` (the first H1) and `_tags` (body `#hashtags`), the same names the query surface reads them by.
+- **computed** — engine-derived values stored under `_title` (the first H1) and `_tags` (body `#hashtags`; headings and code fences are never scanned, so a named fence's `#name` is not a tag), the same names the query surface reads them by.
 
 An OQX bare key (`docs { layer == "canon" }`) queries the authored union (frontmatter + inline) as an indexed seek; `_frontmatter.<k>` / `_inline.<k>` narrow to one source and `_data.<k>` is the union by name; the engine attributes carry the underscore — `_title` (the computed title) and `_tags` (authored ∪ hashtags) — so nothing collides: a bare `title` or `tags` is the authored key whatever the engine also derives, and `_data.<k>` is the one way to an authored key that itself begins with `_` (`spec/surface` §1.2, 5.0). A per-value `card` flag records the authored scalar-vs-list shape, so scalar `==`/`!=`/`<` match scalar-authored values while `list()` spans all — the `@omgbase/oqx` scalar semantics hold across the row-backed store (see `docs/query-language.md`).
 

@@ -251,12 +251,39 @@ The Markdown adapter computes, over the body blocks:
   trimmed text is non-empty — nested headings (inside a blockquote or a list
   item) count, in document order. Absent when there is none. A scalar row.
 - **`_tags`**: walking blocks in pre-order, skipping `heading` and
-  `code_fence` blocks (but **not** skipping containers, whose `raw` includes
-  their children, nor `html_block`/`opaque`), collect every match of
-  `(?:^|\s)#([a-zA-Z][\w/-]*)` over the block's **`raw`** (not `text`, not
-  code-masked; `^` is the start of the raw, `\s` the JavaScript whitespace
-  set, `\w` ASCII `[A-Za-z0-9_]`), keeping the first occurrence of each
-  distinct tag in encounter order. Absent when empty; otherwise a list.
+  `code_fence` blocks (but **not** skipping containers, nor
+  `html_block`/`opaque`), collect every match of
+  `(?:^|\s)#([a-zA-Z][\w/-]*)` over the block's **tag text** (`^` is the
+  start of the text, `\s` the JavaScript whitespace set, `\w` ASCII
+  `[A-Za-z0-9_]`), keeping the first occurrence of each distinct tag in
+  encounter order. Absent when empty; otherwise a list.
+
+  The **tag text** of a block is its `raw` (not `text`, not code-masked)
+  **with the span of every `heading` and `code_fence` block nested inside
+  it, at any depth, replaced by spaces of the same length** (line endings
+  kept, as `own(raw)` of §3.2 blanks a child: the nested block sits at
+  `nested.span.start − block.span.start` … `nested.span.end −
+  block.span.start`). A container's `raw` includes its children's, and
+  this is what keeps the two skipped kinds skipped wherever they sit:
+  **a heading or a code fence nested in a list item or a blockquote is not
+  scanned for hashtags, exactly as a top-level one is not** (2.2). For a
+  fence that means the whole block — the info string, so the `#<name>` of a
+  named fence (```` ```liquid template #packages ````, ```` ```yaml data
+  #rec ````) is never a tag, and the contents, so a `#word` in nested code
+  is not one either; an indented code block is a `code_fence` too. Prose in
+  the same container, before and after the nested block, is scanned as
+  ever, and an inline code span is not a block: a tag inside one still
+  counts when whitespace precedes it (§8). A block with no nested heading
+  or fence has its `raw` as its tag text, so nothing else changes. Only the
+  scan's view changes: the stored `raw` of every block is as before
+  (`computed::tags-named-fence-in-list-item`, `::tags-named-fence-in-blockquote`,
+  `::tags-named-fence-in-nested-list`, `::tags-fence-in-list-in-blockquote`,
+  `::tags-hash-word-in-nested-code`, `::tags-nested-indented-code`,
+  `::tags-nested-heading-skipped`, `::tags-top-level-named-fence`,
+  `::tags-inline-code-in-a-container-still-counts`).
+
+  `_tags` is written at ingest: a document ingested before 2.2 keeps the
+  tags it had until it is next ingested (§6).
 
 Nothing else is computed in this version, and **only the Markdown adapter
 computes**: a `yaml` or `json` document has no computed rows (§3.4).
@@ -582,7 +609,7 @@ re-ingest, never by `rebuild_index`.
 Suites: `frontmatter.json` (flattening, typing, ranges, collisions),
 `yaml.json` (§4 resolution and failures), `inline.json` (both forms,
 masking, card/ord, coercion, containers), `computed.json` (`_title`,
-`_tags`), `shapes.json` (grouped/merged), `whole-document.json` (§3.4: `yaml`
+`_tags`; 2.2: fences and headings nested in containers), `shapes.json` (grouped/merged), `whole-document.json` (§3.4: `yaml`
 and `json` documents — flattening, typing, non-mapping roots, failures, the
 stream rule, authored `title`/`tags`, empty files), `data-fences.json`
 (§3.5: YAML and JSON, named and unnamed; nested maps, lists, the typing; a
@@ -725,14 +752,17 @@ omgbase-properties --test spec`).
   well-formed YAML or JSON file produced before 1.2 are unchanged — the
   change is that they are now specified, fixtured and the same across
   engines.
-- **Pinned (2.1) — a hashtag on a nested fence's info line is a tag.**
-  `_tags` skips `code_fence` blocks but not containers, whose `raw` includes
-  their children (§3.3): a named fence inside a list item or a blockquote —
-  a data fence included — has its `#<name>` scanned as part of the
-  container's `raw`, so `- item` holding ```` ```yaml data #rec ```` yields
-  the tag `rec` (`data-fences::in-a-list-item`). A top-level fence does not.
-  This is the §3.3 rule as it stands for every named fence, not a rule of
-  data fences.
+- **Fixed (2.2) — a fence or a heading nested in a container was scanned
+  for hashtags.** `_tags` skipped `heading` and `code_fence` blocks but
+  scanned a container's whole `raw`, which includes its children: a named
+  fence inside a list item or a blockquote had its `#<name>` picked up as a
+  tag (`- item` holding ```` ```yaml data #rec ```` yielded `rec`), a
+  `#word` in nested code was one too, and so was a `#tag` on a heading
+  inside a blockquote or a list item — while the same fence or heading at
+  the top level yielded none. The scan now reads a container's raw with
+  its nested headings and code fences blanked (§3.3), so both kinds are
+  skipped wherever they sit. `data-fences::in-a-list-item` lost its `rec`
+  tag; no other existing fixture moved.
 - **Pinned (2.1) — an empty YAML data fence is null, an empty JSON one a
   failed parse.** A YAML stream with no document is the null document, so
   ```` ```yaml data #x ```` with no contents yields the row `x` = null, as
@@ -827,3 +857,17 @@ omgbase-properties --test spec`).
   `crates/omgbase-properties` (`data_fence`, `data_fence_mapping`,
   `inline_entries`, `inline_entry_rows`; `fence_source` lives there now and
   `omgbase-graph` re-exports it).
+- 2026-12-02, **properties 2.2: a fence nested in a container is not
+  scanned for hashtags** (§3.3). The owner's decision: a named fence's
+  `#<name>` must not be picked up as a hashtag. The rule that makes it so
+  is the one already stated for the top level — `heading` and `code_fence`
+  blocks are skipped — applied wherever the block sits: a container is
+  scanned over its raw with the spans of its nested headings and code
+  fences blanked. Decided here: the whole fence is excluded, contents as
+  well as info string, because "code fences are skipped" is the rule and a
+  `#define` in nested code is no more a tag than one in top-level code;
+  nested headings are excluded for the same reason (a `#tag` on a heading
+  inside a blockquote was a tag, one on a top-level heading was not);
+  inline code spans are untouched (§8). A change to which rows a document
+  yields: a minor. Existing documents pick the corrected `_tags` up when
+  next ingested. The Rust twin: `omgbase_properties::computed::tag_text`.

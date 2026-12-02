@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { dataFenceRelations, extractFromBlock, extractFromDataFence, extractFromFrontmatter, normalizeUri, maskCode } from "./extract.js";
+import { dataFenceRelations, extractFromBlock, extractFromDataFence, extractFromFrontmatter, normalizeUri, maskCode, rawWithout } from "./extract.js";
+import { markdownAdapter } from "../format/markdown.js";
+import { parseTree } from "../core/parse/tree.js";
 import { retargetDataFenceRaw } from "./inbound-links.js";
 
 describe("extractFromBlock — link matrix (05 §2)", () => {
@@ -107,6 +109,33 @@ describe("extractFromBlock — code is not prose (extraction_version x2)", () =>
     expect(masked).not.toContain("/b.md");
     expect(masked.startsWith("x ")).toBe(true);
     expect(masked.endsWith("\nz")).toBe(true);
+  });
+});
+
+describe("rawWithout — the `_tags` view of a container (spec/properties §3.3)", () => {
+  const TAGLESS = new Set(["heading", "code_fence"]);
+  const tags = (source: string): string[] => {
+    const computed = markdownAdapter.computeProperties!(parseTree(source).children.filter((b) => b.type !== "frontmatter"), {}) as { _tags?: string[] };
+    return computed._tags ?? [];
+  };
+
+  it("blanks nested fences and headings at any depth, keeping length and lines", () => {
+    const [list] = parseTree("- a #top\n  - b #deep\n\n    ```js #snippet\n    // #todo\n    ```\n").children;
+    const seen = rawWithout(list!, TAGLESS);
+    expect(seen.length).toBe(list!.raw.length);
+    expect(seen.split("\n").length).toBe(list!.raw.split("\n").length);
+    expect(seen).toContain("#top");
+    expect(seen).toContain("#deep");
+    expect(seen).not.toContain("#snippet");
+    expect(seen).not.toContain("#todo");
+  });
+
+  it("a fence nested in a container is not scanned for hashtags; prose around it is", () => {
+    expect(tags("- item #before\n\n  ```liquid template #packages\n  {{ x }} #incode\n  ```\n\n  after #after\n")).toEqual(["before", "after"]);
+    expect(tags("> q #q1\n>\n> ```yaml data #rec\n> a: 1 #c\n> ```\n>\n> tail #q2\n")).toEqual(["q1", "q2"]);
+    expect(tags("> ## Sub #h\n>\n> body #b\n")).toEqual(["b"]);
+    expect(tags("- see `x #inl` here\n")).toEqual(["inl"]);
+    expect(tags("```liquid template #packages\n#x\n```\n\n#real\n")).toEqual(["real"]);
   });
 });
 

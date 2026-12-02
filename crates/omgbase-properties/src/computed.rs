@@ -35,10 +35,64 @@ fn find_h1<'a>(blocks: &[DocBlock<'a>]) -> Option<&'a str> {
     None
 }
 
+/// The block kinds the `_tags` scan never reads, wherever they sit (§3.3).
+const fn tagless(kind: BlockKind) -> bool {
+    matches!(kind, BlockKind::Heading | BlockKind::CodeFence)
+}
+
+/// Blank, in `bytes` (the raw of the block whose span starts at `base`), the
+/// span of every tagless descendant of `block`: each byte a space except
+/// `\n`. A block inside a tagless one goes with it. A span outside the raw,
+/// reversed or off a character boundary is impossible for a parsed tree
+/// (`spec/format` §1 inv. 3) and is skipped.
+fn blank_tagless(block: &DocBlock<'_>, raw: &str, base: usize, bytes: &mut [u8]) {
+    for child in &block.children {
+        if !tagless(child.kind) {
+            blank_tagless(child, raw, base, bytes);
+            continue;
+        }
+        let (Some(start), Some(end)) = (
+            child.span.0.checked_sub(base),
+            child.span.1.checked_sub(base),
+        ) else {
+            continue;
+        };
+        if start > end
+            || end > raw.len()
+            || !raw.is_char_boundary(start)
+            || !raw.is_char_boundary(end)
+        {
+            continue;
+        }
+        for b in &mut bytes[start..end] {
+            if *b != b'\n' {
+                *b = b' ';
+            }
+        }
+    }
+}
+
+/// §3.3 (2.2): what the `_tags` scan sees of a block — its `raw` with the
+/// span of every `heading` and `code_fence` block nested inside it, at any
+/// depth, replaced by spaces (line endings kept), so a fence in a list item
+/// or a blockquote is skipped as a top-level one is: info string and
+/// contents. Byte-length preserving; nothing stored changes.
+#[must_use]
+pub fn tag_text<'a>(block: &DocBlock<'a>) -> std::borrow::Cow<'a, str> {
+    if block.children.is_empty() {
+        return std::borrow::Cow::Borrowed(block.raw);
+    }
+    let mut bytes = block.raw.as_bytes().to_vec();
+    blank_tagless(block, block.raw, block.span.0, &mut bytes);
+    std::borrow::Cow::Owned(
+        String::from_utf8(bytes).expect("blanking whole characters keeps UTF-8"),
+    )
+}
+
 fn collect_tags(blocks: &[DocBlock<'_>], tags: &mut Vec<String>) {
     for b in blocks {
-        if b.kind != BlockKind::Heading && b.kind != BlockKind::CodeFence {
-            for m in TAG.captures_iter(b.raw) {
+        if !tagless(b.kind) {
+            for m in TAG.captures_iter(&tag_text(b)) {
                 let t = &m[1];
                 if !tags.iter().any(|seen| seen == t) {
                     tags.push(t.to_owned());
@@ -138,6 +192,63 @@ mod tests {
             None => Vec::new(),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn nested_fences_and_headings_are_not_scanned_for_tags() {
+        // A named fence in a list item: neither `#packages` nor `#incode`.
+        assert_eq!(
+            strs(
+                computed(
+                    "- item #before\n\n  ```liquid template #packages\n  {{ x }} #incode\n  ```\n\n  after #after\n"
+                )
+                .get("_tags")
+            ),
+            ["before", "after"]
+        );
+        // In a blockquote, and at depth through a nested list.
+        assert_eq!(
+            strs(
+                computed("> q #q1\n>\n> ```yaml data #rec\n> a: 1 #c\n> ```\n>\n> tail #q2\n")
+                    .get("_tags")
+            ),
+            ["q1", "q2"]
+        );
+        assert_eq!(
+            strs(
+                computed("- a #top\n  - b #deep\n\n    ```js #snippet\n    // #todo\n    ```\n")
+                    .get("_tags")
+            ),
+            ["top", "deep"]
+        );
+        // A nested heading is skipped as a top-level one is.
+        assert_eq!(
+            strs(computed("> ## Sub #h\n>\n> body #b\n").get("_tags")),
+            ["b"]
+        );
+        // Inline code is not a block: it still counts after whitespace.
+        assert_eq!(
+            strs(computed("- see `x #inl` here\n").get("_tags")),
+            ["inl"]
+        );
+    }
+
+    #[test]
+    fn tag_text_keeps_length_and_lines() {
+        let source = "- é #a\n\n  ```x #n\n  #c\n  ```\n";
+        let tree = parse_markdown(source);
+        let ids: Vec<String> = (0..DocBlock::count(&tree.children))
+            .map(|i| format!("b_{i}"))
+            .collect();
+        let blocks = DocBlock::from_blocks(&tree.children, &ids);
+        let seen = tag_text(&blocks[0]);
+        assert_eq!(seen.len(), blocks[0].raw.len());
+        assert_eq!(
+            seen.matches('\n').count(),
+            blocks[0].raw.matches('\n').count()
+        );
+        assert!(seen.starts_with("- é #a\n\n"));
+        assert!(!seen.contains("#n") && !seen.contains("#c"));
     }
 
     #[test]

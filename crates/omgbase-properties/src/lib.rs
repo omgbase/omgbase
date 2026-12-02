@@ -74,7 +74,7 @@ pub use whole::{document_mapping, document_properties};
 pub use yaml::{parse_document, parse_first_document, parse_frontmatter, resolve_plain};
 
 /// The `spec/properties/VERSION` this crate implements (`major.minor`).
-pub const SPEC_VERSION: &str = "2.1";
+pub const SPEC_VERSION: &str = "2.2";
 
 /// This crate's own version (`Cargo.toml`), for the surface's `version` tool.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

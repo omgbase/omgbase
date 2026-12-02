@@ -4,7 +4,7 @@ import { AdapterCapability, type FormatAdapter, type AdapterEdge, type Projected
 import type { BlockTree, RawBlock } from "../core/parse/types.js";
 import { parseTree, assertFullCoverage } from "../core/parse/tree.js";
 import { render } from "../core/parse/render.js";
-import { extractFromBlock, extractFromDataFence, extractFromFrontmatter, ownText, scanText, INLINE_FIELD_BRACKETED, INLINE_FIELD_LINE, type ExtractedEdge } from "../graph/extract.js";
+import { extractFromBlock, extractFromDataFence, extractFromFrontmatter, ownText, rawWithout, scanText, INLINE_FIELD_BRACKETED, INLINE_FIELD_LINE, type ExtractedEdge } from "../graph/extract.js";
 import { DATA_KIND, dataFence, fenceNodeAttrs, fenceNodeKind, fenceSource, namedFence } from "../graph/views.js";
 import { dataFenceValue } from "../core/data-fences.js";
 
@@ -17,6 +17,9 @@ export const MARKDOWN_FORMAT = "markdown";
  * its whole content, so nothing may be placed inside it (spec/mutate §1.1).
  */
 export const MARKDOWN_CONTAINER_KINDS: ReadonlySet<string> = new Set(["list", "list_item", "task", "blockquote", "table"]);
+
+/** The block kinds the `_tags` scan never reads, wherever they sit (spec/properties §3.3). */
+const TAGLESS_KINDS: ReadonlySet<string> = new Set(["heading", "code_fence"]);
 
 function toAdapterEdge(e: ExtractedEdge): AdapterEdge {
   return {
@@ -233,10 +236,14 @@ export const markdownAdapter: FormatAdapter = {
     const seen = new Set<string>();
     const scan = (list: RawBlock[]): void => {
       for (const b of list) {
-        // #tag — a hash followed by a word char, not inside a heading marker or
-        // a code fence. Matches Obsidian-style inline tags in prose.
-        if (b.type !== "heading" && b.type !== "code_fence") {
-          for (const m of b.raw.matchAll(/(?:^|\s)#([a-zA-Z][\w/-]*)/g)) {
+        // #tag — a hash followed by a word char, not inside a heading or a
+        // code fence. Matches Obsidian-style inline tags in prose. A
+        // container's raw includes its children's, so the headings and code
+        // fences nested inside it — at any depth — are blanked out of what is
+        // scanned (spec/properties §3.3, 2.2): a fence in a list item is
+        // skipped as a top-level one is, info string (`#name`) and contents.
+        if (!TAGLESS_KINDS.has(b.type)) {
+          for (const m of rawWithout(b, TAGLESS_KINDS).matchAll(/(?:^|\s)#([a-zA-Z][\w/-]*)/g)) {
             const t = m[1]!;
             if (!seen.has(t)) { seen.add(t); tags.push(t); }
           }
