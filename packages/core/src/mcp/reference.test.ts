@@ -35,8 +35,8 @@ import { QUERY_SYNTAX, QUERY_SYNTAX_CARD, QUERY_SYNTAX_SECTIONS, QUERY_SYNTAX_SE
 const PLACEHOLDER = /<[A-Za-z][A-Za-z_| …]*>/;
 const ROOT_CONSUMER = /^(docs|blocks|nodes|links|revisions) (collect|exists|none|count|first|single|distinct|\{)/;
 const PROSE = /\. |; |[.:;]$/;
-/** An example that reads a named fence (spec/surface §1.6, 6.12): run by the `named-blocks` suite. */
-const NAMED_BLOCK_EXAMPLE = /_named_blocks\b|\b_source\b|md:named_fence/;
+/** An example that reads a named fence (spec/surface §1.6): run by the `named-fences` suite. */
+const NAMED_FENCE_EXAMPLE = /_fences\b|\b_source\b|\bpackages\._value\b|md:named_fence/;
 
 /** `true` when `q` has a ` from ` at brace depth 0 (outside string literals). */
 export function hasTopLevelFrom(q: string): boolean {
@@ -102,7 +102,7 @@ describe("query_syntax (reference.ts)", () => {
   it("every view example of the manual is a case the views suite runs", () => {
     const suite = JSON.parse(readFileSync(fileURLToPath(new URL("../../../../spec/surface/cases/views.json", import.meta.url)), "utf8")) as { cases: { query: string }[] };
     const run = new Set(suite.cases.map((c) => c.query));
-    const views = queries.filter((q) => q.section === "Examples" && !q.query.includes("@") && !NAMED_BLOCK_EXAMPLE.test(q.query) && /\bleads\b|_views\b|md:view/.test(q.query));
+    const views = queries.filter((q) => q.section === "Examples" && !q.query.includes("@") && !NAMED_FENCE_EXAMPLE.test(q.query) && /\bleads\b|_views\b|md:view/.test(q.query));
     expect(views.length).toBeGreaterThanOrEqual(4);
     for (const { line, query } of views) expect(run.has(query), `line ${line}: ${query} is not a views.json case`).toBe(true);
   });
@@ -113,21 +113,21 @@ describe("query_syntax (reference.ts)", () => {
   it("every dereference example of the manual is a case the deref suite runs", () => {
     const suite = JSON.parse(readFileSync(fileURLToPath(new URL("../../../../spec/surface/cases/deref.json", import.meta.url)), "utf8")) as { cases: { query: string }[] };
     const run = new Set(suite.cases.map((c) => c.query));
-    const derefs = queries.filter((q) => q.section === "Examples" && q.query.includes("@") && !NAMED_BLOCK_EXAMPLE.test(q.query));
+    const derefs = queries.filter((q) => q.section === "Examples" && q.query.includes("@") && !NAMED_FENCE_EXAMPLE.test(q.query));
     expect(derefs.length).toBeGreaterThanOrEqual(4);
     for (const { line, query } of derefs) expect(run.has(query), `line ${line}: ${query} is not a deref.json case`).toBe(true);
   });
 
-  // spec/surface §1.6 (6.12): the named-fence examples — every example that
-  // reads `_named_blocks`, `_source` or the `md:named_fence` kind — are over
-  // the `named-blocks` suite's corpus: each is the `query` of a case of
-  // spec/surface/cases/named-blocks.json.
-  it("every named-fence example of the manual is a case the named-blocks suite runs", () => {
-    const suite = JSON.parse(readFileSync(fileURLToPath(new URL("../../../../spec/surface/cases/named-blocks.json", import.meta.url)), "utf8")) as { cases: { query: string }[] };
+  // spec/surface §1.6: the named-fence examples — every example that reads
+  // `_fences`, a fence's `_value` through its bare name, `_source` or the
+  // `md:named_fence` kind — are over the `named-fences` suite's corpus: each
+  // is the `query` of a case of spec/surface/cases/named-fences.json.
+  it("every named-fence example of the manual is a case the named-fences suite runs", () => {
+    const suite = JSON.parse(readFileSync(fileURLToPath(new URL("../../../../spec/surface/cases/named-fences.json", import.meta.url)), "utf8")) as { cases: { query: string }[] };
     const run = new Set(suite.cases.map((c) => c.query));
-    const named = queries.filter((q) => q.section === "Examples" && NAMED_BLOCK_EXAMPLE.test(q.query));
+    const named = queries.filter((q) => q.section === "Examples" && NAMED_FENCE_EXAMPLE.test(q.query));
     expect(named.length).toBeGreaterThanOrEqual(4);
-    for (const { line, query } of named) expect(run.has(query), `line ${line}: ${query} is not a named-blocks.json case`).toBe(true);
+    for (const { line, query } of named) expect(run.has(query), `line ${line}: ${query} is not a named-fences.json case`).toBe(true);
   });
 
   it("every extracted example parses", () => {

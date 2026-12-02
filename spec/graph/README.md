@@ -57,7 +57,7 @@ blanked (`spec/properties` §3.2 defines both; both are length-preserving so
 spans still index the original `raw`) — and skips `code_fence` blocks
 entirely. Code is not prose. The one thing a `code_fence` projects is the
 named fence it declares (§2.1: `md:view` for a view, `md:named_fence` for
-any other), read from its attrs and its body, never from a scan.
+any other), read from its attrs and its contents, never from a scan.
 
 ## 2. Nodes
 
@@ -74,19 +74,26 @@ mask_code(own(b.raw))` (empty for `code_fence`), in this order, all matches:
 | `md:anchor` | `\^([a-zA-Z0-9_-]+)` | the ref | — | `{}` | the match |
 | `md:inline_field` | the bracketed form, then the line form, exactly as `spec/properties` §3.2 | key as written | value trimmed | `{}` | bracketed: the match; line form: from the key to the end of the trimmed value |
 
-| `md:view` | *b* is a `code_fence` whose `attrs.lang` is `oqx` and whose `attrs.info` is exactly `view #<name>`, `<name>` = `[A-Za-z_][A-Za-z0-9_-]*` | `<name>` | the fence's **body** (below) | `{}` | `[0, len(raw))` |
-| `md:named_fence` | *b* is a `code_fence` with an `attrs.lang` whose `attrs.info` is exactly `#<name>` or `<role> #<name>` (`<role>` and `<name>` = `[A-Za-z_][A-Za-z0-9_-]*`), and that is not an `md:view` | `<name>` | — | `{ "lang": <lang> }`, plus `"role": <role>` when the fence states one | `[0, len(raw))` |
+| `md:view` | *b* is a `code_fence` whose `attrs.lang` is `oqx` and whose `attrs.info` is exactly `view #<name>`, `<name>` = `[A-Za-z_][A-Za-z0-9_-]*` | `<name>` | the fence's **contents** (below) | `{ "lang": "oqx", "role": "view" }` | `[0, len(raw))` |
+| `md:named_fence` | *b* is a `code_fence` with an `attrs.lang` whose `attrs.info` is exactly `#<name>` or `<role> #<name>` (`<role>` and `<name>` = `[A-Za-z_][A-Za-z0-9_-]*`), and that is not an `md:view` | `<name>` | the fence's **contents** (below) | `{ "lang": <lang> }`, plus `"role": <role>` when the fence states one | `[0, len(raw))` |
 
-**Named fences (3.2).** A fence whose info string is `<language> #<name>` or
-`<language> <role> #<name>` is a **named fence**: an addressable block of its
-document (`spec/surface` §1.6). The Markdown adapter hands the info string
+**Named fences (3.2; the node carries the contents since 3.3).** A fence
+whose info string is `<language> #<name>` or `<language> <role> #<name>` is
+a **named fence**: an addressable part of its document, exposed as a node
+(`spec/surface` §1.6). The Markdown adapter hands the info string
 over split (`spec/format` §3): `lang` is its first word — any word — and
 `info` the rest, which must be **exactly** `#<name>`, or a role, one space
 and `#<name>`; role and name follow the grammar `[A-Za-z_][A-Za-z0-9_-]*`.
 Each named fence projects **one** declaring node on its block, and which
 kind is decided by its (language, role) pair: the pair `oqx view` is a view
-and projects `md:view` (below); every other pair projects `md:named_fence`,
-carrying the pair in `attrs`. **Only `oqx view` evaluates**: a `view` role
+and projects `md:view` (below); every other pair projects `md:named_fence`.
+**Every fence node carries the same four things, whatever its kind and
+role**: `name`, the declared name; `attrs.lang`, the language word;
+`attrs.role`, the role word, **absent** when the info string has none; and
+`value`, the fence's contents (below). So a view's node has `attrs` =
+`{ "lang": "oqx", "role": "view" }`, `liquid template #card` has
+`{ "lang": "liquid", "role": "template" }` and `liquid #packages` has
+`{ "lang": "liquid" }`. **Only `oqx view` evaluates**: a `view` role
 on another language (`sql view #x`), any other role (`liquid template #x`)
 and no role (`oqx #query`) are inert — the node names the fence and nothing
 is run. Everything else is unnamed and projects nothing: a fence with no
@@ -99,14 +106,14 @@ rest is the format layer's split and never part of `info`, so
 like any other. Two fences declaring one name are two nodes, each on its
 own block, so a duplicate is visible to `nodes { _kind == "md:named_fence" }`.
 The fence stays an ordinary `code_fence` block: its id, `raw`, `text` and
-attrs are untouched.
+attrs are untouched, and the node's `block_id` names it.
 
 **Views (3.1).** A fence whose info string is `oqx view #<name>` — the
 language word, one space, the role `view`, one space, `#` and the name; the
 Markdown adapter hands it over as `lang: "oqx"`, `info: "view #<name>"` —
 **declares a named view** on its document: a name whose value is the result
-of running the body as an OQX query, produced when the name is read
-(`spec/surface` §1.6). This spec owns the declaration only: one `md:view`
+of running the fence's contents as an OQX query, produced when the name is
+read (`spec/surface` §1.6). This spec owns the declaration only: one `md:view`
 node per declaring fence, and no `md:named_fence` node beside it. A
 different case of the role (`oqx View #x`) is another role, hence a named
 fence that is not a view. A name with a hyphen cannot be written as a bare
@@ -115,16 +122,35 @@ OQX name; the query surface reads it through a string key
 views of one name are two nodes, so a duplicate is visible to
 `nodes { _kind == "md:view" }`.
 
-The **body** is the block's `raw` after steps 1–2 of `spec/format` §4.1 and
-nothing else: up to *q* blockquote markers removed from every line after the
-first (*q* = the fence's `blockquote` ancestors), the opening fence line
-dropped, the last line dropped when it is the matching closing fence; the
-remaining lines joined by `\n` (a `\r\n` or `\r` in the source is `\n` in
-the value). Whitespace inside a line is as written — the block's `text`
+The **contents** — the `value` of both kinds — are **exactly the block's
+`_source`** (`spec/surface` §1.2), the same bytes: the authored lines
+between the delimiter lines, cut from the block's `raw` with every line
+ending kept as written.
+
+1. On every line after the first, up to *q* blockquote markers (`[ \t]*>`
+   and at most one space) are removed — *q* is the number of `blockquote`
+   ancestors of the fence.
+2. The opening fence line and its line ending are dropped, and the last line
+   is dropped when it closes the fence: after its leading spaces and tabs,
+   the opener's character at least as many times, then only spaces and tabs.
+   **The line ending before a closing line stays** — it ends the last content
+   line.
+
+Everything else is as written: indentation (a fence in a list item keeps its
+continuation indentation, an indented fence its own), trailing whitespace,
+blank lines, tabs, and the source's line endings — a `\r\n` document has a
+`\r\n` value. An empty fence has the value `""`, never null; an unclosed
+fence's value is everything after the opener and ends where the block's
+`raw` does, with no final line ending. The block's `text` would not do: it
 joins the lines with a space, which would turn a `//` comment into the rest
-of the query — so an unclosed fence's body is everything after the opener, a
-fence in a list item keeps its continuation indentation, and an empty fence
-has the value `""`.
+of a view's query. A view's query text therefore usually ends in a line
+ending, which is whitespace to OQX: the view evaluates exactly as the same
+text without it (`views.json::view-declared`, `::crlf-body`,
+`::view-value-is-the-source-byte-for-byte`;
+`named-fences.json::value-is-the-source-byte-for-byte`, `::value-keeps-crlf`,
+`::value-of-tilde-longer-and-indented-fences`,
+`::value-in-a-blockquote-and-a-list`, `::value-of-an-empty-fence-with-a-role`,
+`::value-without-a-final-newline`).
 
 `![alt](x)` matches `md:link` (the `!` is outside the pattern). A container's
 own text excludes its children, so a feature inside a list item is projected
@@ -136,7 +162,7 @@ once, for the item (before 1.1 also for the list — §8). `md:inline_field` nod
 The two named-fence kinds are a **pure function of a document's stored
 blocks**: for each live `code_fence` block, `attrs` decides the kind, the
 name and the node's attrs; `raw` gives the span (`[0, len(raw))`, bytes)
-and, for a view, the body (with *q* = the block's `blockquote` ancestors);
+and the contents (with *q* = the block's `blockquote` ancestors);
 the block holds at most one such node, so its ordinal is 0 and its id is
 §2.3's over `(doc_id, block_id, kind, 0)`. So these nodes — alone among the
 adapter kinds, whose scans need the parsed tree — are **re-derived without
@@ -147,6 +173,20 @@ their `nodes_fts` entries; equal rows are not touched and no other kind is
 read or written. A repository whose documents were ingested before a kind
 existed gains its nodes this way, with no edit to any document; otherwise a
 document picks them up the next time it is ingested ("Versioning").
+
+**Nodes written before 3.3.** A fence node keeps the shape of the engine
+that wrote it until `rebuild-index` runs or its document is next ingested.
+Before 3.3 an `md:view` node's `value` was the contents with the lines
+joined by `\n` and no final line ending, and its `attrs` was `{}`; an
+`md:named_fence` node's `value` was null. A reader therefore sees, on such a
+repository, a named fence whose `value` is null and a view whose
+`attrs.lang` / `attrs.role` are absent, until the rebuild. **A view
+evaluates the same either way**: an `md:view` node is the pair
+(`oqx`, `view`) by its kind, whatever its `attrs` hold, and the old value is
+the same query text up to line endings, which are whitespace to OQX. The
+rebuild replaces every such row with today's (the derivation differs from
+it), so one `rebuild-index` brings a repository to 3.3 with no edit to any
+document.
 
 ### 2.2 Section nodes
 
@@ -368,12 +408,16 @@ minter). `expect` is the projection after the last step of:
 Suites: `nodes.json` (every kind, spans incl. non-ASCII, ordinal within a
 block, containers, masking, section nodes), `views.json` (3.1: the
 declaring info string and those that declare no view, the name grammar, the
-body — multi-line, in a blockquote, in a list item, unclosed, CRLF, empty —
-duplicates, removal on edit), `named-fences.json` (3.2: language and name,
+contents — multi-line, in a blockquote, in a list item, unclosed, CRLF,
+empty, byte for byte the source — the `lang` and `role` attrs, duplicates,
+removal on edit), `named-fences.json` (3.2: language and name,
 a role, a named `oqx` fence, a view beside a named fence of the same name,
 every unnamed info string, the grammar of name and role, the whitespace
 after the language word, duplicates, tilde and nested fences, unclosed and
-empty fences, renaming and un-naming on edit), `links.json` (each scanner,
+empty fences, renaming and un-naming on edit; 3.3: the contents as `value`
+over every fence shape — blank lines, trailing whitespace, CRLF, tilde,
+longer and indented fences, a blockquote, a list item, an empty fence, no
+final newline), `links.json` (each scanner,
 classification, anchors, images, dedup, inline-field precedence over plain
 links, frontmatter relations incl. arrays and case), `resolve.json`
 (relative paths, root paths, phantoms, self fragments, external minting and
@@ -496,6 +540,22 @@ prevents) is deleted by the next commit to the document.
 
 ## Decisions
 
+- 2026-12-01, graph 3.3: **every fence node carries its contents** — `name`,
+  `attrs.lang`, `attrs.role` (absent with no role word) and `value`, the
+  fence's contents, on `md:view` and `md:named_fence` alike (§2.1). `value`
+  is exactly the block's `_source` (`spec/surface` §1.2): every line ending
+  as written, the last content line's included. Two things moved: an
+  `md:named_fence` node's `value` (null before) is filled, and an `md:view`
+  node's `value` keeps its line endings where it had them joined by `\n`
+  with none at the end, and its `attrs` is `{ lang: "oqx", role: "view" }`
+  where it was `{}`. The two kinds stay — `nodes { _kind == "md:view" }`
+  lists exactly the views. A view evaluates the same query: the trailing
+  line ending is whitespace to OQX. Every case of `views.json` and
+  `named-fences.json` that projects a fence node moved (the `value`, and for
+  a view the `attrs`), each reviewed. Nodes are derived, so a repository
+  indexed before 3.3 holds old-shape fence nodes until `rebuild-index` or
+  the next ingest of each document (§2.4). A change to what a document
+  projects: a minor.
 - 2026-12-01, graph 3.2: **`md:named_fence`** — a `code_fence` whose info
   string is `<language> #<name>` or `<language> <role> #<name>` projects one
   node naming the fence and carrying its language and role (§2.1). A second

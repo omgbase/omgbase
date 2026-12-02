@@ -55,7 +55,7 @@ use rusqlite::params;
 use crate::context::{SOURCE_HANDLES, Target, attributes, reach_throughs};
 use crate::error::{Result, SurfaceError};
 use crate::planner;
-use crate::views::{DATA_HANDLE, NAMED_BLOCKS_HANDLE, NAMED_FENCE_KIND, VIEW_KIND, VIEWS_HANDLE};
+use crate::views::{DATA_HANDLE, FENCES_HANDLE, NAMED_FENCE_KIND, VIEW_KIND, VIEWS_HANDLE};
 
 /// What to do with an unknown bare name on an open kind: record it in `hints`
 /// (every read) or refuse the query (a write selector).
@@ -111,7 +111,7 @@ pub fn handles(t: Target) -> &'static [(&'static str, Target)] {
 }
 
 /// Every engine name of a kind, in the §1.2 table's order: attributes,
-/// reach-throughs, source handles, the views handle and the named-blocks
+/// reach-throughs, source handles, the views handle and the fences
 /// handle (docs), relations —
 /// the list the messages carry and the candidates a nearest match is drawn
 /// from.
@@ -122,7 +122,7 @@ pub fn engine_names(t: Target) -> Vec<&'static str> {
     if t == Target::Docs {
         out.extend(SOURCE_HANDLES);
         out.push(VIEWS_HANDLE);
-        out.push(NAMED_BLOCKS_HANDLE);
+        out.push(FENCES_HANDLE);
     }
     out.extend(relations(t).iter().map(|(n, _)| *n));
     out
@@ -156,6 +156,18 @@ fn reach_through_names(target: Target) -> Vec<String> {
 /// construction (no fuzzy distance), so it is tried before the general
 /// fuzzy match over flat candidates, and wins over any coincidental
 /// substring match among this kind's own authored vocabulary.
+/// Names that are no engine name of a kind but have one certain correction
+/// no spelling distance finds (§1.5): `_named_blocks` on a document is
+/// `_fences` (the nearest match by spelling would be `_blocks`, a different
+/// thing). Tried first, before the reach-through correction and the fuzzy
+/// match.
+fn other_spelling(target: Target, name: &str) -> Option<&'static str> {
+    match (target, name) {
+        (Target::Docs, "_named_blocks") => Some(FENCES_HANDLE),
+        _ => None,
+    }
+}
+
 fn reach_through_suggestion(target: Target, name: &str) -> Option<String> {
     let bare = name.to_lowercase();
     let bare = bare.strip_prefix(['_', '$']).unwrap_or(&bare);
@@ -540,7 +552,7 @@ fn dotted(e: &Expr) -> Option<(&Expr, Vec<Seg<'_>>)> {
 fn kind_of_path(on: Option<RowKind>, path: &[Seg<'_>]) -> Option<Target> {
     let mut cur = on;
     let mut plural = false;
-    // Set when the next segment is the name under `_named_blocks`.
+    // Set when the next segment is the name under `_fences`.
     let mut skip_name = false;
     for (i, &Seg { name, key }) in path.iter().enumerate() {
         let at = cur?;
@@ -564,12 +576,12 @@ fn kind_of_path(on: Option<RowKind>, path: &[Seg<'_>]) -> Option<Target> {
                 if name == "$it" && i == 0 {
                     continue;
                 }
-                // `_named_blocks.<name>` / `_named_blocks["<name>"]` on a
-                // document (§1.6): that name's fence blocks.
-                if t == Target::Docs && name == NAMED_BLOCKS_HANDLE && i + 1 < path.len() {
+                // `_fences.<name>` / `_fences["<name>"]` on a document
+                // (§1.6): that name's fence nodes.
+                if t == Target::Docs && name == FENCES_HANDLE && i + 1 < path.len() {
                     skip_name = true;
                     plural = false;
-                    cur = Some(RowKind::Of(Target::Blocks));
+                    cur = Some(RowKind::Of(Target::Nodes));
                     continue;
                 }
                 let handle = lookup(handles(t), name);
@@ -662,7 +674,7 @@ enum Why {
     Authored,
     /// A name under `_views` no document declares.
     View,
-    /// A name under `_named_blocks` no document declares.
+    /// A name under `_fences` no document declares.
     Fence,
 }
 
@@ -728,10 +740,10 @@ impl Judge<'_> {
                     handle: None,
                 }));
             }
-            // The named-blocks handle (§1.6): the name under it — `.name` or
-            // a string key alike — is a named fence some document declares,
-            // and what follows is read on its block; or the complaint.
-            if target == Target::Docs && *head == NAMED_BLOCKS_HANDLE {
+            // The fences handle (§1.6): the name under it — `.name` or a
+            // string key alike — is a named fence some document declares,
+            // and what follows is read on its node; or the complaint.
+            if target == Target::Docs && *head == FENCES_HANDLE {
                 let Some((first, after)) = rest.split_first() else {
                     return Ok(None);
                 };
@@ -746,7 +758,7 @@ impl Judge<'_> {
                 return if after.is_empty() {
                     Ok(None)
                 } else {
-                    self.judge(Target::Blocks, after)
+                    self.judge(Target::Nodes, after)
                 };
             }
             if let Some(handle) = lookup(handles(target), head) {
@@ -819,20 +831,13 @@ impl Judge<'_> {
         }
         // A bare name some document declares as a named fence — a view or
         // any other — is known (§1.6); whatever follows it
-        // (`leads.customer_status`, `packages._source`) navigates the
-        // member's value. Under `_data` a declared VIEW name is known too
-        // (6.13: views are part of `_data`; a fence that is not a view is
-        // not); under `_frontmatter` / `_inline` the read is the authored
-        // one, which a fence never answers.
+        // (`leads.customer_status`, `packages._value`) navigates the
+        // member's value. Under `_data` it is known too (`_data.<k>` reads
+        // what the bare `<k>` reads); under `_frontmatter` / `_inline` the
+        // read is the authored one, which a fence never answers.
         if target == Target::Docs
-            && handle.is_none()
+            && (handle.is_none() || handle == Some(DATA_HANDLE))
             && self.declared_fences()?.iter().any(|v| v == path[0].name)
-        {
-            return Ok(None);
-        }
-        if target == Target::Docs
-            && handle == Some(DATA_HANDLE)
-            && self.declared_views()?.iter().any(|v| v == path[0].name)
         {
             return Ok(None);
         }
@@ -883,13 +888,13 @@ impl Judge<'_> {
         ))
     }
 
-    /// The hint of a name under the named-blocks handle: `` no document in
-    /// this repository declares a named block `packges`
-    /// (`_named_blocks.packges`); did you mean `packages`? `` — the nearest
-    /// match drawn from the declared fence names alone.
-    fn named_block_hint_message(&self, name: &str) -> Result<String> {
+    /// The hint of a name under the fences handle: `` no document in this
+    /// repository declares a named fence `packges` (`_fences.packges`); did
+    /// you mean `packages`? `` — the nearest match drawn from the declared
+    /// fence names alone.
+    fn fence_hint_message(&self, name: &str) -> Result<String> {
         Ok(format!(
-            "no document in this repository declares a named block `{name}` (`{NAMED_BLOCKS_HANDLE}.{name}`){}",
+            "no document in this repository declares a named fence `{name}` (`{FENCES_HANDLE}.{name}`){}",
             suggestion(name, &self.declared_fences()?)
         ))
     }
@@ -900,7 +905,10 @@ impl Judge<'_> {
     /// correction, then the engine names and the authored keys, so a `_layer`
     /// written for the authored `layer` is pointed at it.
     fn engine_name_error_message(&self, target: Target, name: &str) -> Result<String> {
-        let hint = match reach_through_suggestion(target, name) {
+        let certain = other_spelling(target, name)
+            .map(str::to_owned)
+            .or_else(|| reach_through_suggestion(target, name));
+        let hint = match certain {
             Some(reach) => format!("; did you mean `{reach}`?"),
             None => suggestion(name, &self.candidates(target)?),
         };
@@ -916,7 +924,7 @@ impl Judge<'_> {
     /// name is shown with it — `` no document in this repository carries a
     /// property `x` (`_data.x`); did you mean `y`? `` — and the nearest match
     /// is drawn from the authored keys alone (under `_data`, from the
-    /// authored keys and the declared view names).
+    /// authored keys and the declared fence names, views included).
     fn property_hint_message(
         &self,
         target: Target,
@@ -924,10 +932,10 @@ impl Judge<'_> {
         handle: Option<&str>,
     ) -> Result<String> {
         if let Some(h) = handle {
-            // Under `_data` a view is data too (6.13): its names are candidates.
+            // Under `_data` a named fence is read too: its names are candidates.
             let mut known = self.vocabulary(target)?.list.clone();
             if h == DATA_HANDLE && target == Target::Docs {
-                known.extend(self.declared_views()?.iter().cloned());
+                known.extend(self.declared_fences()?.iter().cloned());
             }
             return Ok(format!(
                 "no {} in this repository carries a property `{name}` (`{h}.{name}`){}",
@@ -1181,7 +1189,7 @@ pub fn check_names(
         }
         let message = match verdict.why {
             Why::View => judge.view_hint_message(&verdict.name)?,
-            Why::Fence => judge.named_block_hint_message(&verdict.name)?,
+            Why::Fence => judge.fence_hint_message(&verdict.name)?,
             _ => judge.property_hint_message(
                 verdict.target,
                 &verdict.name,
@@ -1248,7 +1256,7 @@ mod tests {
         check_names(store, repo, &raw, mode, &VocabularyCache::default()).unwrap_err()
     }
 
-    const DOCS_NAMES: &str = "_id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions";
+    const DOCS_NAMES: &str = "_id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _fences, _blocks, _nodes, _out_links, _in_links, _revisions";
     const BLOCKS_NAMES: &str = "_id, _path, _raw, _hash, _updated_at, _created_at, _doc_id, _type, _name, _text, _source, _attrs, _depth, _ordinal, _doc, _children, _nodes, _out_links, _section";
     const LINKS_NAMES: &str = "_id, _path, _doc_id, _block_id, _via_id, _dst_id, _dst_path, _uri, _field, _dst_kind, _predicate, _provenance, _anchor, _doc, _dst, _block";
     const REVISIONS_NAMES: &str = "_id, _path, _rev, _seq, _doc_id, _commit, _ts, _origin, _actor, _reason, _hash, _is_current, _archived, _doc";

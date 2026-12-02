@@ -91,12 +91,12 @@ describe("the name rule (§1.5, 5.0: a bare name is the author's, an underscore 
   });
 
   it("an underscore name that is no engine name of the kind is filter_invalid naming the kind's engine names, in either mode", () => {
-    const docsErr = "`_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `_nodes`?";
+    const docsErr = "`_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _fences, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `_nodes`?";
     expect(() => checkNames(store, repoId, parse("select _nope from docs"), "hint")).toThrow(docsErr);
     expect(() => checkNames(store, repoId, parse("select _nope from docs"), "refuse")).toThrow(docsErr);
     expect(() => oqxRun(store, repoId, "select _nope from docs")).toThrow(FilterInvalid);
     // the nearest match is drawn from the engine names and the authored keys: a `_kind` written for the authored `kind` is pointed at it
-    expect(() => checkNames(store, repoId, parse("from docs where _kind == \"x\""), "hint")).toThrow("`_kind` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `kind`?");
+    expect(() => checkNames(store, repoId, parse("from docs where _kind == \"x\""), "hint")).toThrow("`_kind` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _fences, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `kind`?");
     expect(() => checkNames(store, repoId, parse("select _tittle from blocks"), "hint")).toThrow("`_tittle` is not an engine name of blocks (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _doc_id, _type, _name, _text, _source, _attrs, _depth, _ordinal, _doc, _children, _nodes, _out_links, _section)");
     // behind a reach-through the name is judged against the reached kind
     expect(() => checkNames(store, repoId, parse("select _doc._nope from blocks"), "hint")).toThrow("`_nope` is not an engine name of docs");

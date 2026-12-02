@@ -147,16 +147,15 @@ never an entry read. There is NO self alias (the 4.x \`doc\`/\`block\`/\`section
 engine's /-rooted location and \`path\` your \`path:\` key; \`_tags\` is your tags ∪ the
 body #hashtags and \`tags\` the authored list alone; \`_title\` the computed title (the
 first H1) and \`title\` your \`title:\`; \`_data.<k>\` ≡ \`<k>\` (the document's DATA: the
-authored values merged with its views — kept for \`entries(_data)\` and to reach an
-authored key that itself starts with \`_\`), \`_frontmatter.<k>\` / \`_inline.<k>\` one
-authored source each, \`_views.<k>\` a view the document declares,
-\`_named_blocks.<k>\` a named code fence as a block (docs: named fences, views — a
-VIEW named \`<k>\` is part of \`_data\`; a named fence that is not a view is a
-definition, not data: the bare \`<k>\` holds its block too, \`_data.<k>\` does not). Same value, same name
+authored values merged with its named fences — kept for \`entries(_data)\` and to
+reach an authored key that itself starts with \`_\`), \`_frontmatter.<k>\` /
+\`_inline.<k>\` one authored source each, \`_views.<k>\` a view the document declares
+(its value), \`_fences.<k>\` a named code fence as a node, never run (docs: named
+fences, views). Same value, same name
 everywhere: a hit's \`_id\` is docs_read's \`_id\` and the \`_id\` argument of blocks_read.
 
   Engine names per kind (attributes | handles | relations):
-    docs    _id _path _raw _hash _updated_at _created_at _title _tags _format | _data _frontmatter _inline _views _named_blocks | _blocks _nodes _out_links _in_links _revisions
+    docs    _id _path _raw _hash _updated_at _created_at _title _tags _format | _data _frontmatter _inline _views _fences | _blocks _nodes _out_links _in_links _revisions
     blocks  _id _path _doc_id _raw _hash _updated_at _created_at _type _name _text _source _attrs _depth _ordinal | _doc | _children _nodes _out_links _section
     nodes   _id _path _doc_id _block_id _kind _name _value _attrs | _doc _block | _blocks _subsections _children
     links   _id _path _doc_id _block_id _via_id _dst_id _dst_path _uri _field _dst_kind _predicate _provenance _anchor | _doc _dst _block | —
@@ -183,45 +182,51 @@ docs:
                        key no identifier spells (\`my-key\`, \`from\`) is read with
                        a string key: \`$it["my-key"]\`, \`meta["created-by"]\`.
   - source handles   = _data.<k> (the document's data: frontmatter, then inline,
-                       then the views named <k> — the same read as the bare key,
-                       but for a named fence that is not a view) / _frontmatter.<k>
-                       / _inline.<k> (one authored source); the whole bag as a
-                       collection via entries(_data) / entries(_frontmatter) /
+                       then the named fences called <k> — exactly the read of
+                       the bare key) / _frontmatter.<k> / _inline.<k> (one
+                       authored source); the whole bag as a collection via
+                       entries(_data) / entries(_frontmatter) /
                        entries(_inline) (see entries()). entries(_data) and a
-                       projected _data list authored keys AND view names, in key
-                       order, and produce every view of the document; _data.<k>
-                       produces the views named <k> alone.
+                       projected _data list authored keys AND named-fence names
+                       (views included), in key order, and produce every view
+                       of the document; _data.<k> produces the views named <k>
+                       alone.
   - named fences     = a code fence whose info string is \`<language> #<name>\` or
-                       \`<language> <role> #<name>\` is a NAMED FENCE, an
-                       addressable block of its document (\`liquid #packages\`,
-                       \`liquid template #card\`, \`sql #totals\`, \`oqx #query\`).
-                       There the bare \`<name>\` reads as that fence's BLOCK — an
-                       ordinary blocks row (\`packages._id\`, \`packages._source\`,
-                       \`packages._attrs.lang\`, every block relation), the same
-                       row \`_blocks\` lists. Nothing is run: only \`oqx view\`
-                       evaluates (views, next); every other language and role
-                       is inert. \`_named_blocks.<name>\` is the block alone, and
-                       reads a VIEW's fence as a block too, without running it
-                       (\`_named_blocks.leads._source\` is the view's query text,
-                       even when the view is broken). A name declared twice is
-                       the list of its blocks in document order. A name an
-                       authored key ALSO defines reads as ONE flat list: the
-                       authored values first, then each fence of that name in
-                       document order — a view's rows, any other fence's block.
-                       A fence that is not a view is a definition, not data:
-                       \`_data.<name>\` holds the authored values and the views,
-                       never a block. entries(_named_blocks) is every named fence of the
-                       document as ($key the name, $it the block). A name with
-                       a hyphen is no bare OQX name and is read through a
-                       string key — \`_named_blocks["open-items"]\` the block
-                       alone, \`$it["open-items"]\` what the bare name would
-                       read. Another document's fence is a member of its row:
-                       @"/a.md"._named_blocks.packages._source,
-                       @"/a.md"._named_blocks["open-items"]._source. Name and role
+                       \`<language> <role> #<name>\` is a NAMED FENCE
+                       (\`liquid #packages\`, \`liquid template #card\`,
+                       \`sql #totals\`, \`oqx #query\`), exposed as a NODE that
+                       carries its contents: \`_name\`, \`_attrs.lang\`,
+                       \`_attrs.role\` (absent with no role word) and \`_value\` —
+                       the lines between the delimiter lines exactly as
+                       written, the block's \`_source\` byte for byte. On its
+                       document the bare \`<name>\` reads as that NODE — an
+                       ordinary nodes row, kind md:named_fence
+                       (\`packages._value\`, \`packages._attrs.lang\`,
+                       \`packages._id\`, \`packages._block\` the code_fence
+                       block), the same row \`_nodes\` lists. Nothing is run:
+                       only \`oqx view\` evaluates (views, next); every other
+                       language and role is inert. \`_fences.<name>\` is the
+                       fence node alone, and for a VIEW its md:view node,
+                       without running it (\`_fences.leads._value\` is the
+                       view's query text, even when the view is broken or
+                       circular). A name declared twice is the list of its
+                       nodes in document order. A name an authored key ALSO
+                       defines reads as ONE flat list: the authored values
+                       first, then each fence of that name in document order
+                       — a view's rows, any other fence's node.
+                       \`_data.<name>\` reads exactly what the bare name reads.
+                       entries(_fences) is every named fence of the document
+                       as ($key the name, $it the node). A name with a hyphen
+                       is no bare OQX name and is read through a string key —
+                       \`_fences["open-items"]\` the node alone,
+                       \`$it["open-items"]\` what the bare name would read.
+                       Another document's fence is a member of its row:
+                       @"/a.md"._fences.packages._value,
+                       @"/a.md"._fences["open-items"]._value. Name and role
                        are \`[A-Za-z_][A-Za-z0-9_-]*\`; any other info string
-                       leaves the fence unnamed. Every named fence that is not
-                       a view is an md:named_fence node (\`_name\`, \`_attrs.lang\`,
-                       \`_attrs.role\`).
+                       leaves the fence unnamed. nodes { _kind ==
+                       "md:named_fence" } lists every named fence that is not
+                       a view.
   - views            = a code fence whose info string is \`oqx view #<name>\` DECLARES
                        a view on its document: there the bare \`<name>\` reads as
                        the result of running the fence's body — an OQX query over
@@ -241,7 +246,8 @@ docs:
                        document order). A view is part of its document's
                        \`_data\`: \`_data.<name>\` reads what the bare name reads
                        (authored values, then the view) and entries(_data)
-                       lists it. \`_views.<name>\` is the view alone,
+                       lists it. \`_views.<name>\` is the view's value alone,
+                       \`_fences.<name>\` its node, not run,
                        \`_frontmatter.<name>\` the authored value alone;
                        entries(_views) is every view of the document as ($key
                        the name, $it the value). The name is \`[A-Za-z_][A-Za-z0-9_-]*\`: one with a
@@ -255,7 +261,8 @@ docs:
                        itself, directly or through others, is \`circular view:
                        /a.md#x -> /b.md#y -> /a.md#x\`; at most 8 nest. Every
                        view is an md:view node: \`_name\` the view, \`_value\` its
-                       query, \`_block_id\` the fence (an ordinary code_fence).
+                       query text, \`_attrs.lang\` "oqx", \`_attrs.role\` "view",
+                       \`_block\` the fence (an ordinary code_fence).
   - attributes       = _id, _path (/-rooted, see Paths), _updated_at (ISO-8601,
                        sorts chronologically), _created_at, _raw (the whole file,
                        frontmatter included), _hash (its sha256, 64 hex), _title
@@ -306,7 +313,10 @@ nodes:
   - attributes       = _id, _path, _doc_id, _block_id (null for a block-less
                        node), _kind (md:task / md:link / md:section / md:view /
                        md:named_fence / yaml:…),
-                       _name, _value, _attrs.
+                       _name, _value, _attrs. A fence node (md:view,
+                       md:named_fence) carries _name, _value (the fence's
+                       contents — its block's _source), _attrs.lang and
+                       _attrs.role.
   - reach-through    = _doc.<key> / _doc._id / _doc._path, _block._type /
                        _block._text / _block._id / _block._path.
   - relations        = _blocks, _children, _subsections (a section node's; the
@@ -696,10 +706,10 @@ text()/where prune the candidate set; only order by reweights.
   docs { select _path, n: leads count where _path == "/sales/sales-package-one.md" }
   docs { select former: ^docs[_path == "/sales/sales-package-one.md"].leads { select _title where customer_status == "former" } limit 1 }
   docs { select v: entries(_views) { name: $key, value: $it } where _path == "/sales/sales-package-one.md" }
-  docs { select _path, src: packages._source where type == "package" }
-  docs { select b: entries(_named_blocks) { name: $key, lang: $it._attrs.lang } where _path == "/sales/sales-package-one.md" }
-  docs { select src: _named_blocks.leads._source where _path == "/sales/sales-package-one.md" }
-  @"/sales/sales-package-one.md"._named_blocks.packages { select _name, _source }
+  docs { select _path, src: packages._value where type == "package" }
+  docs { select f: entries(_fences) { name: $key, lang: $it._attrs.lang } where _path == "/sales/sales-package-one.md" }
+  docs { select src: _fences.leads._value where _path == "/sales/sales-package-one.md" }
+  @"/sales/sales-package-one.md"._fences.packages { select _name, _value }
   @"/sales/sales-package-one.md".leads { select _title where customer_status == "former" }
   docs { select name, who: @customer._title where type == "person" }
   docs { select name, employers: @jobs { @employer._title values } where type == "person" }
@@ -852,7 +862,7 @@ date(due) < date("today").minus(dur("30 days")), _updated_at >= "2026-08-01".
 
 NAMES: a BARE name is YOURS (frontmatter, inline key:: value, a block's attrs); an UNDERSCORE name is the ENGINE's;
 $ is OQX's ($it $key $depth $stop $ordinal). title tags path id are your keys; _title _tags _path _id the engine's.
-  docs _id _path _raw _hash _updated_at _created_at _title _tags _format | _data _frontmatter _inline _views _named_blocks | _blocks _nodes _out_links _in_links _revisions
+  docs _id _path _raw _hash _updated_at _created_at _title _tags _format | _data _frontmatter _inline _views _fences | _blocks _nodes _out_links _in_links _revisions
   blocks _id _path _doc_id _raw _hash _type _name _text _source _attrs _depth _ordinal | _doc | _children _nodes _out_links _section
   nodes _id _path _doc_id _block_id _kind _name _value _attrs | _doc _block | _blocks _subsections _children
   links _id _path _doc_id _block_id _via_id _dst_id _dst_path _uri _dst_kind _predicate _provenance _anchor _field | _doc _dst _block

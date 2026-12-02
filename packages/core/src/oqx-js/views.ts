@@ -20,20 +20,20 @@ import { FilterInvalid } from "../core/filter-invalid.js";
 /** The handle that reads a document's views alone (§1.2): `_views.<name>`, `entries(_views)`. */
 export const VIEWS_HANDLE = "_views";
 
-/** The handle that reads a document's data (§1.2, 6.13): the authored values merged with its views — `_data.<name>`, `entries(_data)`. */
+/** The handle that reads a document's data (§1.2): the authored values merged with its named fences (a view's value, any other fence's node) — `_data.<name>`, `entries(_data)`. */
 export const DATA_HANDLE = "_data";
 
-/** The whole `_data` of a row as a method (§1.2, 6.13). The handle the context
- * hands out is a marker — `_data.<name>` is one read, of that name's views
+/** The whole `_data` of a row as a method (§1.2). The handle the context
+ * hands out is a marker — `_data.<name>` is one read, of that name's fences
  * alone — and a marker cannot tell when it is observed whole, so the runner
  * rewrites every `_data` that is NOT the receiver of a `.name` or a string
  * key (`entries(_data)`, a projected `_data`, `_data != null`, `_data { … }`)
  * to `<row>.__oqx_data_record()` (run.ts) and the context answers the call
- * with the record: every authored key and every view, produced there. */
+ * with the record: every authored key and every named fence, each view produced there. */
 export const DATA_RECORD_METHOD = "__oqx_data_record";
 
-/** The handle that reads a document's named fences as blocks (§1.2, §1.6): `_named_blocks.<name>`, `entries(_named_blocks)` — a view's fence included, never evaluated. */
-export const NAMED_BLOCKS_HANDLE = "_named_blocks";
+/** The handle that reads a document's named fences as nodes (§1.2, §1.6): `_fences.<name>`, `entries(_fences)` — a view's fence included, never evaluated. */
+export const FENCES_HANDLE = "_fences";
 
 /** The statement that lists the names any live document of a repository
  * declares as a named fence — a view included (spec/graph §2.1: the `md:view`
@@ -104,22 +104,21 @@ export function viewErrorMessage(label: string, inner: string): string {
 
 /**
  * Does the query read a name a named fence may answer — the `_views` or
- * `_named_blocks` handle, or any declared fence name (a view's or any other
+ * `_fences` handle, or any declared fence name (a view's or any other
  * named fence's), as a bare name, a `^` name, a member or a string key
  * (`leads`, `^leads`, `_doc.leads`, `_data.leads`, `$it["open-leads"]`) — or,
  * in a repository that declares any named fence, the WHOLE `_data` handle
- * (`entries(_data)`, a projected `_data`), which holds its document's views
- * (6.13)? Judged over every name in the tree, at any depth and whatever row it
+ * (`entries(_data)`, a projected `_data`), which holds its document's named
+ * fences? Judged over every name in the tree, at any depth and whatever row it
  * is read from: conservative (a block attribute that happens to share a
- * fence's name counts; a fence that is not a view counts for the whole
- * `_data`), never wrong. The pushdown planner declines such a query whole
+ * fence's name counts), never wrong. The pushdown planner declines such a query whole
  * (planner.ts): the properties table cannot answer a named fence, and a view
  * read may raise.
  */
 export function readsViewName(q: Query, names: ReadonlySet<string>): boolean {
   let found = false;
   // `_data` read WHOLE (`entries(_data)`, a projected `_data`, `_data != null`)
-  // holds every view of its document (6.13): every `_data` that is not the
+  // holds every named fence of its document: every `_data` that is not the
   // receiver of a `.name` or a string key. Counted, since the traversal meets
   // a handle and the member over it as two nodes.
   let handles = 0;
@@ -131,9 +130,9 @@ export function readsViewName(q: Query, names: ReadonlySet<string>): boolean {
       if (found) return;
       // The whole `_data` as the runner rewrote it (run.ts).
       if (node.kind === "call" && node.name === DATA_RECORD_METHOD) { handles++; return; }
-      // A string key (`$it["open-leads"]`, `_views["open-leads"]`, `_named_blocks["open-items"]`; oqx 0.32) names a member as `.name` does.
+      // A string key (`$it["open-leads"]`, `_views["open-leads"]`, `_fences["open-items"]`; oqx 0.32) names a member as `.name` does.
       if (node.kind !== "ident" && node.kind !== "outer" && node.kind !== "member" && node.kind !== "lookup") return;
-      if (node.name === VIEWS_HANDLE || node.name === NAMED_BLOCKS_HANDLE || names.has(node.name)) found = true;
+      if (node.name === VIEWS_HANDLE || node.name === FENCES_HANDLE || names.has(node.name)) found = true;
       if (node.kind !== "lookup" && node.name === DATA_HANDLE) handles++;
       if ((node.kind === "member" || node.kind === "lookup") && isData(node.recv)) keyed++;
     },

@@ -123,10 +123,10 @@ hashtags in document order; `null` when both are absent) is `_tags`, the engine'
 `/`-rooted location is `_path`. The **source handles** narrow an authored read
 to one provenance: `_data.<k>` is the document's data, whatever produced it —
 the authored values (frontmatter, then inline, by the property rule) merged
-with the views named `<k>` the document declares (surface 6.13; see "Views"
-under `docs`): exactly the read a bare `<k>` performs, so `_data.<k>` ≡ `<k>`,
-except for a name a named fence that is not a view carries, where the bare
-name additionally holds that fence's block — a definition is not data;
+with the named fences called `<k>` the document declares (a view's value,
+any other fence's node; see "Named fences" and "Views" under `docs`):
+exactly the read a bare `<k>` performs, so `_data.<k>` ≡ `<k>` for every
+name;
 `_frontmatter.<k>` / `_inline.<k>` one authored source each — and the one way to
 an authored key whose own name begins with `_` (a bare `_x` is always read as an
 engine name). `entries(_data)` lists every authored top-level key and every
@@ -183,7 +183,7 @@ not aliases, `$`-names, bindings or function names.
 
 | kind | engine attributes | engine handles / relations | bare names |
 | --- | --- | --- | --- |
-| docs | `_id` `_path` `_raw` `_hash` `_updated_at` `_created_at` `_title` `_tags` `_format` | `_data` `_frontmatter` `_inline` `_views` `_named_blocks`; `_blocks` `_nodes` `_out_links` `_in_links` `_revisions` | every authored property (frontmatter + inline) — `title`, `tags`, `id`, `path`, `doc`, `format` included |
+| docs | `_id` `_path` `_raw` `_hash` `_updated_at` `_created_at` `_title` `_tags` `_format` | `_data` `_frontmatter` `_inline` `_views` `_fences`; `_blocks` `_nodes` `_out_links` `_in_links` `_revisions` | every authored property (frontmatter + inline) — `title`, `tags`, `id`, `path`, `doc`, `format` included |
 | blocks | `_id` `_path` `_doc_id` `_raw` `_hash` `_updated_at` `_created_at` `_type` `_name` `_text` `_source` `_attrs` `_depth` `_ordinal` | `_doc`; `_children` `_nodes` `_out_links` `_section` | an `attrs` key (`checked`, `level`, `lang`; `_attrs.<k>` ≡ `<k>`) |
 | nodes | `_id` `_path` `_doc_id` `_block_id` `_kind` `_name` `_value` `_attrs` | `_doc` `_block`; `_blocks` `_subsections` `_children` | an `attrs` key (`checked`, `first_ordinal`, …) |
 | links | `_id` `_path` `_doc_id` `_block_id` `_via_id` `_dst_id` `_dst_path` `_uri` `_field` `_dst_kind` `_predicate` `_provenance` `_anchor` | `_doc` `_dst` `_block` | none (closed) |
@@ -230,17 +230,20 @@ column) so pushed SQL and the in-memory engine agree.
   (5.0): an authored `title:`, `path:`, `id:`, `tags:`, `doc:` or `format:` is
   read by its bare name.
 - **Source handles:** `_data.<k>` (the document's data: frontmatter, then
-  inline, then the views named `<k>` — the read a bare `<k>` performs;
-  `_data.<k>` ≡ `<k>` but for a named fence that is not a view, whose block
-  the bare name alone holds), `_frontmatter.<k>` / `_inline.<k>` (one authored
+  inline, then the named fences called `<k>` — a view's value, any other
+  fence's node — exactly the read a bare `<k>` performs: `_data.<k>` ≡ `<k>`
+  for every name), `_frontmatter.<k>` / `_inline.<k>` (one authored
   source — and the way to an authored key whose own name begins with `_`).
+  Beside them `_views.<k>` reads a view's evaluated value alone and
+  `_fences.<k>` a named fence's node, never evaluated (below).
   `_data.<k>` produces the views named `<k>` alone; the whole `_data` —
   `entries(_data)`, a projected `_data`, any `_data` not followed by a `.name`
   or a string key — produces every view of the document, so a broken view
   raises there and not on a read of another name. The whole bag as a
   collection:
   `entries(_data)` / `entries(_frontmatter)` / `entries(_inline)` (oqx ≥ 0.10) —
-  one entry per top-level key (for `_data`, per authored key and view name),
+  one entry per top-level key (for `_data`, per authored key and named-fence
+  name, views included),
   **in key order** (authored position is not
   indexed), valued by the same scalar-vs-list rule as a bare read, dotted keys
   folded back into a nested value; inside the block `$key` is the key and `$it`
@@ -278,14 +281,20 @@ column) so pushed SQL and the in-memory engine agree.
   also the only self (5.0): the `doc` alias a document once carried is gone, so
   `$it.layer` or the bare `layer` reads a property, and a bare `doc` is an
   authored key.
-- **Named fences** (surface 6.12; `spec/surface` §1.6): a fenced code block
-  whose info string is `<language> #<name>` or `<language> <role> #<name>` —
-  `liquid #packages`, `liquid template #card`, `sql #totals`, `oqx #query` —
-  is a named fence, an addressable block of its document. The name then
-  reads, on that document, as **the fence's block**: an ordinary `blocks`
-  row, the one `_blocks` lists, so `packages._id` is the block's id and every
-  block attribute and relation reads on it. Nothing is run — only the pair
-  `oqx view` evaluates (views, next); every other language and role is inert.
+- **Named fences** (surface 6.12, 6.15; `spec/surface` §1.6): a fenced code
+  block whose info string is `<language> #<name>` or `<language> <role>
+  #<name>` — `liquid #packages`, `liquid template #card`, `sql #totals`,
+  `oqx #query` — is a named fence, exposed as a **node that carries its
+  contents**. Every fence node has the same four things: `_name`,
+  `_attrs.lang`, `_attrs.role` (absent when the info string has no role
+  word) and `_value` — the lines between the delimiter lines exactly as
+  written, byte for byte the block's `_source`. The name then reads, on
+  that document, as **the fence's node**: an ordinary `nodes` row of kind
+  `md:named_fence`, the one `_nodes` lists, so `packages._id` is the node's
+  id, `packages._value` its contents, and `packages._block` the `code_fence`
+  block (`packages._block._source`, `packages._block._id`). Nothing is run —
+  only the pair `oqx view` evaluates (views, next); every other language and
+  role is inert.
 
   ````markdown
   ```liquid #packages
@@ -295,32 +304,34 @@ column) so pushed SQL and the in-memory engine agree.
   ```
   ````
 
-  `docs { select _path, src: packages._source where type == "package" }`
-  reads the template's source from its document, and
-  `@"/sales/sales-package-one.md"._named_blocks.packages { select _name,
-  _source }` from anywhere (`@`, below). **`_named_blocks.<name>`** is the
-  block alone — and reads a *view's* fence as a block too, without running
-  it, so `_named_blocks.leads._source` is a view's query text even when the
-  view is broken or circular. `entries(_named_blocks)` is every named fence
-  of the document as name → block in name order. A name with a hyphen is no
-  bare OQX name and is read through a string key: `_named_blocks["open-items"]`
-  is the block alone, `$it["open-items"]` what the bare name would read, and
-  `@"/sales/sales-package-one.md"._named_blocks["open-items"]._source` reads
-  it across documents. **Collisions** follow the
-  frontmatter/inline rule: one fence alone is its block; a name declared
-  twice is the list of its blocks in document order; a name an authored key
-  also defines is one flat list — the authored values first, then each
-  fence of that name in document order, a view contributing its rows and any
-  other fence its block. A fence that is not a view is a definition, not
-  data: `_data.<name>` holds the authored values and the views of that name
-  and never a block, and `entries(_data)` does not list a name only such a
-  fence carries. The
-  name and the role follow `[A-Za-z_][A-Za-z0-9_-]*`; any other info string
-  leaves the fence unnamed. Every named fence that is not a view is an
-  `md:named_fence` node (`_name`, `_attrs.lang`, `_attrs.role`). A document
-  ingested before this version gains its nodes the next time it is ingested,
-  or all at once from `omg rebuild-index`, which re-derives them from the
-  stored blocks.
+  `docs { select _path, src: packages._value where type == "package" }`
+  reads the template's contents from its document, and
+  `@"/sales/sales-package-one.md"._fences.packages { select _name, _value }`
+  from anywhere (`@`, below). **`_fences.<name>`** is the fence node alone —
+  for a *view* its `md:view` node, never run, so `_fences.leads._value` is a
+  view's query text even when the view is broken or circular.
+  `entries(_fences)` is every named fence of the document as name → node in
+  name order. A name with a hyphen is no bare OQX name and is read through a
+  string key: `_fences["open-items"]` is the node alone, `$it["open-items"]`
+  what the bare name would read, and
+  `@"/sales/sales-package-one.md"._fences["open-items"]._value` reads it
+  across documents. **Collisions** follow the frontmatter/inline rule: one
+  fence alone is its node; a name declared twice is the list of its nodes in
+  document order; a name an authored key also defines is one flat list — the
+  authored values first, then each fence of that name in document order, a
+  view contributing its rows and any other fence its node. **`_data.<name>`
+  reads exactly what the bare name reads**, and `entries(_data)` lists the
+  fence names with the authored keys. So the handles on a document are:
+  `_frontmatter` / `_inline` (authored, one source each), `_views` (view
+  values), `_fences` (fence nodes, never evaluated), and `_data` and the
+  bare names (everything merged). The name and the role follow
+  `[A-Za-z_][A-Za-z0-9_-]*`; any other info string leaves the fence unnamed.
+  `nodes { _kind == "md:named_fence" }` lists every named fence that is not
+  a view. Nodes are written at ingest: a repository indexed by an older
+  engine has fence nodes of the earlier shape (no `_value` on a plain
+  fence, no `_attrs` on a view) until each document is next ingested, or
+  all at once from `omg rebuild-index`, which re-derives them from the
+  stored blocks; views evaluate the same either way.
 - **Views** (surface 6.9; `spec/surface` §1.6): a fenced code block whose info
   string is `oqx view #<name>` declares a view on its document. The name then
   reads, on that document, as the result of running the fence's body as an
@@ -355,14 +366,15 @@ column) so pushed SQL and the in-memory engine agree.
   defines is the view's value; a name an authored key also defines is one
   flat list, authored values first, then the view's rows (a view that is not
   a list is one element); two views of one name contribute in document
-  order. **A view is part of its document's `_data`** (surface 6.13):
+  order. **A view is part of its document's `_data`**:
   `_data.<name>` reads what the bare name reads — the authored values, then
   the view — and evaluates the views of that name alone; `entries(_data)` and
   a projected `_data` list the view names among the authored keys, each with
   its merged value, and evaluate every view of the document. A view whose
   body reads its own name through `_data`, or the whole `_data` of its own
   document, is the cycle error. **`_views.<name>`** is the view alone (and
-  evaluates that view alone), `_frontmatter.<name>` the authored value alone;
+  evaluates that view alone), `_fences.<name>` its node (not run),
+  `_frontmatter.<name>` the authored value alone;
   `entries(_views)` is every
   view of the document as name → value in name order. The name grammar is
   `[A-Za-z_][A-Za-z0-9_-]*`, and a name with a hyphen (`open-leads`) is a
@@ -378,9 +390,8 @@ column) so pushed SQL and the in-memory engine agree.
   without the `view` role is a named fence and runs nothing, and the fence
   stays an ordinary `code_fence` block. Every view is an `md:view` node — `nodes { select
   _path, _name, _value where _kind == "md:view" }` lists them (`_value` is
-  the query, `_block_id` the fence), duplicates included. A document
-  ingested before this version gains its nodes the next time it is ingested,
-  or from `omg rebuild-index`.
+  the query text, `_attrs.lang` `"oqx"`, `_attrs.role` `"view"`, `_block`
+  the fence), duplicates included.
 - **Relations:** `_nodes`, `_blocks`, `_out_links`/`_in_links` (a doc's
   links as rows), `_revisions`. There is no `out`/`in` relation (3.0): the documents at the
   other end of the links are `_out_links distinct { from _dst }` (linked
@@ -1085,13 +1096,13 @@ flattened row — the hit is the parent row, templates read the bound name
   `_field`, multi-segment paths (`meta.id`), the source handles. A bare docs
   name some document declares as a named fence — a view (surface 6.9) or any
   other (6.12) — has no store index either, and a query that reads such a
-  name — or `_views`, or `_named_blocks` — anywhere is not planned at all:
+  name — or `_views`, or `_fences` — anywhere is not planned at all:
   the properties table holds the authored half only, so the in-memory path,
   which merges the fences, answers. `_data.<k>` names `<k>` the same way, so
   for a declared fence name it is not planned either (for any other name it
   is still pushed down as the property read), and the whole `_data`
   (`entries(_data)`, a projected `_data`) is not planned in a repository
-  that declares a named fence: it holds the views (surface 6.13). A dereference (`@x`,
+  that declares a named fence: it holds the fences. A dereference (`@x`,
   surface 6.10) is never pushed down — a `where` that holds one runs in
   memory — and resolves through these same probes on `_id` and `_path`, once
   per distinct address per run. A key lookup (`x["name"]`, surface 6.11) is

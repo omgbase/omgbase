@@ -58,7 +58,7 @@ use crate::names::{UnknownNames, VocabularyCache, check_names};
 use crate::paths::{reference_path, storage_path};
 use crate::planner;
 use crate::views::{
-    DATA_HANDLE, NAMED_BLOCKS_HANDLE, NAMED_FENCE_KIND, VIEW_DEPTH_LIMIT, VIEW_KIND, VIEWS_HANDLE,
+    DATA_HANDLE, FENCES_HANDLE, NAMED_FENCE_KIND, VIEW_DEPTH_LIMIT, VIEW_KIND, VIEWS_HANDLE,
     ViewFrame, ViewRuntime, ViewValue, circular_view_message, declared_fence_names,
     view_depth_message, view_error_message, view_label,
 };
@@ -260,7 +260,7 @@ pub(crate) const REVISION_COLS: &str = "r.rev_id, r.doc_id, r.seq, r.rendered_ha
 pub(crate) const REVISION_FROM: &str =
     "revisions r JOIN docs d ON d.doc_id = r.doc_id JOIN commits c ON c.commit_id = r.commit_id";
 /// The source handles of a document (§1.2): `_data` is the document's data —
-/// the authored values (frontmatter + inline) merged with its views (6.13) —
+/// the authored values (frontmatter + inline) merged with its named fences —
 /// the other two one authored source each.
 pub const SOURCE_HANDLES: [&str; 3] = ["_data", "_frontmatter", "_inline"];
 
@@ -318,9 +318,9 @@ pub const ABSENT_KEY: &str = "__oqx_absent";
 /// the whole record.
 pub const VIEW_METHOD: &str = "__oqx_view";
 
-/// `_data.<name>` as a row method (§1.2, 6.13): `_data` on its own is the
-/// whole bag — every authored key and every view of the document, produced
-/// when it is read — so the runner rewrites the navigation
+/// `_data.<name>` as a row method (§1.2): `_data` on its own is the whole
+/// bag — every authored key and every named fence of the document, each view
+/// produced when it is read — so the runner rewrites the navigation
 /// `<row>._data.<name>` (and `<row>._data["<name>"]`) to
 /// `<row>.__oqx_data("<name>")` ([`crate::query::data_members`]) and this
 /// context answers the call: the authored value of that name merged with the
@@ -1395,7 +1395,10 @@ impl<'a> StoreContext<'a> {
 
     /// A document's named-fence declarations — every one, or those of one
     /// name — views included, in DOCUMENT order. One keyed statement on the
-    /// document's nodes: no fence of any other document is read.
+    /// document's nodes: no fence of any other document is read. Each row
+    /// carries the columns of the `_nodes` relation and of the `nodes` root
+    /// (`n.*` and the document's path), so tagged it is the engine's own
+    /// nodes row ([`Self::fence_node`]).
     fn doc_fence_nodes(
         &self,
         doc_id: &str,
@@ -1406,17 +1409,18 @@ impl<'a> StoreContext<'a> {
             SqlValue::Text(doc_id.to_owned()),
             SqlValue::Text(VIEW_KIND.to_owned()),
             SqlValue::Text(NAMED_FENCE_KIND.to_owned()),
+            SqlValue::Text(path.to_owned()),
         ];
         let rows = match name {
             Some(n) => {
                 params.push(SqlValue::Text(n.to_owned()));
                 self.all(
-                    "SELECT node_id, block_id, kind, name, value, attrs FROM nodes WHERE doc_id = ?1 AND kind IN (?2, ?3) AND name = ?4",
+                    "SELECT n.*, ?4 AS __path FROM nodes n WHERE n.doc_id = ?1 AND n.kind IN (?2, ?3) AND n.name = ?5",
                     &params,
                 )?
             }
             None => self.all(
-                "SELECT node_id, block_id, kind, name, value, attrs FROM nodes WHERE doc_id = ?1 AND kind IN (?2, ?3)",
+                "SELECT n.*, ?4 AS __path FROM nodes n WHERE n.doc_id = ?1 AND n.kind IN (?2, ?3)",
                 &params,
             )?,
         };
@@ -1457,37 +1461,43 @@ impl<'a> StoreContext<'a> {
         Ok(rows)
     }
 
-    /// A named fence's BLOCK: the engine's own blocks row — the columns and
-    /// the tagging of the `_blocks` relation and of the `blocks` root — so
-    /// its `_id` is the block's, every block attribute and relation reads on
-    /// it, and it renders like any row. `None` when the block is gone.
-    fn fence_block(&self, node: &Object, path: &str) -> oqx::Result<Option<Value>> {
-        let id = node
-            .get("block_id")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        Ok(self
-            .one(
-                "SELECT b.*, ?1 AS __path FROM blocks b WHERE b.block_id = ?2 AND b.deleted_at IS NULL",
-                &[SqlValue::Text(path.to_owned()), SqlValue::Text(id.to_owned())],
-            )?
-            .map(|o| Self::tag(o, Target::Blocks)))
+    /// A named fence's NODE: the engine's own nodes row — the columns and
+    /// the tagging of the `_nodes` relation and of the `nodes` root — so its
+    /// `_id` is the node's, every node attribute and relation reads on it
+    /// (`_value`, `_attrs.lang`, `_block`), and it renders like any row.
+    fn fence_node(node: &Object) -> Value {
+        Self::tag(node.clone(), Target::Nodes)
     }
 
     /// What ONE named fence contributes to its document's members: the single
     /// dispatch on its (language, role) pair
     /// ([`omgbase_graph::fence_evaluator`]). The pair that evaluates —
     /// `oqx view` — contributes the view's value; every other named fence is
-    /// inert and contributes its block row (`None`: the block is gone).
-    fn fence_contribution(&self, node: &Object, path: &str) -> oqx::Result<Option<Value>> {
+    /// inert and contributes its node row.
+    fn fence_contribution(&self, node: &Object, path: &str) -> oqx::Result<Value> {
         let text = |k: &str| node.get(k).and_then(Value::as_str).unwrap_or_default();
         let attrs: serde_json::Value =
             serde_json::from_str(text("attrs")).unwrap_or(serde_json::Value::Null);
         let (lang, role) = omgbase_graph::fence_pair_of_node(text("kind"), &attrs);
         match omgbase_graph::fence_evaluator(lang, role) {
-            Some(omgbase_graph::FenceEvaluator::OqxView) => self.view_value(node, path).map(Some),
-            None => self.fence_block(node, path),
+            Some(omgbase_graph::FenceEvaluator::OqxView) => self.view_value(node, path),
+            None => Ok(Self::fence_node(node)),
         }
+    }
+
+    /// What the named fences called `key` contribute to a document's
+    /// members, in document order (the collision rule's fence half, §1.6).
+    /// Only the views of THIS name are produced.
+    fn doc_fence_contributions(
+        &self,
+        doc_id: &str,
+        path: &str,
+        key: &str,
+    ) -> oqx::Result<Vec<Value>> {
+        self.doc_fence_nodes(doc_id, path, Some(key))?
+            .iter()
+            .map(|n| self.fence_contribution(n, path))
+            .collect()
     }
 
     /// A bare name on a document: the authored property, merged with the
@@ -1499,19 +1509,16 @@ impl<'a> StoreContext<'a> {
             return Ok(authored);
         }
         let path = col_str(row, "path");
-        let mut contributions = Vec::new();
-        for node in self.doc_fence_nodes(&doc_id, &path, Some(key))? {
-            if let Some(v) = self.fence_contribution(&node, &path)? {
-                contributions.push(v);
-            }
-        }
-        Ok(merge_views(authored, contributions))
+        Ok(merge_views(
+            authored,
+            self.doc_fence_contributions(&doc_id, &path, key)?,
+        ))
     }
 
-    /// `_named_blocks.<name>` over the fences that declare one name, in
-    /// document order: one fence its block row, several the list of them,
-    /// none absent. A view's fence is its block: nothing is evaluated.
-    fn named_block_value(mut rows: Vec<Value>) -> Value {
+    /// `_fences.<name>` over the fences that declare one name, in document
+    /// order: one fence its node row, several the list of them, none absent.
+    /// A view's fence is its `md:view` node: nothing is evaluated.
+    fn fence_nodes_value(mut rows: Vec<Value>) -> Value {
         match rows.len() {
             0 => Value::Undefined,
             1 => rows.pop().expect("one row"),
@@ -1519,24 +1526,25 @@ impl<'a> StoreContext<'a> {
         }
     }
 
-    /// The `_named_blocks` handle (§1.2): the record name → block(s) of every
-    /// named fence a document declares, in name order — what
-    /// `_named_blocks.<name>` reads a member of, `entries(_named_blocks)`
-    /// lists and a projected `_named_blocks` renders. Nothing is evaluated.
-    fn doc_named_block_bag(&self, doc_id: &str, path: &str) -> oqx::Result<Value> {
+    /// The `_fences` handle (§1.2): the record name → node(s) of every named
+    /// fence a document declares, in name order — what `_fences.<name>` reads
+    /// a member of, `entries(_fences)` lists and a projected `_fences`
+    /// renders. Nothing is evaluated.
+    fn doc_fence_bag(&self, doc_id: &str, path: &str) -> oqx::Result<Value> {
         let mut by_name: std::collections::BTreeMap<String, Vec<Value>> =
             std::collections::BTreeMap::new();
         for node in self.doc_fence_nodes(doc_id, path, None)? {
             let Some(name) = node.get("name").and_then(Value::as_str).map(str::to_owned) else {
                 continue;
             };
-            if let Some(block) = self.fence_block(&node, path)? {
-                by_name.entry(name).or_default().push(block);
-            }
+            by_name
+                .entry(name)
+                .or_default()
+                .push(Self::fence_node(&node));
         }
         let mut out = Object::with_capacity(by_name.len());
         for (name, rows) in by_name {
-            out.insert(name.as_str(), Self::named_block_value(rows));
+            out.insert(name.as_str(), Self::fence_nodes_value(rows));
         }
         Ok(Value::Object(out))
     }
@@ -1760,12 +1768,10 @@ impl<'a> StoreContext<'a> {
         self.doc_prop(doc_id, key, None)
     }
 
-    /// `_data.<name>` (§1.2, 6.13): what the bare `<name>` reads FROM
-    /// AUTHORED VALUES AND VIEWS — the authored value (frontmatter, then
-    /// inline), then each view of that name in document order, by the
-    /// collision rule. A named fence that is not a view is a definition, not
-    /// data: it is no part of `_data` (the bare name additionally holds its
-    /// block). Only the views of THIS name are produced.
+    /// `_data.<name>` (§1.2): exactly what the bare `<name>` reads — the
+    /// authored value (frontmatter, then inline), then each named fence of
+    /// that name in document order (a view's value, any other fence's node),
+    /// by the collision rule. Only the views of THIS name are produced.
     fn doc_data_read(&self, doc_id: &str, path: &str, key: &str) -> oqx::Result<Value> {
         let authored = self.doc_data_authored(doc_id, key)?;
         if !self.fence_names()?.contains(key) {
@@ -1773,27 +1779,28 @@ impl<'a> StoreContext<'a> {
         }
         Ok(merge_views(
             authored,
-            self.doc_view_values(doc_id, path, key)?,
+            self.doc_fence_contributions(doc_id, path, key)?,
         ))
     }
 
-    /// The whole `_data` bag (§1.2, 6.13) as a plain object — what
-    /// `entries(_data)` lists and a projected `_data` renders: the authored
-    /// top-level keys and the view names together, in key order (bytewise,
-    /// the properties table's — a view name takes the place an authored key
-    /// of that spelling would), each once, valued by the authored value
-    /// merged with the views of that name. Every view the document declares
-    /// is produced.
+    /// The whole `_data` bag (§1.2) as a plain object — what `entries(_data)`
+    /// lists and a projected `_data` renders: the authored top-level keys and
+    /// the names of the document's named fences — views and every other —
+    /// together, in key order (bytewise, the properties table's — a fence
+    /// name takes the place an authored key of that spelling would), each
+    /// once, valued by the authored value merged with the fences of that
+    /// name. Every view the document declares is produced; a fence that is
+    /// not a view evaluates nothing.
     fn doc_data_bag(&self, doc_id: &str, path: &str) -> oqx::Result<Value> {
         if self.fence_names()?.is_empty() {
             return self.doc_prop_bag(doc_id, None);
         }
-        let view_names: BTreeSet<String> = self
-            .doc_view_nodes(doc_id, path, None)?
+        let fence_names: BTreeSet<String> = self
+            .doc_fence_nodes(doc_id, path, None)?
             .iter()
             .filter_map(|n| n.get("name").and_then(Value::as_str).map(str::to_owned))
             .collect();
-        if view_names.is_empty() {
+        if fence_names.is_empty() {
             return self.doc_prop_bag(doc_id, None);
         }
         let authored = self.authored_keys(doc_id, None)?;
@@ -1804,7 +1811,7 @@ impl<'a> StoreContext<'a> {
         let keys: BTreeSet<&str> = authored
             .iter()
             .map(String::as_str)
-            .chain(view_names.iter().map(String::as_str))
+            .chain(fence_names.iter().map(String::as_str))
             .collect();
         let mut out = Object::new();
         for key in keys {
@@ -1817,8 +1824,8 @@ impl<'a> StoreContext<'a> {
             } else {
                 Value::Undefined
             };
-            let value = if view_names.contains(top) {
-                merge_views(value, self.doc_view_values(doc_id, path, top)?)
+            let value = if fence_names.contains(top) {
+                merge_views(value, self.doc_fence_contributions(doc_id, path, top)?)
             } else {
                 value
             };
@@ -2857,7 +2864,7 @@ impl DataContext for StoreContext<'_> {
             }
             // The source handles of a document: `_data` is the document's
             // data — the authored values (frontmatter + inline) merged with
-            // its views (6.13), every view produced — the other two one
+            // its named fences, every view produced — the other two one
             // authored source each. (`_data.<name>` never gets here in a
             // repository that declares a fence: the runner rewrites it to the
             // one-name read, [`DATA_METHOD`].)
@@ -2873,11 +2880,11 @@ impl DataContext for StoreContext<'_> {
             if t == Target::Docs && key == VIEWS_HANDLE {
                 return self.doc_view_bag(&col_str(row, "doc_id"), &col_str(row, "path"));
             }
-            // `_named_blocks`: the document's named fences as blocks (§1.6)
-            // — the record name → block(s); `_named_blocks.<name>` is the
-            // ordinary member read of that record.
-            if t == Target::Docs && key == NAMED_BLOCKS_HANDLE {
-                return self.doc_named_block_bag(&col_str(row, "doc_id"), &col_str(row, "path"));
+            // `_fences`: the document's named fences as nodes (§1.6) — the
+            // record name → node(s); `_fences.<name>` is the ordinary member
+            // read of that record.
+            if t == Target::Docs && key == FENCES_HANDLE {
+                return self.doc_fence_bag(&col_str(row, "doc_id"), &col_str(row, "path"));
             }
             // Any other `_name` is no engine name of this kind (the names pass
             // refuses it statically, before any row is read): absent.

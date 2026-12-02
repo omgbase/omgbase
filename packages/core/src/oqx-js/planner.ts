@@ -168,7 +168,7 @@ export class SQLiteQueryPlanner implements QueryPlanner {
     // result, any other fence's block — merged with the authored values,
     // never by the properties table alone; and a view read may raise, which a
     // pushed conjunct that empties the scan would hide. A query that reads
-    // such a name anywhere (or the `_views` / `_named_blocks` handle) runs
+    // such a name anywhere (or the `_views` / `_fences` handle) runs
     // unplanned; the in-memory path merges the fences.
     if (this.readsView(query)) return null;
 

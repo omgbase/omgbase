@@ -42,7 +42,7 @@
 import type { Expr, Follow, Query, ReferenceStep } from "@omgbase/oqx";
 import { references } from "@omgbase/oqx";
 import { ATTRIBUTES, REACH_THROUGHS, SOURCE_HANDLES, type Kind } from "./context.js";
-import { DATA_HANDLE, NAMED_BLOCKS_HANDLE, VIEWS_HANDLE, fenceNamesSql } from "./views.js";
+import { DATA_HANDLE, FENCES_HANDLE, VIEWS_HANDLE, fenceNamesSql } from "./views.js";
 import { FENCE_KINDS, VIEW_KIND } from "../graph/views.js";
 import { ROOTS } from "./root-row.js";
 import { FROM, guards } from "./sql/scan.js";
@@ -77,9 +77,9 @@ const CLOSED: ReadonlySet<Kind> = new Set<Kind>(["links", "revisions"]);
 
 const NOUN: Readonly<Record<Kind, string>> = { docs: "document", blocks: "block", nodes: "node", links: "link", revisions: "revision" };
 
-/** Every engine name of a kind, in the §1.2 table's order: attributes, reach-throughs, source handles, the views handle and the named-blocks handle (docs), relations. */
+/** Every engine name of a kind, in the §1.2 table's order: attributes, reach-throughs, source handles, the views handle and the fences handle (docs), relations. */
 export function engineNames(target: Kind): string[] {
-  return [...ATTRIBUTES[target], ...REACH_THROUGHS[target], ...(target === "docs" ? [...SOURCE_HANDLES, VIEWS_HANDLE, NAMED_BLOCKS_HANDLE] : []), ...Object.keys(RELATIONS[target])];
+  return [...ATTRIBUTES[target], ...REACH_THROUGHS[target], ...(target === "docs" ? [...SOURCE_HANDLES, VIEWS_HANDLE, FENCES_HANDLE] : []), ...Object.keys(RELATIONS[target])];
 }
 
 // ---- vocabulary ------------------------------------------------------------
@@ -300,11 +300,11 @@ function kindOfPath(on: RowKind | null, path: readonly Seg[]): Kind | null {
       continue;
     }
     if (name === "$it" && i === 0) continue;
-    // `_named_blocks.<name>` / `_named_blocks["<name>"]` on a document (§1.6):
-    // that name's fence blocks.
-    if (cur === "docs" && name === NAMED_BLOCKS_HANDLE && i + 1 < path.length) {
+    // `_fences.<name>` / `_fences["<name>"]` on a document (§1.6): that
+    // name's fence nodes.
+    if (cur === "docs" && name === FENCES_HANDLE && i + 1 < path.length) {
       i++;
-      cur = "blocks";
+      cur = "nodes";
       plural = false;
       continue;
     }
@@ -349,7 +349,7 @@ interface Verdict {
   target: Kind;
   /** the dotted name judged (the path after any reach-through or relation) */
   name: string;
-  /** `engine`: an underscore name that is no engine name of the kind; `closed`: a bare name on a kind that carries no authored data; `authored`: a bare name no object of the kind carries; `view`: a name under `_views` no document declares; `fence`: a name under `_named_blocks` no document declares */
+  /** `engine`: an underscore name that is no engine name of the kind; `closed`: a bare name on a kind that carries no authored data; `authored`: a bare name no object of the kind carries; `view`: a name under `_views` no document declares; `fence`: a name under `_fences` no document declares */
   why: "engine" | "closed" | "authored" | "view" | "fence";
   /** the source handle the name was read through (`_data`, `_frontmatter`, `_inline`), when it was */
   handle?: string;
@@ -384,13 +384,13 @@ function judge(store: Store, repoId: string, target: Kind, path: readonly Seg[])
       const under = rest[0]?.key ? rest.slice(1) : rest;
       return under.length === 0 ? null : judge(store, repoId, relation, under);
     }
-    // The named-blocks handle (§1.6): the name under it — `.name` or a string
-    // key alike — is a named fence some document declares, and what follows
-    // is read on its block; or the complaint.
-    if (target === "docs" && head === NAMED_BLOCKS_HANDLE) {
+    // The fences handle (§1.6): the name under it — `.name` or a string key
+    // alike — is a named fence some document declares, and what follows is
+    // read on its node; or the complaint.
+    if (target === "docs" && head === FENCES_HANDLE) {
       if (rest.length === 0) return null;
       if (!declaredFences(store, repoId).includes(rest[0]!.name)) return { target, name: rest[0]!.name, why: "fence" };
-      return rest.length === 1 ? null : judge(store, repoId, "blocks", rest.slice(1));
+      return rest.length === 1 ? null : judge(store, repoId, "nodes", rest.slice(1));
     }
     // Not an engine name of this kind: the closed set is the whole set.
     return { target, name: head, why: "engine" };
@@ -415,12 +415,10 @@ function judgeAuthored(store: Store, repoId: string, target: Kind, path: readonl
   if (k > 0 && v.leaves.has(names.slice(0, k).join("."))) return null;
   // A bare name some document declares as a named fence — a view or any other
   // — is known (§1.6); whatever follows it (`leads.customer_status`,
-  // `packages._source`) navigates the member's value. Under `_data` a declared
-  // VIEW name is known too (6.13: views are part of `_data`; a fence that is
-  // not a view is not); under `_frontmatter` / `_inline` the read is the
-  // authored one, which a fence never answers.
-  if (target === "docs" && handle === undefined && declaredFences(store, repoId).includes(path[0]!.name)) return null;
-  if (target === "docs" && handle === DATA_HANDLE && declaredViews(store, repoId).includes(path[0]!.name)) return null;
+  // `packages._value`) navigates the member's value. Under `_data` it is known
+  // too (`_data.<k>` reads what the bare `<k>` reads); under `_frontmatter` /
+  // `_inline` the read is the authored one, which a fence never answers.
+  if (target === "docs" && (handle === undefined || handle === DATA_HANDLE) && declaredFences(store, repoId).includes(path[0]!.name)) return null;
   return { target, name, why: "authored", ...(handle !== undefined ? { handle } : {}) };
 }
 
@@ -541,10 +539,22 @@ function reachThroughSuggestion(target: Kind, name: string): string | null {
   return null;
 }
 
+/** Names that are no engine name of a kind but have one certain correction no
+ * spelling distance finds (§1.5): `_named_blocks` on a document is `_fences`
+ * (the nearest match by spelling would be `_blocks`, a different thing). Tried
+ * first, before the reach-through correction and the fuzzy match. */
+const OTHER_SPELLINGS: Readonly<Record<Kind, Readonly<Record<string, string>>>> = {
+  docs: { _named_blocks: FENCES_HANDLE },
+  blocks: {},
+  nodes: {},
+  links: {},
+  revisions: {},
+};
+
 /** The error of an unknown engine name: `` `_target` is not an engine name of links (engine names: _id, _path, …); did you mean `_dst_path`? ``
  * — the nearest match drawn, in order, from an exact reach-through correction, then the engine names and the authored keys, so a `_layer` written for the authored `layer` is pointed at it. */
 export function engineNameErrorMessage(store: Store, repoId: string, target: Kind, name: string): string {
-  const reach = reachThroughSuggestion(target, name);
+  const reach = OTHER_SPELLINGS[target][name] ?? reachThroughSuggestion(target, name);
   const hint = reach !== null ? `; did you mean \`${reach}\`?` : suggestion(name, candidates(store, repoId, target));
   return `\`${name}\` is not an engine name of ${target} (engine names: ${engineNames(target).join(", ")})${hint}`;
 }
@@ -557,11 +567,11 @@ export function closedKindErrorMessage(target: Kind, name: string, handle?: stri
 
 /** The hint of an open kind: `` no block in this repository carries a property `preview`; did you mean `_text`? ``.
  * Under a source handle the name is shown with it — `` no document in this repository carries a property `x` (`_data.x`); did you mean `y`? `` —
- * and the nearest match is drawn from the authored keys alone (under `_data`, from the authored keys and the declared view names). */
+ * and the nearest match is drawn from the authored keys alone (under `_data`, from the authored keys and the declared fence names, views included). */
 export function propertyHintMessage(store: Store, repoId: string, target: Kind, name: string, handle?: string): string {
   if (handle !== undefined) {
-    // Under `_data` a view is data too (6.13): its names are candidates.
-    const known = handle === DATA_HANDLE && target === "docs" ? [...vocabularyOf(store, repoId, target).list, ...declaredViews(store, repoId)] : vocabularyOf(store, repoId, target).list;
+    // Under `_data` a named fence is read too: its names are candidates.
+    const known = handle === DATA_HANDLE && target === "docs" ? [...vocabularyOf(store, repoId, target).list, ...declaredFences(store, repoId)] : vocabularyOf(store, repoId, target).list;
     return `no ${NOUN[target]} in this repository carries a property \`${name}\` (\`${handle}.${name}\`)${suggestion(name, known)}`;
   }
   return `no ${NOUN[target]} in this repository carries a property \`${name}\`${suggestion(name, candidates(store, repoId, target))}`;
@@ -572,9 +582,9 @@ export function viewHintMessage(store: Store, repoId: string, name: string): str
   return `no document in this repository declares a view \`${name}\` (\`${VIEWS_HANDLE}.${name}\`)${suggestion(name, declaredViews(store, repoId))}`;
 }
 
-/** The hint of a name under the named-blocks handle: `` no document in this repository declares a named block `packges` (`_named_blocks.packges`); did you mean `packages`? `` — the nearest match drawn from the declared fence names alone. */
-export function namedBlockHintMessage(store: Store, repoId: string, name: string): string {
-  return `no document in this repository declares a named block \`${name}\` (\`${NAMED_BLOCKS_HANDLE}.${name}\`)${suggestion(name, declaredFences(store, repoId))}`;
+/** The hint of a name under the fences handle: `` no document in this repository declares a named fence `packges` (`_fences.packges`); did you mean `packages`? `` — the nearest match drawn from the declared fence names alone. */
+export function fenceHintMessage(store: Store, repoId: string, name: string): string {
+  return `no document in this repository declares a named fence \`${name}\` (\`${FENCES_HANDLE}.${name}\`)${suggestion(name, declaredFences(store, repoId))}`;
 }
 
 // ---- the pass --------------------------------------------------------------
@@ -611,7 +621,7 @@ export function checkNames(store: Store, repoId: string, raw: Query, mode: Unkno
     if (verdict.why === "engine") throw new FilterInvalid(engineNameErrorMessage(store, repoId, verdict.target, verdict.name), "OQX");
     if (verdict.why === "closed") throw new FilterInvalid(closedKindErrorMessage(verdict.target, verdict.name, verdict.handle), "OQX");
     const message = verdict.why === "view" ? viewHintMessage(store, repoId, verdict.name)
-      : verdict.why === "fence" ? namedBlockHintMessage(store, repoId, verdict.name)
+      : verdict.why === "fence" ? fenceHintMessage(store, repoId, verdict.name)
       : propertyHintMessage(store, repoId, verdict.target, verdict.name, verdict.handle);
     if (mode === "refuse") throw new FilterInvalid(message, "OQX");
     if (!seen.has(message)) {

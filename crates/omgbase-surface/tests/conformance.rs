@@ -923,7 +923,7 @@ fn a_dereference_looks_each_address_up_once_per_run() {
     );
 }
 
-// ---- named fences (spec/surface §1.6, 6.12) -----------------------------------------------
+// ---- named fences (spec/surface §1.6) ------------------------------------------------------
 
 /// A code fence with the info string `info`.
 fn info_fence(info: &str, body: &str) -> String {
@@ -972,9 +972,10 @@ fn fences_store() -> (Store, String) {
 }
 
 /// A bare docs name some document declares as a named fence is that fence's
-/// block merged with the authored value — never the properties table alone.
-/// The planner stands aside for a query that reads such a name (or
-/// `_named_blocks`) and the store index offers none; the block attributes
+/// node (a view's value) merged with the authored value — never the
+/// properties table alone — and `_data.<name>` reads the same. The planner
+/// stands aside for a query that reads such a name (or `_fences`) and the
+/// store index offers none; the block attributes
 /// `_name` / `_source` stay residual beside a pushed conjunct. Planned must
 /// equal in-memory; the answers pinned at the end are the ones the
 /// properties table would get WRONG. Port of the reference's "named fences"
@@ -986,22 +987,24 @@ fn planned_equals_in_memory_over_named_fences() {
         "docs { select _path where card == \"plain\" }",
         "docs { select _path where type == \"note\" and card == \"plain\" }",
         "docs { select _path, n: packages count where type == \"package\" }",
-        "docs { select _path, src: packages._source where type == \"package\" }",
-        "docs { select _path, d: _data.packages, b: _named_blocks.packages._id, p: packages where type == \"mixed\" }",
+        "docs { select _path, src: packages._value where type == \"package\" }",
+        "docs { select _path, d: _data.packages, b: _fences.packages._id, p: packages where type == \"mixed\" }",
         "docs { select _path where _data.card == \"plain\" order by _path }",
         "docs { select _path where packages count == 3 }",
         "docs { select _path, hit: ^docs count { where card == \"plain\" } where type == \"note\" }",
         "docs { select _path, same: ^docs { select _path values where card == ^card } where type == \"note\" }",
-        "blocks { select _path, src: _doc.card._source where _type == \"heading\" and _doc.type == \"package\" }",
+        "blocks { select _path, src: _doc.card._value where _type == \"heading\" and _doc.type == \"package\" }",
         "blocks { select _path, _name where _type == \"code_fence\" and _name == \"card\" order by _path }",
         "blocks { select _path, _name where _type == \"code_fence\" and _source.contains(\"title\") order by _path }",
         "docs count { where has(packages) }",
-        "docs exists { where _named_blocks.card._name == \"card\" }",
-        "docs { select _path where type != \"nope\" order by card._source, _path }",
+        "docs exists { where _fences.card._name == \"card\" }",
+        "docs { select _path where _data.packages count == 3 }",
+        "docs { select _path where type == \"mixed\" and _data[\"packages\"] count == 3 }",
+        "docs { select _path where type != \"nope\" order by card._value, _path }",
         "nodes { select _path, _name where _kind == \"md:named_fence\" order by _path, _name }",
         "docs { select _path where $it[\"card\"] == \"plain\" }",
         "docs { select _path where type == \"mixed\" and $it[\"packages\"] count == 3 }",
-        "docs { select _path, b: _named_blocks[\"card\"]._id where type == \"package\" }",
+        "docs { select _path, b: _fences[\"card\"]._id where type == \"package\" }",
     ];
     let mut failures = Vec::new();
     for q in queries {
@@ -1036,14 +1039,19 @@ fn planned_equals_in_memory_over_named_fences() {
             .map(|h| h["_path"].as_str().expect("_path").to_owned())
             .collect()
     };
-    // /mixed.md authors `card: plain`, but its bare `card` is `["plain", <block>]`.
+    // /mixed.md authors `card: plain`, but its bare `card` is `["plain", <node>]`.
     assert_eq!(
         paths("docs { select _path where card == \"plain\" }"),
         ["/notes/plain.md"]
     );
+    // `_data.card` reads what the bare `card` reads.
     assert_eq!(
         paths("docs { select _path where _data.card == \"plain\" order by _path }"),
-        ["/mixed.md", "/notes/plain.md"]
+        ["/notes/plain.md"]
+    );
+    assert_eq!(
+        paths("docs { select _path where _data.packages count == 3 }"),
+        ["/mixed.md"]
     );
     assert_eq!(
         paths("docs { select _path where packages count == 3 }"),
@@ -1061,4 +1069,66 @@ fn planned_equals_in_memory_over_named_fences() {
         ),
         ["/mixed.md", "/package.md"]
     );
+}
+
+/// `spec/graph` §2.4: a repository indexed before graph 3.3 holds fence nodes
+/// of the old shape until `rebuild-index` or the next ingest of each
+/// document — a view's `value` is its body with lines joined by `\n` and no
+/// final line ending, its `attrs` is `{}`; a plain fence's `value` is null. A
+/// view evaluates the same either way; the rebuild writes today's shape.
+#[test]
+fn a_view_node_of_the_old_shape_evaluates_identically() {
+    let mut store = Store::open_in_memory_with_capabilities(
+        Box::new(SequentialMinter::new()),
+        omgbase_store::Capabilities::standard_from_env().expect("OMGBASE_CAPABILITIES"),
+    )
+    .expect("store");
+    let repo = store.create_repo("old-shape").expect("repo");
+    let board = "# Board\r\n\r\n```oqx view #leads\r\ndocs {\r\n  where type == \"contact\"\r\n}\r\n```\r\n\r\n```liquid template #card\r\nx\r\n```\r\n";
+    let items = [
+        BatchItem::observed("board.md", board),
+        BatchItem::observed("contacts/ada.md", "---\ntype: contact\n---\n# Ada\n"),
+    ];
+    store
+        .observe_batch(&repo, &items, CORPUS_TS, &Config::default())
+        .expect("observed");
+    let q = "docs { select n: leads count, paths: leads { _path values }, d: _data.leads count, card: card._attrs.lang where _path == \"/board.md\" }";
+    let texts = "docs { select v: _fences.leads._value, c: _fences.card._value, lang: _fences.leads._attrs.lang where _path == \"/board.md\" }";
+    let hits = |store: &Store, q: &str| -> serde_json::Value {
+        run(store, &repo, q, 10, None, false)
+            .expect("runs")
+            .to_json()["hits"]
+            .clone()
+    };
+    let now = hits(&store, q);
+    assert_eq!(now[0]["n"], 1);
+    assert_eq!(now[0]["paths"], serde_json::json!(["/contacts/ada.md"]));
+    assert_eq!(now[0]["card"], "liquid");
+    let shaped = hits(&store, texts);
+    assert_eq!(
+        shaped[0]["v"],
+        "docs {\r\n  where type == \"contact\"\r\n}\r\n"
+    );
+    assert_eq!(shaped[0]["c"], "x\r\n");
+    assert_eq!(shaped[0]["lang"], "oqx");
+    store
+        .conn()
+        .execute(
+            "UPDATE nodes SET value = ?1, attrs = '{}' WHERE kind = 'md:view'",
+            ["docs {\n  where type == \"contact\"\n}"],
+        )
+        .expect("old view shape");
+    store
+        .conn()
+        .execute_batch("UPDATE nodes SET value = NULL WHERE kind = 'md:named_fence'")
+        .expect("old fence shape");
+    assert_eq!(hits(&store, q), now);
+    let old = hits(&store, texts);
+    assert_eq!(old[0]["v"], "docs {\n  where type == \"contact\"\n}");
+    assert_eq!(old[0]["c"], serde_json::Value::Null);
+    store
+        .rebuild_index(omgbase_store::RebuildTarget::All)
+        .expect("rebuild");
+    assert_eq!(hits(&store, texts), shaped);
+    assert_eq!(hits(&store, q), now);
 }

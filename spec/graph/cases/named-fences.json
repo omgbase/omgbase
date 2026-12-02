@@ -3,7 +3,7 @@
   "cases": [
     {
       "name": "language-and-name",
-      "notes": "`<language> #<name>`: a named fence. One `md:named_fence` node, `name` the name, `value` null, `attrs.lang` the language word, the span the whole block.",
+      "notes": "`<language> #<name>`: a named fence. One `md:named_fence` node, `name` the name, `value` the fence's contents (the last content line's ending included), `attrs.lang` the language word and no `attrs.role`, the span the whole block.",
       "steps": [
         {
           "observe": {
@@ -40,7 +40,7 @@
             "block_id": "b_1",
             "kind": "md:named_fence",
             "name": "packages",
-            "value": null,
+            "value": "{% for p in packages %}{{ p.title }}{% endfor %}\n",
             "span_start": 0,
             "span_end": 72,
             "attrs": {
@@ -55,7 +55,7 @@
     },
     {
       "name": "language-role-and-name",
-      "notes": "`<language> <role> #<name>`: the role is kept on the node (`attrs.role`). Only `oqx view` evaluates; `liquid template`, `sql view` and `oqx example` are inert named fences.",
+      "notes": "`<language> <role> #<name>`: the role is kept on the node (`attrs.role`), beside `attrs.lang`, `name` and `value`. Only `oqx view` evaluates; `liquid template`, `sql view` and `oqx example` are inert named fences.",
       "steps": [
         {
           "observe": {
@@ -77,7 +77,7 @@
             "block_id": "b_2",
             "kind": "md:named_fence",
             "name": "sample",
-            "value": null,
+            "value": "docs count\n",
             "span_start": 0,
             "span_end": 37,
             "attrs": {
@@ -91,7 +91,7 @@
             "block_id": "b_1",
             "kind": "md:named_fence",
             "name": "totals",
-            "value": null,
+            "value": "select 1\n",
             "span_start": 0,
             "span_end": 32,
             "attrs": {
@@ -105,7 +105,7 @@
             "block_id": "b_0",
             "kind": "md:named_fence",
             "name": "packages",
-            "value": null,
+            "value": "x\n",
             "span_start": 0,
             "span_end": 34,
             "attrs": {
@@ -143,7 +143,7 @@
             "block_id": "b_0",
             "kind": "md:named_fence",
             "name": "query",
-            "value": null,
+            "value": "docs count\n",
             "span_start": 0,
             "span_end": 28,
             "attrs": {
@@ -158,7 +158,7 @@
     },
     {
       "name": "view-is-not-also-a-named-fence-node",
-      "notes": "`oqx view #leads` projects its `md:view` node alone: one declaring node per named fence.",
+      "notes": "`oqx view #leads` projects its `md:view` node alone: one declaring node per named fence. It carries the same four things as any fence node: `name`, `value`, `attrs.lang` = `oqx`, `attrs.role` = `view`.",
       "steps": [
         {
           "observe": {
@@ -180,10 +180,13 @@
             "block_id": "b_0",
             "kind": "md:view",
             "name": "leads",
-            "value": "docs count",
+            "value": "docs count\n",
             "span_start": 0,
             "span_end": 33,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           },
           {
             "node_id": "n_dc3ff97c1dbc",
@@ -191,7 +194,7 @@
             "block_id": "b_1",
             "kind": "md:named_fence",
             "name": "leads",
-            "value": null,
+            "value": "x\n",
             "span_start": 0,
             "span_end": 22,
             "attrs": {
@@ -251,7 +254,7 @@
             "block_id": "b_2",
             "kind": "md:named_fence",
             "name": "Shout",
-            "value": null,
+            "value": "x\n",
             "span_start": 0,
             "span_end": 30,
             "attrs": {
@@ -265,7 +268,7 @@
             "block_id": "b_1",
             "kind": "md:named_fence",
             "name": "_x9",
-            "value": null,
+            "value": "x\n",
             "span_start": 0,
             "span_end": 17,
             "attrs": {
@@ -278,7 +281,7 @@
             "block_id": "b_0",
             "kind": "md:named_fence",
             "name": "open-leads",
-            "value": null,
+            "value": "x\n",
             "span_start": 0,
             "span_end": 27,
             "attrs": {
@@ -315,7 +318,7 @@
             "block_id": "b_2",
             "kind": "md:named_fence",
             "name": "n",
-            "value": null,
+            "value": "b\n",
             "span_start": 0,
             "span_end": 15,
             "attrs": {
@@ -328,7 +331,7 @@
             "block_id": "b_0",
             "kind": "md:named_fence",
             "name": "n",
-            "value": null,
+            "value": "a\n",
             "span_start": 0,
             "span_end": 18,
             "attrs": {
@@ -343,7 +346,7 @@
     },
     {
       "name": "tilde-and-nested",
-      "notes": "A tilde fence, a fence in a blockquote and a fence in a list item are named like any other.",
+      "notes": "A tilde fence, a fence in a blockquote and a fence in a list item are named like any other; `value` is each one's contents (the quote markers are not the fence's).",
       "steps": [
         {
           "observe": {
@@ -365,7 +368,7 @@
             "block_id": "b_2",
             "kind": "md:named_fence",
             "name": "q",
-            "value": null,
+            "value": "x\n",
             "span_start": 0,
             "span_end": 22,
             "attrs": {
@@ -378,7 +381,7 @@
             "block_id": "b_6",
             "kind": "md:named_fence",
             "name": "li",
-            "value": null,
+            "value": "  x\n",
             "span_start": 0,
             "span_end": 23,
             "attrs": {
@@ -391,7 +394,7 @@
             "block_id": "b_0",
             "kind": "md:named_fence",
             "name": "t",
-            "value": null,
+            "value": "x\n",
             "span_start": 0,
             "span_end": 19,
             "attrs": {
@@ -406,7 +409,7 @@
     },
     {
       "name": "unclosed-and-empty",
-      "notes": "An unclosed fence and an empty one are named; the node carries no body.",
+      "notes": "An unclosed fence and an empty one are named. The unclosed fence's `value` runs to the end of the document (no final line ending: the block's raw has none); the empty fence's is the empty string, not null.",
       "steps": [
         {
           "observe": {
@@ -428,7 +431,7 @@
             "block_id": "b_1",
             "kind": "md:named_fence",
             "name": "u",
-            "value": null,
+            "value": "runs to the end",
             "span_start": 0,
             "span_end": 28,
             "attrs": {
@@ -441,7 +444,7 @@
             "block_id": "b_0",
             "kind": "md:named_fence",
             "name": "e",
-            "value": null,
+            "value": "",
             "span_start": 0,
             "span_end": 16,
             "attrs": {
@@ -489,7 +492,7 @@
             "block_id": "b_0",
             "kind": "md:named_fence",
             "name": "new",
-            "value": null,
+            "value": "x\n",
             "span_start": 0,
             "span_end": 20,
             "attrs": {
@@ -526,7 +529,7 @@
             "block_id": "b_2",
             "kind": "md:named_fence",
             "name": "z",
-            "value": null,
+            "value": "x\n",
             "span_start": 0,
             "span_end": 25,
             "attrs": {
@@ -540,7 +543,7 @@
             "block_id": "b_1",
             "kind": "md:named_fence",
             "name": "y",
-            "value": null,
+            "value": "x\n",
             "span_start": 0,
             "span_end": 18,
             "attrs": {
@@ -553,9 +556,299 @@
             "block_id": "b_0",
             "kind": "md:named_fence",
             "name": "x",
-            "value": null,
+            "value": "x\n",
             "span_start": 0,
             "span_end": 19,
+            "attrs": {
+              "lang": "liquid"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "value-is-the-source-byte-for-byte",
+      "notes": "`value` is exactly the block's `_source` (`spec/surface` §1.2): indentation, a blank line, trailing whitespace and a tab are kept as written, and the last content line keeps its line ending.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```liquid #multiline\nfirst\n\n  indented\ntrailing space   \n\ttabbed\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "multiline",
+            "value": "first\n\n  indented\ntrailing space   \n\ttabbed\n",
+            "span_start": 0,
+            "span_end": 68,
+            "attrs": {
+              "lang": "liquid"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "value-keeps-crlf",
+      "notes": "Line endings are the source's own: a CRLF document's fence has a CRLF `value`, the final one included.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "# CRLF\r\n\r\n```liquid #crlf\r\nline one\r\n  line two\r\n\r\n```\r\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "CRLF",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 1
+            }
+          },
+          {
+            "node_id": "n_dc3ff97c1dbc",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "crlf",
+            "value": "line one\r\n  line two\r\n\r\n",
+            "span_start": 0,
+            "span_end": 44,
+            "attrs": {
+              "lang": "liquid"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "value-of-tilde-longer-and-indented-fences",
+      "notes": "A tilde fence that holds a backtick run, a four-backtick fence that holds a whole inner fence, a fence indented two columns (its indentation is kept) and a closer followed by spaces: the delimiter lines alone are dropped.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "~~~liquid #tilde\na\n```\nb\n~~~\n\n````liquid #long\n```\ninner fence\n```\n````\n\n  ```liquid #indented\n  two in\n    four in\n  ```\n\n```liquid #closer_spaces\nx\n```   \n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_170636bb01f1",
+            "doc_id": "d_0",
+            "block_id": "b_2",
+            "kind": "md:named_fence",
+            "name": "indented",
+            "value": "  two in\n    four in\n",
+            "span_start": 0,
+            "span_end": 46,
+            "attrs": {
+              "lang": "liquid"
+            }
+          },
+          {
+            "node_id": "n_dc3ff97c1dbc",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "long",
+            "value": "```\ninner fence\n```\n",
+            "span_start": 0,
+            "span_end": 41,
+            "attrs": {
+              "lang": "liquid"
+            }
+          },
+          {
+            "node_id": "n_e14d449c6384",
+            "doc_id": "d_0",
+            "block_id": "b_3",
+            "kind": "md:named_fence",
+            "name": "closer_spaces",
+            "value": "x\n",
+            "span_start": 0,
+            "span_end": 33,
+            "attrs": {
+              "lang": "liquid"
+            }
+          },
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "tilde",
+            "value": "a\n```\nb\n",
+            "span_start": 0,
+            "span_end": 28,
+            "attrs": {
+              "lang": "liquid"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "value-in-a-blockquote-and-a-list",
+      "notes": "In a blockquote the quote markers are removed from `value`; in a list item the continuation indentation stays, as in `_source`.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "> ```liquid #quoted\n> in a quote\n>   keeps indentation\n> ```\n\n- item\n\n  ```liquid #listed\n  in a list\n    deeper\n  ```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_045e953a9f03",
+            "doc_id": "d_0",
+            "block_id": "b_5",
+            "kind": "md:named_fence",
+            "name": "listed",
+            "value": "  in a list\n    deeper\n",
+            "span_start": 0,
+            "span_end": 46,
+            "attrs": {
+              "lang": "liquid"
+            }
+          },
+          {
+            "node_id": "n_dc3ff97c1dbc",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "quoted",
+            "value": "in a quote\n  keeps indentation\n",
+            "span_start": 0,
+            "span_end": 58,
+            "attrs": {
+              "lang": "liquid"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "value-of-an-empty-fence-with-a-role",
+      "notes": "An empty fence's `value` is `\"\"` whatever its role; `attrs` still carries `lang` and `role`.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```liquid template #empty\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "empty",
+            "value": "",
+            "span_start": 0,
+            "span_end": 29,
+            "attrs": {
+              "lang": "liquid",
+              "role": "template"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "value-without-a-final-newline",
+      "notes": "An unterminated fence at the end of a document with no final newline: `value` ends where the document does.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```liquid #tail\nno final newline"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "tail",
+            "value": "no final newline",
+            "span_start": 0,
+            "span_end": 32,
             "attrs": {
               "lang": "liquid"
             }

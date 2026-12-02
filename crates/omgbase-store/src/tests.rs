@@ -1700,6 +1700,20 @@ fn rebuild_index_re_derives_named_fence_nodes_from_stored_blocks() {
         .unwrap();
     store.rebuild_index(RebuildTarget::All).unwrap();
     assert_eq!(rows(&store, FENCES), before);
+    // The shape an engine before graph 3.3 wrote — a view's `value` without
+    // its final line ending and `attrs` `{}`, a plain fence's `value` null —
+    // is repaired to today's: every fence node carries its contents, its
+    // language and its role.
+    store
+        .conn()
+        .execute_batch(
+            "UPDATE nodes SET value = rtrim(value, char(10)), attrs = '{}' WHERE kind = 'md:view';
+             UPDATE nodes SET value = NULL WHERE kind = 'md:named_fence'",
+        )
+        .unwrap();
+    assert_ne!(rows(&store, FENCES), before);
+    store.rebuild_index(RebuildTarget::All).unwrap();
+    assert_eq!(rows(&store, FENCES), before);
     store
         .conn()
         .execute_batch("DELETE FROM nodes WHERE kind = 'md:named_fence'")

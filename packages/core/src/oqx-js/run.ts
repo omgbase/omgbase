@@ -198,12 +198,12 @@ export function foldDates(e: Expr): Expr {
   return build.lit(dateMethod(e.name, e.recv.value, args).value as string | number | null);
 }
 
-// The whole `_data` (spec/surface §1.2, 6.13). `_data.<name>` and
-// `_data["<name>"]` read one name — the authored value and the views of THAT
-// name — through the handle the context hands out, a marker. Every other
+// The whole `_data` (spec/surface §1.2). `_data.<name>` and
+// `_data["<name>"]` read one name — the authored value and the fences of THAT
+// name (its views alone are produced) — through the handle the context hands out, a marker. Every other
 // `_data` is the bag observed whole — `entries(_data)`, a projected `_data`,
 // `_data != null`, the receiver of a block — which is every authored key and
-// every view of the document, produced where it is read: rewritten to
+// every named fence of the document, each view produced where it is read: rewritten to
 // `<row>.__oqx_data_record()`, the row being the scope's (`_data` → `$it`,
 // `^_data` → `^$it`) or whatever `_data` was navigated from (`_doc._data` →
 // `_doc`). `transform` maps children first, so a `_data` under a `.name` or a

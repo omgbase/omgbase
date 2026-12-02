@@ -15,6 +15,7 @@ import { SQLiteQueryPlanner } from "./planner.js";
 import { oqxRun } from "./run.js";
 import { newViewRuntime, readsViewName, VIEW_DEPTH_LIMIT } from "./views.js";
 import { viewName } from "../graph/views.js";
+import { rebuildIndex } from "../core/store/rebuild.js";
 import "../format/index.js";
 
 const fence = (name: string, body: string): string => "```oqx view #" + name + "\n" + body + "\n```\n";
@@ -50,7 +51,7 @@ describe("named views", () => {
 
   it("readsViewName sees a name at any depth, as a bare name, an outer name or a member, and the handle", () => {
     const names = new Set(["leads"]);
-    for (const q of ['docs { leads count > 0 }', 'docs { select n: _blocks count { ^leads count > 0 } }', 'blocks { _doc.leads count > 0 }', 'docs { select _data.leads }', 'docs { select x: _views.other }', 'docs { order by leads count }', 'docs { select x: $it["leads"] }', 'docs { select x: _views["other"] }']) {
+    for (const q of ['docs { leads count > 0 }', 'docs { select n: _blocks count { ^leads count > 0 } }', 'blocks { _doc.leads count > 0 }', 'docs { select _data.leads }', 'docs { select x: _views.other }', 'docs { order by leads count }', 'docs { select x: $it["leads"] }', 'docs { select x: _views["other"] }', 'docs { select x: _fences.other }', 'docs { select x: _fences["other"]._value }', 'docs { select e: entries(_fences) }']) {
       expect(readsViewName(parse(q), names), q).toBe(true);
     }
     for (const q of ['docs { type == "contact" }', 'docs { select lead, stage where _title == "leads" }']) {
@@ -91,6 +92,38 @@ describe("named views", () => {
     expect(() => oqxRun(store, repoId, 'docs { select e: entries(_data) where _path == "/board.md" }')).toThrow(/view \/board\.md#broken: /);
     // a document without views: the authored keys, as before
     expect(oqxRun(store, repoId, 'docs { select d: _data where _path == "/contacts/ada.md" }').hits[0]!.d).toEqual({ stage: "lead", type: "contact" });
+  });
+
+  // spec/graph §2.4: a repository indexed before graph 3.3 holds fence nodes
+  // of the old shape until `rebuild-index` or the next ingest of each
+  // document — a view's `value` is its body with lines joined by `\n` and no
+  // final line ending, its `attrs` is `{}`; a plain fence's `value` is null. A
+  // view evaluates the same either way; the rebuild writes today's shape.
+  it("a view node of the pre-3.3 shape evaluates identically, and rebuild-index writes today's shape", () => {
+    const s = new Store({ path: ":memory:" });
+    try {
+      const r = ensureRepo(s, "old-shape", null);
+      ingestFile(s, r, "contacts/ada.md", "---\ntype: contact\n---\n# Ada\n");
+      ingestFile(s, r, "board.md", "# Board\r\n\r\n```oqx view #leads\r\ndocs {\r\n  where type == \"contact\"\r\n}\r\n```\r\n\r\n```liquid template #card\r\nx\r\n```\r\n");
+      const q = 'docs { select n: leads count, paths: leads { _path values }, d: _data.leads count, card: card._attrs.lang where _path == "/board.md" }';
+      const nodes = (): unknown[] => s.db.prepare("SELECT kind, name, value, attrs FROM nodes WHERE kind IN ('md:view', 'md:named_fence') ORDER BY kind, name").all();
+      const now = oqxRun(s, r, q);
+      const shaped = nodes();
+      expect(shaped).toEqual([
+        { kind: "md:named_fence", name: "card", value: "x\r\n", attrs: '{"lang":"liquid","role":"template"}' },
+        { kind: "md:view", name: "leads", value: 'docs {\r\n  where type == "contact"\r\n}\r\n', attrs: '{"lang":"oqx","role":"view"}' },
+      ]);
+      expect(now.hits).toEqual([{ _id: expect.any(String), _path: "/board.md", n: 1, paths: ["/contacts/ada.md"], d: 1, card: "liquid" }]);
+      s.db.prepare("UPDATE nodes SET value = ?, attrs = '{}' WHERE kind = 'md:view'").run('docs {\n  where type == "contact"\n}');
+      s.db.prepare("UPDATE nodes SET value = NULL WHERE kind = 'md:named_fence'").run();
+      expect(oqxRun(s, r, q).hits).toEqual(now.hits);
+      expect(oqxRun(s, r, 'docs { select v: _fences.leads._value, c: _fences.card._value where _path == "/board.md" }').hits[0]).toMatchObject({ v: 'docs {\n  where type == "contact"\n}', c: null });
+      rebuildIndex(s, "all");
+      expect(nodes()).toEqual(shaped);
+      expect(oqxRun(s, r, q).hits).toEqual(now.hits);
+    } finally {
+      s.close();
+    }
   });
 
   it("the store index answers a property probe, and offers none for a view name", () => {

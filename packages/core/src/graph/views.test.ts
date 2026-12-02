@@ -1,6 +1,6 @@
 // Named fences (spec/graph §2.1, 3.2; spec/surface §1.2 `_source`): the info
 // parser, the one dispatch on (language, role), and the source rule. The
-// fixtures (spec/graph `named-fences.json`, spec/surface `named-blocks.json`)
+// fixtures (spec/graph `named-fences.json`, spec/surface `named-fences.json`)
 // are the contract both engines run; these pin the functions they go through.
 import { describe, it, expect } from "vitest";
 import { NAMED_FENCE_KIND, VIEW_KIND, fenceEvaluator, fenceNodeAttrs, fenceNodeKind, fenceOfNode, fenceSource, namedFence, viewName } from "./views.js";
@@ -34,7 +34,7 @@ describe("the dispatch on (language, role)", () => {
   it("decides the declaring node kind, its attrs and the view name", () => {
     const view = namedFence({ lang: "oqx", info: "view #leads" })!;
     expect(fenceNodeKind(view)).toBe(VIEW_KIND);
-    expect(fenceNodeAttrs(view)).toBeUndefined();
+    expect(fenceNodeAttrs(view)).toEqual({ lang: "oqx", role: "view" });
     expect(viewName({ lang: "oqx", info: "view #leads" })).toBe("leads");
     const inert = namedFence({ lang: "sql", info: "view #totals" })!;
     expect(fenceNodeKind(inert)).toBe(NAMED_FENCE_KIND);
@@ -45,6 +45,8 @@ describe("the dispatch on (language, role)", () => {
   });
 
   it("recovers the pair from a declaring node", () => {
+    // a view node is (`oqx`, `view`) by its kind: with today's attrs, and with the `{}` a node written before graph 3.3 carries
+    expect(fenceOfNode(VIEW_KIND, "leads", { lang: "oqx", role: "view" })).toEqual({ lang: "oqx", role: "view", name: "leads" });
     expect(fenceOfNode(VIEW_KIND, "leads", {})).toEqual({ lang: "oqx", role: "view", name: "leads" });
     expect(fenceOfNode(NAMED_FENCE_KIND, "card", { lang: "liquid", role: "template" })).toEqual({ lang: "liquid", role: "template", name: "card" });
     expect(fenceOfNode(NAMED_FENCE_KIND, "x", { lang: "liquid" })).toEqual({ lang: "liquid", role: null, name: "x" });

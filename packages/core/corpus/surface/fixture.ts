@@ -215,10 +215,10 @@ export function carriesCorpus(kind: CaseKind): boolean {
  * the views its cases read, and adding them to the shared corpus would move
  * every other suite's expectations; `deref` (6.10) — the documents its
  * addresses name (§1.7); `key-lookup` (6.11) — documents with hyphenated keys
- * and view names (§1.8); `named-blocks` (6.12) — the documents whose fences
+ * and view names (§1.8); `named-fences` (6.12) — the documents whose fences
  * its cases read (§1.6). */
 export function ownsCorpus(suite: string): boolean {
-  return suite === "views" || suite === "deref" || suite === "key-lookup" || suite === "named-blocks";
+  return suite === "views" || suite === "deref" || suite === "key-lookup" || suite === "named-fences";
 }
 
 export const CASE_KEYS: Record<CaseKind, readonly string[]> = {

@@ -279,10 +279,11 @@ describe("OQX differential conformance — planned == in-memory", () => {
     });
   });
 
-  // spec/surface §1.6 (6.12): a bare docs name some document declares as a
-  // named fence is that fence's block merged with the authored value — never
-  // the properties table alone. The planner stands aside for a query that
-  // reads such a name (or `_named_blocks`) and the store index offers none;
+  // spec/surface §1.6: a bare docs name some document declares as a named
+  // fence is that fence's node (a view's value) merged with the authored
+  // value — never the properties table alone — and `_data.<name>` reads the
+  // same. The planner stands aside for a query that reads such a name (or
+  // `_fences`) and the store index offers none;
   // the block attributes `_name` / `_source` stay residual beside a pushed
   // conjunct. Planned must equal in-memory, and the answers below are the
   // ones the properties table would get WRONG.
@@ -294,8 +295,8 @@ describe("OQX differential conformance — planned == in-memory", () => {
       nsRepo = ensureRepo(ns, "named", null);
       ingestFile(ns, nsRepo, "notes/plain.md", "---\ntype: note\ncard: plain\n---\n# Plain\n");
       ingestFile(ns, nsRepo, "package.md", "---\ntype: package\n---\n# Package\n\n" + fence("liquid #packages", "{% for p in packages %}{{ p.title }}{% endfor %}") + "\n" + fence("liquid template #card", "<card>{{ title }}</card>"));
-      // `packages` is authored AND a fence here: the bare read is `["gold", "silver", <block>]`;
-      // `card` is authored `plain` AND a fence: `["plain", <block>]`.
+      // `packages` is authored AND a fence here: the bare read is `["gold", "silver", <node>]`;
+      // `card` is authored `plain` AND a fence: `["plain", <node>]`.
       ingestFile(ns, nsRepo, "mixed.md", "---\ntype: mixed\npackages: [gold, silver]\ncard: plain\n---\n# Mixed\n\n" + fence("sql #packages", "select 1") + "\n" + fence("liquid #card", "{{ title }}"));
     });
     afterAll(() => ns.close());
@@ -303,22 +304,24 @@ describe("OQX differential conformance — planned == in-memory", () => {
       'docs { select _path where card == "plain" }',
       'docs { select _path where type == "note" and card == "plain" }',
       'docs { select _path, n: packages count where type == "package" }',
-      'docs { select _path, src: packages._source where type == "package" }',
-      'docs { select _path, d: _data.packages, b: _named_blocks.packages._id, p: packages where type == "mixed" }',
+      'docs { select _path, src: packages._value where type == "package" }',
+      'docs { select _path, d: _data.packages, b: _fences.packages._id, p: packages where type == "mixed" }',
       'docs { select _path where _data.card == "plain" order by _path }',
       'docs { select _path where packages count == 3 }',
       'docs { select _path, hit: ^docs count { where card == "plain" } where type == "note" }',
       'docs { select _path, same: ^docs { select _path values where card == ^card } where type == "note" }',
-      'blocks { select _path, src: _doc.card._source where _type == "heading" and _doc.type == "package" }',
+      'blocks { select _path, src: _doc.card._value where _type == "heading" and _doc.type == "package" }',
       'blocks { select _path, _name where _type == "code_fence" and _name == "card" order by _path }',
       'blocks { select _path, _name where _type == "code_fence" and _source.contains("title") order by _path }',
       'docs count { where has(packages) }',
-      'docs exists { where _named_blocks.card._name == "card" }',
-      'docs { select _path where type != "nope" order by card._source, _path }',
+      'docs exists { where _fences.card._name == "card" }',
+      'docs { select _path where _data.packages count == 3 }',
+      'docs { select _path where type == "mixed" and _data["packages"] count == 3 }',
+      'docs { select _path where type != "nope" order by card._value, _path }',
       'nodes { select _path, _name where _kind == "md:named_fence" order by _path, _name }',
       'docs { select _path where $it["card"] == "plain" }',
       'docs { select _path where type == "mixed" and $it["packages"] count == 3 }',
-      'docs { select _path, b: _named_blocks["card"]._id where type == "package" }',
+      'docs { select _path, b: _fences["card"]._id where type == "package" }',
     ];
     for (const q of FENCE_QUERIES) {
       it(q, () => {
@@ -328,9 +331,11 @@ describe("OQX differential conformance — planned == in-memory", () => {
       });
     }
     it("a name that is authored and a named fence is not answered from the properties table", () => {
-      // /mixed.md authors `card: plain`, but its bare `card` is `["plain", <block>]`.
+      // /mixed.md authors `card: plain`, but its bare `card` is `["plain", <node>]`.
       expect(oqxRun(ns, nsRepo, 'docs { select _path where card == "plain" }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/notes/plain.md"]);
-      expect(oqxRun(ns, nsRepo, 'docs { select _path where _data.card == "plain" order by _path }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/mixed.md", "/notes/plain.md"]);
+      // `_data.card` reads what the bare `card` reads
+      expect(oqxRun(ns, nsRepo, 'docs { select _path where _data.card == "plain" order by _path }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/notes/plain.md"]);
+      expect(oqxRun(ns, nsRepo, 'docs { select _path where _data.packages count == 3 }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/mixed.md"]);
       expect(oqxRun(ns, nsRepo, 'docs { select _path where packages count == 3 }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/mixed.md"]);
       // the string key reads the same member as the bare name (oqx 0.32) and is no more a property probe than it is
       expect(oqxRun(ns, nsRepo, 'docs { select _path where $it["card"] == "plain" }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/notes/plain.md"]);

@@ -1,0 +1,2947 @@
+{
+  "suite": "named-fences",
+  "corpus": {
+    "contacts/ada.md": "---\ntype: contact\ntitle: Ada\n---\n# Ada\n",
+    "contacts/ben.md": "---\ntype: contact\ntitle: Ben\n---\n# Ben\n",
+    "other/elsewhere.md": "---\ntype: note\ncard: plain\n---\n# Elsewhere\n\nNo fences here.\n",
+    "sales/broken.md": "# Broken\n\n```oqx view #bad\ndocs { where }\n```\n\n```oqx view #loop\ndocs { select v: loop where _path == \"/sales/broken.md\" }\n```\n",
+    "sales/collisions.md": "---\ntype: collisions\npackages: [gold, silver]\nstatus: draft\nopen-items: [a, b]\n---\n# Collisions\n\n```liquid #packages\n{{ packages | join: \", \" }}\n```\n\n```oqx view #status\ndocs { select _title values where type == \"contact\" }\n```\n\n```liquid #status\nstatus block\n```\n\n```liquid #dup\nfirst\n```\n\nBetween.\n\n```sql #dup\nselect 2\n```\n\n> ```liquid #dup\n> third, quoted\n> ```\n\n```liquid #mixed\nbefore the view\n```\n\n```oqx view #mixed\ndocs count { where type == \"contact\" }\n```\n\n```liquid #open-items\nopen block\n```\n\n```liquid #dup-items\none\n```\n\n```sql #dup-items\ntwo\n```\n",
+    "sales/sales-package-one.md": "---\ntype: package\n---\n# Sales package one\n\n```liquid #packages\n{% for p in packages %}\n  <li>{{ p.title }}</li>\n\n{% endfor %}\n```\n\n## Templates\n\n```liquid template #card\n<card>{{ title }}</card>\n```\n\n```sql #totals\nselect count(*) from leads\n```\n\n```oqx #query\ndocs { where type == \"contact\" }\n```\n\n```oqx view #leads\ndocs { where type == \"contact\" }\n```\n\n```sql view #inert_view\nselect 1\n```\n\n```liquid #open-items\n{{ open }}\n```\n\nUnnamed:\n\n```liquid\nplain\n```\n\n```\nno language\n```\n",
+    "source/crlf.md": "# CRLF\r\n\r\n```liquid #crlf\r\nline one\r\n  line two\r\n\r\n```\r\n",
+    "source/shapes.md": "# Shapes\n\n  ```liquid #indented\n  two in\n    four in\n  ```\n\n```liquid #multiline\nfirst\n\n  indented\ntrailing space   \n\ttabbed\n```\n\n~~~liquid #tilde\na\n```\nb\n~~~\n\n````liquid #long\n```\ninner fence\n```\n````\n\n```liquid #empty\n```\n\n> ```liquid #quoted\n> in a quote\n>   keeps indentation\n> ```\n\n- item\n\n  ```liquid #listed\n  in a list\n    deeper\n  ```\n\n- outer\n  - inner\n\n    ```liquid #deep\n    four columns in\n    ```\n\n```liquid #closer_spaces\nx\n```   \n\n    indented code\n      second line\n\n```liquid #unterminated\nruns to the end\n  of the file\n",
+    "source/tail.md": "```liquid #tail\nno final newline"
+  },
+  "cases": [
+    {
+      "name": "named-fence-is-a-node",
+      "notes": "A bare name a fence that is not a view declares reads, on its document, as that fence's node: an ordinary nodes row — the `md:named_fence` node — with every node attribute. `_value` is the fence's contents, `_attrs` its language (no role here).",
+      "query": "docs { select n: packages { select _id, _kind, _name, _value, _attrs, _doc_id, _block_id, _path } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "n": {
+              "_id": "n_4c8dc950b27b",
+              "_kind": "md:named_fence",
+              "_name": "packages",
+              "_value": "{% for p in packages %}\n  <li>{{ p.title }}</li>\n\n{% endfor %}\n",
+              "_attrs": {
+                "lang": "liquid"
+              },
+              "_doc_id": "d_5",
+              "_block_id": "b_22",
+              "_path": "/sales/sales-package-one.md"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fence-nodes-carry-the-same-four-things",
+      "notes": "Every fence node carries `_name`, `_attrs.lang`, `_attrs.role` (absent when the info string has no role word) and `_value`, whatever its role: a view (`md:view`), a fence with a role, a fence with none, an inert `sql view`.",
+      "query": "docs { select view: _fences.leads { _kind, _name, _value, lang: _attrs.lang, role: _attrs.role }, card: _fences.card { _kind, _name, _value, lang: _attrs.lang, role: _attrs.role }, packages: _fences.packages { _kind, _name, lang: _attrs.lang, role: _attrs.role, has_role: has(_attrs.role) }, inert: _fences.inert_view { _kind, _name, _value, lang: _attrs.lang, role: _attrs.role } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "view": {
+              "_kind": "md:view",
+              "_name": "leads",
+              "_value": "docs { where type == \"contact\" }\n",
+              "lang": "oqx",
+              "role": "view"
+            },
+            "card": {
+              "_kind": "md:named_fence",
+              "_name": "card",
+              "_value": "<card>{{ title }}</card>\n",
+              "lang": "liquid",
+              "role": "template"
+            },
+            "packages": {
+              "_kind": "md:named_fence",
+              "_name": "packages",
+              "lang": "liquid",
+              "has_role": false
+            },
+            "inert": {
+              "_kind": "md:named_fence",
+              "_name": "inert_view",
+              "_value": "select 1\n",
+              "lang": "sql",
+              "role": "view"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "same-id-through-every-path",
+      "notes": "One node, five ways: the `_nodes` relation, the `nodes` root, the `_fences` handle, `_data` and the bare member carry the same `_id`.",
+      "query": "docs { select rel: _nodes { _id values where _kind == \"md:named_fence\" and _name == \"packages\" }, root: ^nodes { _id values where _kind == \"md:named_fence\" and _name == \"packages\" and _path == \"/sales/sales-package-one.md\" }, handle: _fences.packages._id, data: _data.packages._id, bare: packages._id where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "rel": [
+              "n_4c8dc950b27b"
+            ],
+            "root": [
+              "n_4c8dc950b27b"
+            ],
+            "handle": "n_4c8dc950b27b",
+            "data": "n_4c8dc950b27b",
+            "bare": "n_4c8dc950b27b"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "member-is-the-same-row",
+      "notes": "The member is the engine's own row: `is` holds between the bare member, the `_data` member, the handle's member and the `_nodes` row, `distinct` keeps one, and `$key` is the node id.",
+      "query": "docs { select same: packages is _fences.packages, data: _data.packages is packages, in_nodes: _nodes count { where $it is ^packages }, n: (_nodes { where _name == \"packages\" }, packages, _data.packages, _fences.packages) distinct { }.size(), k: packages { $key values } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "same": true,
+            "data": true,
+            "in_nodes": 1,
+            "n": 1,
+            "k": "n_4c8dc950b27b"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "member-projects-as-a-ref",
+      "notes": "Projected as a value, a fence node renders as `{ _id, _path }` like every row-as-value — through the bare name, `_data` and `_fences` alike.",
+      "query": "docs { select packages, card, d: _data.packages, f: _fences.packages where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "packages": {
+              "_id": "n_4c8dc950b27b",
+              "_path": "/sales/sales-package-one.md"
+            },
+            "card": {
+              "_id": "n_c85c48845ad7",
+              "_path": "/sales/sales-package-one.md"
+            },
+            "d": {
+              "_id": "n_4c8dc950b27b",
+              "_path": "/sales/sales-package-one.md"
+            },
+            "f": {
+              "_id": "n_4c8dc950b27b",
+              "_path": "/sales/sales-package-one.md"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "liquid-sql-oqx-fences-are-nodes",
+      "notes": "Named Liquid, SQL and OQX fences are nodes carrying their contents: nothing is evaluated. `sql view #inert_view` is inert — only `oqx view` evaluates — and `oqx #query` has no role, so it is no view either.",
+      "query": "docs { select card: card { _kind, _name, lang: _attrs.lang, role: _attrs.role }, totals: totals { _kind, _name, lang: _attrs.lang, _value }, query: query { _kind, _name, lang: _attrs.lang, _value }, inert_view: inert_view { _kind, _name, role: _attrs.role, _value } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "card": {
+              "_kind": "md:named_fence",
+              "_name": "card",
+              "lang": "liquid",
+              "role": "template"
+            },
+            "totals": {
+              "_kind": "md:named_fence",
+              "_name": "totals",
+              "lang": "sql",
+              "_value": "select count(*) from leads\n"
+            },
+            "query": {
+              "_kind": "md:named_fence",
+              "_name": "query",
+              "lang": "oqx",
+              "_value": "docs { where type == \"contact\" }\n"
+            },
+            "inert_view": {
+              "_kind": "md:named_fence",
+              "_name": "inert_view",
+              "role": "view",
+              "_value": "select 1\n"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "block-from-the-node",
+      "notes": "From a fence node `_block` reaches the fence's block as from any node: its id is the one `_blocks` lists, and `_name`, `_source`, `_type`, `_attrs.info` and the block's relations read there.",
+      "query": "docs { select id: card._block._id, in_blocks: _blocks { _id values where _name == \"card\" }, type: card._block._type, name: card._block._name, src: card._block._source, info: card._block._attrs.info, sections: card._block._section { _name values }, doc: card._doc._path, block_id: card._block_id where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "id": "b_24",
+            "in_blocks": [
+              "b_24"
+            ],
+            "type": "code_fence",
+            "name": "card",
+            "src": "<card>{{ title }}</card>\n",
+            "info": "template #card",
+            "sections": [
+              "Sales package one",
+              "Templates"
+            ],
+            "doc": "/sales/sales-package-one.md",
+            "block_id": "b_24"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-equals-the-block-source-everywhere",
+      "notes": "Every fence node of the corpus — views included, every fence shape (CRLF, blank lines, trailing whitespace, empty, tilde, quoted, listed, indented, unterminated) — has `_value` equal to its block's `_source`.",
+      "query": "nodes { select _path, _name, same: _value == _block._source where _kind == \"md:named_fence\" or _kind == \"md:view\" order by _path, _name, _id }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_29bca5c30fe5",
+            "_path": "/sales/broken.md",
+            "_name": "bad",
+            "same": true
+          },
+          {
+            "_id": "n_5f10b2e4355e",
+            "_path": "/sales/broken.md",
+            "_name": "loop",
+            "same": true
+          },
+          {
+            "_id": "n_4fcb360c4090",
+            "_path": "/sales/collisions.md",
+            "_name": "dup",
+            "same": true
+          },
+          {
+            "_id": "n_6431ad26c037",
+            "_path": "/sales/collisions.md",
+            "_name": "dup",
+            "same": true
+          },
+          {
+            "_id": "n_8c149ad1c140",
+            "_path": "/sales/collisions.md",
+            "_name": "dup",
+            "same": true
+          },
+          {
+            "_id": "n_4aa08f0a0446",
+            "_path": "/sales/collisions.md",
+            "_name": "dup-items",
+            "same": true
+          },
+          {
+            "_id": "n_50e54fa65b65",
+            "_path": "/sales/collisions.md",
+            "_name": "dup-items",
+            "same": true
+          },
+          {
+            "_id": "n_03c49b9211f8",
+            "_path": "/sales/collisions.md",
+            "_name": "mixed",
+            "same": true
+          },
+          {
+            "_id": "n_1f53fc3ca60e",
+            "_path": "/sales/collisions.md",
+            "_name": "mixed",
+            "same": true
+          },
+          {
+            "_id": "n_8445f13c0634",
+            "_path": "/sales/collisions.md",
+            "_name": "open-items",
+            "same": true
+          },
+          {
+            "_id": "n_f991d50cd021",
+            "_path": "/sales/collisions.md",
+            "_name": "packages",
+            "same": true
+          },
+          {
+            "_id": "n_01ff6915ca88",
+            "_path": "/sales/collisions.md",
+            "_name": "status",
+            "same": true
+          },
+          {
+            "_id": "n_07d73e678b1f",
+            "_path": "/sales/collisions.md",
+            "_name": "status",
+            "same": true
+          },
+          {
+            "_id": "n_c85c48845ad7",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "card",
+            "same": true
+          },
+          {
+            "_id": "n_865771a451a3",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "inert_view",
+            "same": true
+          },
+          {
+            "_id": "n_50e14413a8e5",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "leads",
+            "same": true
+          },
+          {
+            "_id": "n_47a79ef75a9a",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "open-items",
+            "same": true
+          },
+          {
+            "_id": "n_4c8dc950b27b",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "packages",
+            "same": true
+          },
+          {
+            "_id": "n_8a733f87c67f",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "query",
+            "same": true
+          },
+          {
+            "_id": "n_df68da834cd6",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "totals",
+            "same": true
+          },
+          {
+            "_id": "n_1171a3146788",
+            "_path": "/source/crlf.md",
+            "_name": "crlf",
+            "same": true
+          },
+          {
+            "_id": "n_e3b06e47f234",
+            "_path": "/source/shapes.md",
+            "_name": "closer_spaces",
+            "same": true
+          },
+          {
+            "_id": "n_0db1c82a3ef3",
+            "_path": "/source/shapes.md",
+            "_name": "deep",
+            "same": true
+          },
+          {
+            "_id": "n_a2084443cef6",
+            "_path": "/source/shapes.md",
+            "_name": "empty",
+            "same": true
+          },
+          {
+            "_id": "n_2504d196856b",
+            "_path": "/source/shapes.md",
+            "_name": "indented",
+            "same": true
+          },
+          {
+            "_id": "n_80ade3fe4390",
+            "_path": "/source/shapes.md",
+            "_name": "listed",
+            "same": true
+          },
+          {
+            "_id": "n_a57256fd8a20",
+            "_path": "/source/shapes.md",
+            "_name": "long",
+            "same": true
+          },
+          {
+            "_id": "n_0011d2bdfbee",
+            "_path": "/source/shapes.md",
+            "_name": "multiline",
+            "same": true
+          },
+          {
+            "_id": "n_9cae8a14a6a5",
+            "_path": "/source/shapes.md",
+            "_name": "quoted",
+            "same": true
+          },
+          {
+            "_id": "n_8018e7e4fbdf",
+            "_path": "/source/shapes.md",
+            "_name": "tilde",
+            "same": true
+          },
+          {
+            "_id": "n_9953f0f05513",
+            "_path": "/source/shapes.md",
+            "_name": "unterminated",
+            "same": true
+          },
+          {
+            "_id": "n_acfcd8076eac",
+            "_path": "/source/tail.md",
+            "_name": "tail",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "no-fence-node-differs-from-its-block-source",
+      "notes": "The same law as a count: no fence node's `_value` differs from its block's `_source`.",
+      "query": "nodes count { where (_kind == \"md:named_fence\" or _kind == \"md:view\") and _value != _block._source }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "count",
+        "count": 0
+      }
+    },
+    {
+      "name": "unnamed-fences-have-no-name",
+      "notes": "A plain fence, a fence with no language word and every non-fence block carry no `_name`; only the named fences do.",
+      "query": "blocks { select _type, lang: _attrs.lang, _name, named: has(_name) where _path == \"/sales/sales-package-one.md\" order by _ordinal }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_21",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "heading",
+            "named": false
+          },
+          {
+            "_id": "b_22",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "code_fence",
+            "lang": "liquid",
+            "_name": "packages",
+            "named": true
+          },
+          {
+            "_id": "b_23",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "heading",
+            "named": false
+          },
+          {
+            "_id": "b_24",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "code_fence",
+            "lang": "liquid",
+            "_name": "card",
+            "named": true
+          },
+          {
+            "_id": "b_25",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "code_fence",
+            "lang": "sql",
+            "_name": "totals",
+            "named": true
+          },
+          {
+            "_id": "b_26",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "code_fence",
+            "lang": "oqx",
+            "_name": "query",
+            "named": true
+          },
+          {
+            "_id": "b_27",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "code_fence",
+            "lang": "oqx",
+            "_name": "leads",
+            "named": true
+          },
+          {
+            "_id": "b_28",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "code_fence",
+            "lang": "sql",
+            "_name": "inert_view",
+            "named": true
+          },
+          {
+            "_id": "b_29",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "code_fence",
+            "lang": "liquid",
+            "_name": "open-items",
+            "named": true
+          },
+          {
+            "_id": "b_30",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "paragraph",
+            "named": false
+          },
+          {
+            "_id": "b_31",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "code_fence",
+            "lang": "liquid",
+            "named": false
+          },
+          {
+            "_id": "b_32",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "code_fence",
+            "named": false
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "named-fences-through-the-blocks-root",
+      "notes": "The named fences of the repository through the `blocks` root: blocks keep `_name`, which filters like any attribute.",
+      "query": "blocks { select _name, lang: _attrs.lang where has(_name) and _path.startsWith(\"/sales/\") order by _path, _ordinal }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_5",
+            "_path": "/sales/broken.md",
+            "_name": "bad",
+            "lang": "oqx"
+          },
+          {
+            "_id": "b_6",
+            "_path": "/sales/broken.md",
+            "_name": "loop",
+            "lang": "oqx"
+          },
+          {
+            "_id": "b_15",
+            "_path": "/sales/collisions.md",
+            "_name": "dup",
+            "lang": "liquid"
+          },
+          {
+            "_id": "b_8",
+            "_path": "/sales/collisions.md",
+            "_name": "packages",
+            "lang": "liquid"
+          },
+          {
+            "_id": "b_9",
+            "_path": "/sales/collisions.md",
+            "_name": "status",
+            "lang": "oqx"
+          },
+          {
+            "_id": "b_10",
+            "_path": "/sales/collisions.md",
+            "_name": "status",
+            "lang": "liquid"
+          },
+          {
+            "_id": "b_11",
+            "_path": "/sales/collisions.md",
+            "_name": "dup",
+            "lang": "liquid"
+          },
+          {
+            "_id": "b_13",
+            "_path": "/sales/collisions.md",
+            "_name": "dup",
+            "lang": "sql"
+          },
+          {
+            "_id": "b_16",
+            "_path": "/sales/collisions.md",
+            "_name": "mixed",
+            "lang": "liquid"
+          },
+          {
+            "_id": "b_17",
+            "_path": "/sales/collisions.md",
+            "_name": "mixed",
+            "lang": "oqx"
+          },
+          {
+            "_id": "b_18",
+            "_path": "/sales/collisions.md",
+            "_name": "open-items",
+            "lang": "liquid"
+          },
+          {
+            "_id": "b_19",
+            "_path": "/sales/collisions.md",
+            "_name": "dup-items",
+            "lang": "liquid"
+          },
+          {
+            "_id": "b_20",
+            "_path": "/sales/collisions.md",
+            "_name": "dup-items",
+            "lang": "sql"
+          },
+          {
+            "_id": "b_22",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "packages",
+            "lang": "liquid"
+          },
+          {
+            "_id": "b_24",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "card",
+            "lang": "liquid"
+          },
+          {
+            "_id": "b_25",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "totals",
+            "lang": "sql"
+          },
+          {
+            "_id": "b_26",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "query",
+            "lang": "oqx"
+          },
+          {
+            "_id": "b_27",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "leads",
+            "lang": "oqx"
+          },
+          {
+            "_id": "b_28",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "inert_view",
+            "lang": "sql"
+          },
+          {
+            "_id": "b_29",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "open-items",
+            "lang": "liquid"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "name-attribute-in-a-pushed-query",
+      "notes": "`_name` beside a pushable conjunct: the planner pushes `_type`, the engine finishes `_name`; planned equals in memory.",
+      "query": "blocks { select _path, _name where _type == \"code_fence\" and _name == \"packages\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_8",
+            "_path": "/sales/collisions.md",
+            "_name": "packages"
+          },
+          {
+            "_id": "b_22",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "packages"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fences-handle-names",
+      "notes": "`entries(_fences)` lists every named fence of the document, views included, in name order — a hyphenated name among them.",
+      "query": "docs { select names: entries(_fences) { $key values } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "names": [
+              "card",
+              "inert_view",
+              "leads",
+              "open-items",
+              "packages",
+              "query",
+              "totals"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fences-handle-as-a-value",
+      "notes": "A projected `_fences` is the record name → node; a duplicate name is the list of its nodes in document order; a view is its `md:view` node, not its value.",
+      "query": "docs { select _fences where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "_fences": {
+              "dup": [
+                {
+                  "_id": "n_8c149ad1c140",
+                  "_path": "/sales/collisions.md"
+                },
+                {
+                  "_id": "n_4fcb360c4090",
+                  "_path": "/sales/collisions.md"
+                },
+                {
+                  "_id": "n_6431ad26c037",
+                  "_path": "/sales/collisions.md"
+                }
+              ],
+              "dup-items": [
+                {
+                  "_id": "n_50e54fa65b65",
+                  "_path": "/sales/collisions.md"
+                },
+                {
+                  "_id": "n_4aa08f0a0446",
+                  "_path": "/sales/collisions.md"
+                }
+              ],
+              "mixed": [
+                {
+                  "_id": "n_1f53fc3ca60e",
+                  "_path": "/sales/collisions.md"
+                },
+                {
+                  "_id": "n_03c49b9211f8",
+                  "_path": "/sales/collisions.md"
+                }
+              ],
+              "open-items": {
+                "_id": "n_8445f13c0634",
+                "_path": "/sales/collisions.md"
+              },
+              "packages": {
+                "_id": "n_f991d50cd021",
+                "_path": "/sales/collisions.md"
+              },
+              "status": [
+                {
+                  "_id": "n_01ff6915ca88",
+                  "_path": "/sales/collisions.md"
+                },
+                {
+                  "_id": "n_07d73e678b1f",
+                  "_path": "/sales/collisions.md"
+                }
+              ]
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fences-handle-entries",
+      "notes": "An entry's value is the node row: its attributes read on `$it`.",
+      "query": "docs { select e: entries(_fences) { name: $key, id: $it._id, kind: $it._kind, text: $it._value where $key == \"open-items\" or $key == \"card\" or $key == \"leads\" } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "e": [
+              {
+                "name": "card",
+                "id": "n_c85c48845ad7",
+                "kind": "md:named_fence",
+                "text": "<card>{{ title }}</card>\n"
+              },
+              {
+                "name": "leads",
+                "id": "n_50e14413a8e5",
+                "kind": "md:view",
+                "text": "docs { where type == \"contact\" }\n"
+              },
+              {
+                "name": "open-items",
+                "id": "n_47a79ef75a9a",
+                "kind": "md:named_fence",
+                "text": "{{ open }}\n"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "hyphenated-name",
+      "notes": "A hyphenated name is declared and listed: `entries(_fences)` carries it under its name.",
+      "query": "docs { select text: entries(_fences) { $it._value values where $key == \"open-items\" } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "text": [
+              "{{ open }}\n"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fences-handle-on-a-document-without-fences",
+      "notes": "A document with no named fence: the handle is empty and a name another document declares is absent.",
+      "query": "docs { select n: entries(_fences).size(), p: _fences.packages, has_p: has(_fences.packages) where _path == \"/other/elsewhere.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/other/elsewhere.md",
+            "n": 0,
+            "has_p": false
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fences-handle-absent-name",
+      "notes": "A name under `_fences` no document declares is absent, with a hint naming the nearest declared fence.",
+      "query": "docs { select x: _fences.packges where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository declares a named fence `packges` (`_fences.packges`); did you mean `packages`?"
+        ]
+      }
+    },
+    {
+      "name": "fences-handle-evaluates-nothing",
+      "notes": "The whole `_fences` of a document whose views are broken and cyclic: the record of their nodes, nothing run.",
+      "query": "docs { select f: entries(_fences) { name: $key, kind: $it._kind, text: $it._value } where _path == \"/sales/broken.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/sales/broken.md",
+            "f": [
+              {
+                "name": "bad",
+                "kind": "md:view",
+                "text": "docs { where }\n"
+              },
+              {
+                "name": "loop",
+                "kind": "md:view",
+                "text": "docs { select v: loop where _path == \"/sales/broken.md\" }\n"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "bare-name-on-a-document-that-does-not-declare-it",
+      "notes": "On a document that does not declare the name the read is the authored property — here an authored `card`, and nothing for `packages`.",
+      "query": "docs { select card, packages, has_packages: has(packages) where _path == \"/other/elsewhere.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/other/elsewhere.md",
+            "card": "plain",
+            "has_packages": false
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "missing-bare-name-is-hinted",
+      "notes": "A bare name nothing declares is absent with the unknown-property hint; the declared fence names are among the candidates.",
+      "query": "docs { select _path, packges where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `packges`; did you mean `packages`?"
+        ]
+      }
+    },
+    {
+      "name": "hyphenated-name-through-the-handle-key",
+      "notes": "`_fences[\"open-items\"]` is the member read of the handle: that fence's node, the same row the row's own key reads.",
+      "query": "docs { select id: _fences[\"open-items\"]._id, text: _fences[\"open-items\"]._value, name: _fences[\"open-items\"]._name, same: _fences[\"open-items\"] is $it[\"open-items\"] where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "id": "n_47a79ef75a9a",
+            "text": "{{ open }}\n",
+            "name": "open-items",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "hyphenated-name-same-node-through-three-keys",
+      "notes": "A hyphenated fence that is not a view: `_fences[\"open-items\"]`, `$it[\"open-items\"]` and `_data[\"open-items\"]` return the same node.",
+      "query": "docs { select fences: _fences[\"open-items\"]._id, row: $it[\"open-items\"]._id, data: _data[\"open-items\"]._id, same: _fences[\"open-items\"] is $it[\"open-items\"] and $it[\"open-items\"] is _data[\"open-items\"], refs: (_fences[\"open-items\"], $it[\"open-items\"], _data[\"open-items\"]) distinct { }.size(), kind: _data[\"open-items\"]._kind where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "fences": "n_47a79ef75a9a",
+            "row": "n_47a79ef75a9a",
+            "data": "n_47a79ef75a9a",
+            "same": true,
+            "refs": 1,
+            "kind": "md:named_fence"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "hyphenated-name-through-the-row-key",
+      "notes": "`$it[\"open-items\"]` is what the bare name would read: on a document that declares only the fence, its node.",
+      "query": "docs { select n: $it[\"open-items\"] { _name, _kind, _value }, ref: $it[\"open-items\"] where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "n": {
+              "_name": "open-items",
+              "_kind": "md:named_fence",
+              "_value": "{{ open }}\n"
+            },
+            "ref": {
+              "_id": "n_47a79ef75a9a",
+              "_path": "/sales/sales-package-one.md"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "hyphenated-name-across-documents",
+      "notes": "Another document's hyphenated fence: the key on the resolved row's handle, on its `_data`, and on the resolved row itself.",
+      "query": "docs { select text: @\"/sales/sales-package-one.md\"._fences[\"open-items\"]._value, data: @\"/sales/sales-package-one.md\"._data[\"open-items\"]._value, row: @\"/sales/sales-package-one.md\"[\"open-items\"]._value where _path == \"/other/elsewhere.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/other/elsewhere.md",
+            "text": "{{ open }}\n",
+            "data": "{{ open }}\n",
+            "row": "{{ open }}\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "hyphenated-name-as-the-source",
+      "notes": "A hyphenated fence through an address as a whole query: its node is the hit.",
+      "query": "@\"/sales/sales-package-one.md\"._fences[\"open-items\"] { select _name, _value }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_47a79ef75a9a",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "open-items",
+            "_value": "{{ open }}\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "hyphenated-duplicate",
+      "notes": "A hyphenated name declared twice: the list of its nodes in document order, through the handle's key, the row's key and `_data`'s key alike.",
+      "query": "docs { select handle: _fences[\"dup-items\"] { _id, lang: _attrs.lang, _value }, row: $it[\"dup-items\"] { _value values }, data: _data[\"dup-items\"] { _value values }, n: $it[\"dup-items\"] count where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "handle": [
+              {
+                "_id": "n_50e54fa65b65",
+                "lang": "liquid",
+                "_value": "one\n"
+              },
+              {
+                "_id": "n_4aa08f0a0446",
+                "lang": "sql",
+                "_value": "two\n"
+              }
+            ],
+            "row": [
+              "one\n",
+              "two\n"
+            ],
+            "data": [
+              "one\n",
+              "two\n"
+            ],
+            "n": 2
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "hyphenated-collision-with-an-authored-key",
+      "notes": "A hyphenated name an authored key also defines: the row's key and `_data[…]` read one flat list, authored values first, then the node; `_frontmatter[…]` the authored values alone, `_fences[…]` the node alone.",
+      "query": "docs { select row: $it[\"open-items\"], n: $it[\"open-items\"] count, data: _data[\"open-items\"], authored: _frontmatter[\"open-items\"], text: _fences[\"open-items\"]._value where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "row": [
+              "a",
+              "b",
+              {
+                "_id": "n_8445f13c0634",
+                "_path": "/sales/collisions.md"
+              }
+            ],
+            "n": 3,
+            "data": [
+              "a",
+              "b",
+              {
+                "_id": "n_8445f13c0634",
+                "_path": "/sales/collisions.md"
+              }
+            ],
+            "authored": [
+              "a",
+              "b"
+            ],
+            "text": "open block\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "key-under-the-handle-absent-name",
+      "notes": "A key under `_fences` is judged exactly as the same name through `.name`: undeclared is absent, with the same hint.",
+      "query": "docs { select x: _fences[\"packges\"], y: _fences[\"open-itms\"] where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository declares a named fence `packges` (`_fences.packges`); did you mean `packages`?",
+          "no document in this repository declares a named fence `open-itms` (`_fences.open-itms`); did you mean `open-items`?"
+        ]
+      }
+    },
+    {
+      "name": "key-under-the-handle-then-an-unknown-engine-name",
+      "notes": "What follows `_fences[\"name\"]` is read on a node, as after `_fences.name`.",
+      "query": "docs { select x: _fences[\"open-items\"]._valu where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`_valu` is not an engine name of nodes (engine names: _id, _path, _doc_id, _block_id, _kind, _name, _value, _attrs, _doc, _block, _blocks, _subsections, _children); did you mean `_value`?"
+      }
+    },
+    {
+      "name": "key-under-the-handle-is-a-node-scope",
+      "notes": "A block over `_fences[\"name\"]` is a nodes scope.",
+      "query": "docs { select x: _fences[\"open-items\"] { select _name, nope } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "x": {
+              "_name": "open-items"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no node in this repository carries a property `nope`; did you mean `role`?"
+        ]
+      }
+    },
+    {
+      "name": "key-of-a-plain-fence-name",
+      "notes": "A key spelling a name that needs no bracket reads the same member as the bare name.",
+      "query": "docs { select a: $it[\"packages\"]._value, b: _fences[\"packages\"]._id, same: $it[\"packages\"] is packages where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "a": "{% for p in packages %}\n  <li>{{ p.title }}</li>\n\n{% endfor %}\n",
+            "b": "n_4c8dc950b27b",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "key-of-a-fence-name-beside-a-pushable-conjunct",
+      "notes": "A key lookup of a declared fence name declines pushdown as the bare name does: the authored `packages` values are merged with the node.",
+      "query": "docs { select _path, n: $it[\"packages\"] count where type == \"collisions\" and $it[\"packages\"] count == 3 }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "n": 3
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "key-of-a-fence-name-is-not-a-property-read",
+      "notes": "A key lookup compared with a value is never answered from the properties table: the authored scalar `card` matches, a document whose `card` is a fence node does not.",
+      "query": "docs { select _path where $it[\"card\"] == \"plain\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/other/elsewhere.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "key-of-a-hyphenated-fence-name-in-where",
+      "notes": "A hyphenated fence name in a predicate, beside a pushable conjunct: planned equals in memory.",
+      "query": "docs { select _path where type != \"note\" and $it[\"open-items\"] exists { where _kind == \"md:named_fence\" } order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md"
+          },
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "view-result-unchanged",
+      "notes": "A view still reads as its query's result — by its bare name and through `_views`.",
+      "query": "docs { select n: leads count, titles: leads { _title values }, v: _views.leads count where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "n": 2,
+            "titles": [
+              "Ada",
+              "Ben"
+            ],
+            "v": 2
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "view-text-without-evaluation",
+      "notes": "`_fences.<view>` is the view's `md:view` node: `_value` is its exact query text and nothing is evaluated.",
+      "query": "docs { select text: _fences.leads._value, name: _fences.leads._name, kind: _fences.leads._kind, lang: _fences.leads._attrs.lang, role: _fences.leads._attrs.role where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "text": "docs { where type == \"contact\" }\n",
+            "name": "leads",
+            "kind": "md:view",
+            "lang": "oqx",
+            "role": "view"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "view-text-has-a-trailing-line-ending-and-evaluates-the-same",
+      "notes": "A view's `_value` ends with its last line's ending; the view evaluates exactly as the same text without it does (whitespace to OQX): the view's rows equal the query's own.",
+      "query": "docs { select text: _fences.leads._value, ends: _fences.leads._value.endsWith(\"\\n\"), view: leads { _path values }, direct: ^docs { _path values where type == \"contact\" } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "text": "docs { where type == \"contact\" }\n",
+            "ends": true,
+            "view": [
+              "/contacts/ada.md",
+              "/contacts/ben.md"
+            ],
+            "direct": [
+              "/contacts/ada.md",
+              "/contacts/ben.md"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "broken-view-text",
+      "notes": "The text of a view that does not parse is read without evaluating it.",
+      "query": "docs { select text: _fences.bad._value where _path == \"/sales/broken.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/sales/broken.md",
+            "text": "docs { where }\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "cyclic-view-text",
+      "notes": "The text of a view that reads itself is read without evaluating it.",
+      "query": "docs { select text: _fences.loop._value where _path == \"/sales/broken.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/sales/broken.md",
+            "text": "docs { select v: loop where _path == \"/sales/broken.md\" }\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "broken-view-still-raises-when-read",
+      "notes": "Reading the broken view itself still raises, naming it.",
+      "query": "docs { select bad where _path == \"/sales/broken.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "view /sales/broken.md#bad: unexpected '}' — expected a value (at offset 13)"
+      }
+    },
+    {
+      "name": "cyclic-view-still-raises-when-read",
+      "notes": "Reading the cyclic view itself is still the cycle error.",
+      "query": "docs { select loop where _path == \"/sales/broken.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "circular view: /sales/broken.md#loop -> /sales/broken.md#loop"
+      }
+    },
+    {
+      "name": "views-handle-holds-views-only",
+      "notes": "`_views` lists the views alone; a named fence that is not a view is not in it.",
+      "query": "docs { select views: entries(_views) { $key values }, card: _views.card where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "views": [
+              "leads"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository declares a view `card` (`_views.card`); did you mean `bad`?"
+        ]
+      }
+    },
+    {
+      "name": "authored-list-then-node",
+      "notes": "A name an authored key also defines: one flat list, the authored values first, then the fence's node — through the bare name and `_data` alike. `_frontmatter` is the authored list alone, `_fences` the node alone.",
+      "query": "docs { select packages, n: packages count, data: _data.packages, authored: _frontmatter.packages, fence: _fences.packages, text: _fences.packages._value where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "packages": [
+              "gold",
+              "silver",
+              {
+                "_id": "n_f991d50cd021",
+                "_path": "/sales/collisions.md"
+              }
+            ],
+            "n": 3,
+            "data": [
+              "gold",
+              "silver",
+              {
+                "_id": "n_f991d50cd021",
+                "_path": "/sales/collisions.md"
+              }
+            ],
+            "authored": [
+              "gold",
+              "silver"
+            ],
+            "fence": {
+              "_id": "n_f991d50cd021",
+              "_path": "/sales/collisions.md"
+            },
+            "text": "{{ packages | join: \", \" }}\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "authored-then-view-then-node",
+      "notes": "Authored scalar, a view and an ordinary fence of one name: authored first, then the fences in document order — the view's rows spliced in, the node one element — through the bare name and `_data` alike. `_views` is the view's rows, `_fences` both fences as nodes.",
+      "query": "docs { select status, data: _data.status, views: _views.status, authored: _frontmatter.status, fences: _fences.status { _id, _kind, lang: _attrs.lang } where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "status": [
+              "draft",
+              "Ada",
+              "Ben",
+              {
+                "_id": "n_07d73e678b1f",
+                "_path": "/sales/collisions.md"
+              }
+            ],
+            "data": [
+              "draft",
+              "Ada",
+              "Ben",
+              {
+                "_id": "n_07d73e678b1f",
+                "_path": "/sales/collisions.md"
+              }
+            ],
+            "views": [
+              "Ada",
+              "Ben"
+            ],
+            "authored": "draft",
+            "fences": [
+              {
+                "_id": "n_01ff6915ca88",
+                "_kind": "md:view",
+                "lang": "oqx"
+              },
+              {
+                "_id": "n_07d73e678b1f",
+                "_kind": "md:named_fence",
+                "lang": "liquid"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "duplicate-names-are-a-list-in-document-order",
+      "notes": "Three fences of one name and no authored key: the list of their nodes in document order, through the bare name, `_data` and the handle alike.",
+      "query": "docs { select dup: dup { _id, lang: _attrs.lang, _value }, data: _data.dup { _id values }, handle: _fences.dup { _id values }, n: dup distinct { }.size() where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "dup": [
+              {
+                "_id": "n_8c149ad1c140",
+                "lang": "liquid",
+                "_value": "first\n"
+              },
+              {
+                "_id": "n_4fcb360c4090",
+                "lang": "sql",
+                "_value": "select 2\n"
+              },
+              {
+                "_id": "n_6431ad26c037",
+                "lang": "liquid",
+                "_value": "third, quoted\n"
+              }
+            ],
+            "data": [
+              "n_8c149ad1c140",
+              "n_4fcb360c4090",
+              "n_6431ad26c037"
+            ],
+            "handle": [
+              "n_8c149ad1c140",
+              "n_4fcb360c4090",
+              "n_6431ad26c037"
+            ],
+            "n": 3
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "node-then-view-of-one-name",
+      "notes": "An ordinary fence before a view of the same name: the node, then the view's value; `_views` keeps the value alone and `_fences` both fences as nodes.",
+      "query": "docs { select mixed, data: _data.mixed, view: _views.mixed, fences: _fences.mixed { _id, _kind, role: _attrs.role } where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "mixed": [
+              {
+                "_id": "n_1f53fc3ca60e",
+                "_path": "/sales/collisions.md"
+              },
+              2
+            ],
+            "data": [
+              {
+                "_id": "n_1f53fc3ca60e",
+                "_path": "/sales/collisions.md"
+              },
+              2
+            ],
+            "view": 2,
+            "fences": [
+              {
+                "_id": "n_1f53fc3ca60e",
+                "_kind": "md:named_fence"
+              },
+              {
+                "_id": "n_03c49b9211f8",
+                "_kind": "md:view",
+                "role": "view"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-lists-authored-keys-views-and-fences",
+      "notes": "`entries(_data)` lists the authored keys, the view names and the names of the fences that are not views together, each once, in key order.",
+      "query": "docs { select keys: entries(_data) { $key values } where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "keys": [
+              "dup",
+              "dup-items",
+              "mixed",
+              "open-items",
+              "packages",
+              "status",
+              "type"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-reads-what-the-bare-name-reads",
+      "notes": "`_data.<name>` reads exactly what the bare `<name>` reads, for every kind of name: authored + node, authored + view + node, nodes alone, node + view.",
+      "query": "docs { select packages: _data.packages count == packages count, status: _data.status count == status count, dup: _data.dup count == dup count, mixed: _data.mixed count == mixed count, p: (_data.packages, packages) distinct { }.size(), d: (_data.dup, dup) distinct { }.size() where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "packages": true,
+            "status": true,
+            "dup": true,
+            "mixed": true,
+            "p": 3,
+            "d": 3
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-fence-only-name",
+      "notes": "A name only plain fences carry reads under `_data` — by name and by key — as under the bare name: the nodes.",
+      "query": "docs { select data: _data.dup, n: _data.dup count, key: _data[\"dup-items\"], m: _data[\"dup-items\"] count where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "data": [
+              {
+                "_id": "n_8c149ad1c140",
+                "_path": "/sales/collisions.md"
+              },
+              {
+                "_id": "n_4fcb360c4090",
+                "_path": "/sales/collisions.md"
+              },
+              {
+                "_id": "n_6431ad26c037",
+                "_path": "/sales/collisions.md"
+              }
+            ],
+            "n": 3,
+            "key": [
+              {
+                "_id": "n_50e54fa65b65",
+                "_path": "/sales/collisions.md"
+              },
+              {
+                "_id": "n_4aa08f0a0446",
+                "_path": "/sales/collisions.md"
+              }
+            ],
+            "m": 2
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-as-a-value-holds-the-fence-nodes",
+      "notes": "A projected `_data`: authored keys, view values and fence nodes, merged by the collision rule.",
+      "query": "docs { select d: _data where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "d": {
+              "dup": [
+                {
+                  "_id": "n_8c149ad1c140",
+                  "_path": "/sales/collisions.md"
+                },
+                {
+                  "_id": "n_4fcb360c4090",
+                  "_path": "/sales/collisions.md"
+                },
+                {
+                  "_id": "n_6431ad26c037",
+                  "_path": "/sales/collisions.md"
+                }
+              ],
+              "dup-items": [
+                {
+                  "_id": "n_50e54fa65b65",
+                  "_path": "/sales/collisions.md"
+                },
+                {
+                  "_id": "n_4aa08f0a0446",
+                  "_path": "/sales/collisions.md"
+                }
+              ],
+              "mixed": [
+                {
+                  "_id": "n_1f53fc3ca60e",
+                  "_path": "/sales/collisions.md"
+                },
+                2
+              ],
+              "open-items": [
+                "a",
+                "b",
+                {
+                  "_id": "n_8445f13c0634",
+                  "_path": "/sales/collisions.md"
+                }
+              ],
+              "packages": [
+                "gold",
+                "silver",
+                {
+                  "_id": "n_f991d50cd021",
+                  "_path": "/sales/collisions.md"
+                }
+              ],
+              "status": [
+                "draft",
+                "Ada",
+                "Ben",
+                {
+                  "_id": "n_07d73e678b1f",
+                  "_path": "/sales/collisions.md"
+                }
+              ],
+              "type": "collisions"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-entries-values",
+      "notes": "Each entry of `_data` is valued as the bare name is: a fence node reads on `$it`.",
+      "query": "docs { select es: entries(_data) { name: $key, kind: $it._kind, text: $it._value where $key == \"packages\" or $key == \"totals\" or $key == \"type\" } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "es": [
+              {
+                "name": "packages",
+                "kind": "md:named_fence",
+                "text": "{% for p in packages %}\n  <li>{{ p.title }}</li>\n\n{% endfor %}\n"
+              },
+              {
+                "name": "totals",
+                "kind": "md:named_fence",
+                "text": "select count(*) from leads\n"
+              },
+              {
+                "name": "type"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-whole-evaluates-nothing-for-a-plain-fence",
+      "notes": "The whole `_data` of a document whose fences are all plain: every name, each a node, nothing run.",
+      "query": "docs { select ks: entries(_data) { $key values }, n: entries(_data).size(), kinds: entries(_data) { $it._kind values } distinct { } where _path == \"/source/shapes.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/source/shapes.md",
+            "ks": [
+              "closer_spaces",
+              "deep",
+              "empty",
+              "indented",
+              "listed",
+              "long",
+              "multiline",
+              "quoted",
+              "tilde",
+              "unterminated"
+            ],
+            "n": 10,
+            "kinds": [
+              "md:named_fence"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-plain-fence-name-is-known",
+      "notes": "A name only a plain fence declares is a known name under `_data`: no hint.",
+      "query": "docs { select x: _data.totals._value where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "x": "select count(*) from leads\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-unknown-name-suggests-a-fence",
+      "notes": "An unknown name under `_data` is hinted with the nearest authored key or declared fence name.",
+      "query": "docs { select x: _data.totls where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `totls` (`_data.totls`); did you mean `totals`?"
+        ]
+      }
+    },
+    {
+      "name": "data-read-of-a-plain-fence-name-in-where",
+      "notes": "A `_data` read of a name a plain fence declares declines pushdown as the bare name does: the merged value is compared, so the authored list still matches `in` and the scalar comparison does not; planned and in memory agree.",
+      "query": "docs { select _path where _data.packages == \"gold\" or \"gold\" in _data.packages }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-read-of-a-fence-name-beside-a-pushable-conjunct",
+      "notes": "`_data.<name>` for a non-view fence name beside a pushable conjunct: the query runs unplanned and the authored values are merged with the node (three members, not the two authored ones).",
+      "query": "docs { select _path, n: _data.packages count where type == \"collisions\" and _data.packages count == 3 }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "n": 3
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-key-of-a-fence-name-is-not-a-property-read",
+      "notes": "`_data[\"card\"]` compared with a value is never answered from the properties table: the authored scalar matches, a document whose `card` is a fence node does not.",
+      "query": "docs { select _path where _data[\"card\"] == \"plain\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/other/elsewhere.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "frontmatter-and-inline-hold-no-fence",
+      "notes": "`_frontmatter` and `_inline` are the authored values of one source: a fence name is absent under them.",
+      "query": "docs { select f: _frontmatter.dup, i: _inline.dup, fk: entries(_frontmatter) { $key values } where _path == \"/sales/collisions.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "fk": [
+              "open-items",
+              "packages",
+              "status",
+              "type"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `dup` (`_frontmatter.dup`)",
+          "no document in this repository carries a property `dup` (`_inline.dup`)"
+        ]
+      }
+    },
+    {
+      "name": "cross-document-value",
+      "notes": "Another document's named fence through `@`: the member read of the resolved document row.",
+      "query": "docs { select text: @\"/sales/sales-package-one.md\"._fences.packages._value, bare: @\"/sales/sales-package-one.md\".card._value, data: @\"/sales/sales-package-one.md\"._data.card._value where _path == \"/other/elsewhere.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/other/elsewhere.md",
+            "text": "{% for p in packages %}\n  <li>{{ p.title }}</li>\n\n{% endfor %}\n",
+            "bare": "<card>{{ title }}</card>\n",
+            "data": "<card>{{ title }}</card>\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "cross-document-value-alone",
+      "notes": "`@\"/x.md\"._fences.<name>._value` as a member read from any row: the fence's contents.",
+      "query": "docs { select text: @\"/sales/sales-package-one.md\"._fences.packages._value limit 1 }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/contacts/ada.md",
+            "text": "{% for p in packages %}\n  <li>{{ p.title }}</li>\n\n{% endfor %}\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "cross-document-node-as-the-source",
+      "notes": "A named fence through an address as a whole query: its rows are node rows, so they are the hits.",
+      "query": "@\"/sales/sales-package-one.md\".packages { select _name, _kind, _value }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_4c8dc950b27b",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "packages",
+            "_kind": "md:named_fence",
+            "_value": "{% for p in packages %}\n  <li>{{ p.title }}</li>\n\n{% endfor %}\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "cross-document-duplicates",
+      "notes": "A duplicate name through an address: one row per fence, in document order.",
+      "query": "@\"/sales/collisions.md\"._fences.dup { select lang: _attrs.lang, _value }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_8c149ad1c140",
+            "_path": "/sales/collisions.md",
+            "lang": "liquid",
+            "_value": "first\n"
+          },
+          {
+            "_id": "n_4fcb360c4090",
+            "_path": "/sales/collisions.md",
+            "lang": "sql",
+            "_value": "select 2\n"
+          },
+          {
+            "_id": "n_6431ad26c037",
+            "_path": "/sales/collisions.md",
+            "lang": "liquid",
+            "_value": "third, quoted\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "cross-document-through-a-reach-through",
+      "notes": "From a block, through its document: `_doc.<name>` is the document's member.",
+      "query": "blocks { select id: _doc.card._id, text: _doc._fences.card._value where _type == \"heading\" and _text == \"Templates\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_23",
+            "_path": "/sales/sales-package-one.md",
+            "id": "n_c85c48845ad7",
+            "text": "<card>{{ title }}</card>\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "cross-document-missing",
+      "notes": "A missing document, and a name the document does not declare, are absent.",
+      "query": "docs { select a: @\"/sales/nope.md\"._fences.packages._value, b: @\"/other/elsewhere.md\"._fences.packages._value, has_a: has(@\"/sales/nope.md\".packages) where _path == \"/other/elsewhere.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/other/elsewhere.md",
+            "has_a": false
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-first-example",
+      "notes": "The contents between the delimiter lines, neither of them included: the node's `_value`, byte for byte the block's `_source`.",
+      "query": "docs { select text: _fences.packages._value, src: _fences.packages._block._source, same: _fences.packages._value == _fences.packages._block._source where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "text": "{% for p in packages %}\n  <li>{{ p.title }}</li>\n\n{% endfor %}\n",
+            "src": "{% for p in packages %}\n  <li>{{ p.title }}</li>\n\n{% endfor %}\n",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-multiline",
+      "notes": "Multiple lines, a blank line, indentation, trailing spaces and a tab are as written; the last content line keeps its line ending. `_value` is the block's `_source`, byte for byte.",
+      "query": "docs { select text: _fences.multiline._value, src: _fences.multiline._block._source, same: _fences.multiline._value == _fences.multiline._block._source where _path == \"/source/shapes.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/source/shapes.md",
+            "text": "first\n\n  indented\ntrailing space   \n\ttabbed\n",
+            "src": "first\n\n  indented\ntrailing space   \n\ttabbed\n",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-tilde-fence",
+      "notes": "A tilde fence: a backtick line inside it is content. `_value` is the block's `_source`, byte for byte.",
+      "query": "docs { select text: _fences.tilde._value, src: _fences.tilde._block._source, same: _fences.tilde._value == _fences.tilde._block._source where _path == \"/source/shapes.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/source/shapes.md",
+            "text": "a\n```\nb\n",
+            "src": "a\n```\nb\n",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-longer-fence",
+      "notes": "A four-backtick fence: three-backtick lines inside it are content; the closer is at least as long as the opener. `_value` is the block's `_source`, byte for byte.",
+      "query": "docs { select text: _fences.long._value, src: _fences.long._block._source, same: _fences.long._value == _fences.long._block._source where _path == \"/source/shapes.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/source/shapes.md",
+            "text": "```\ninner fence\n```\n",
+            "src": "```\ninner fence\n```\n",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-empty-fence",
+      "notes": "An empty fence is the empty string. `_value` is the block's `_source`, byte for byte.",
+      "query": "docs { select text: _fences.empty._value, src: _fences.empty._block._source, same: _fences.empty._value == _fences.empty._block._source where _path == \"/source/shapes.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/source/shapes.md",
+            "text": "",
+            "src": "",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-in-a-blockquote",
+      "notes": "A fence in a blockquote: the quote markers of its continuation lines are not the contents'; indentation after the marker is. `_value` is the block's `_source`, byte for byte.",
+      "query": "docs { select text: _fences.quoted._value, src: _fences.quoted._block._source, same: _fences.quoted._value == _fences.quoted._block._source where _path == \"/source/shapes.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/source/shapes.md",
+            "text": "in a quote\n  keeps indentation\n",
+            "src": "in a quote\n  keeps indentation\n",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-in-a-list-item",
+      "notes": "A fence in a list item: the block's `raw` is a source slice, so its continuation lines keep the item's indentation. `_value` is the block's `_source`, byte for byte.",
+      "query": "docs { select text: _fences.listed._value, src: _fences.listed._block._source, same: _fences.listed._value == _fences.listed._block._source where _path == \"/source/shapes.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/source/shapes.md",
+            "text": "  in a list\n    deeper\n",
+            "src": "  in a list\n    deeper\n",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-in-a-nested-list",
+      "notes": "A fence four columns in: the closing delimiter is recognized after any leading spaces. `_value` is the block's `_source`, byte for byte.",
+      "query": "docs { select text: _fences.deep._value, src: _fences.deep._block._source, same: _fences.deep._value == _fences.deep._block._source where _path == \"/source/shapes.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/source/shapes.md",
+            "text": "    four columns in\n",
+            "src": "    four columns in\n",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-of-an-indented-fence",
+      "notes": "A fence indented up to three spaces: its content lines keep their indentation as written. `_value` is the block's `_source`, byte for byte.",
+      "query": "docs { select text: _fences.indented._value, src: _fences.indented._block._source, same: _fences.indented._value == _fences.indented._block._source where _path == \"/source/shapes.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/source/shapes.md",
+            "text": "  two in\n    four in\n",
+            "src": "  two in\n    four in\n",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-closer-with-trailing-spaces",
+      "notes": "A closing delimiter followed by spaces is still the closer. `_value` is the block's `_source`, byte for byte.",
+      "query": "docs { select text: _fences.closer_spaces._value, src: _fences.closer_spaces._block._source, same: _fences.closer_spaces._value == _fences.closer_spaces._block._source where _path == \"/source/shapes.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/source/shapes.md",
+            "text": "x\n",
+            "src": "x\n",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-unterminated",
+      "notes": "An unclosed fence runs to the end of the block: the block's `raw` never ends in a line ending, so neither does the value. `_value` is the block's `_source`, byte for byte.",
+      "query": "docs { select text: _fences.unterminated._value, src: _fences.unterminated._block._source, same: _fences.unterminated._value == _fences.unterminated._block._source where _path == \"/source/shapes.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/source/shapes.md",
+            "text": "runs to the end\n  of the file",
+            "src": "runs to the end\n  of the file",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-unterminated-no-final-newline",
+      "notes": "An unclosed fence in a file with no final newline. `_value` is the block's `_source`, byte for byte.",
+      "query": "docs { select text: _fences.tail._value, src: _fences.tail._block._source, same: _fences.tail._value == _fences.tail._block._source where _path == \"/source/tail.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_8",
+            "_path": "/source/tail.md",
+            "text": "no final newline",
+            "src": "no final newline",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-crlf",
+      "notes": "CRLF line endings are kept as written. `_value` is the block's `_source`, byte for byte.",
+      "query": "docs { select text: _fences.crlf._value, src: _fences.crlf._block._source, same: _fences.crlf._value == _fences.crlf._block._source where _path == \"/source/crlf.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/source/crlf.md",
+            "text": "line one\r\n  line two\r\n\r\n",
+            "src": "line one\r\n  line two\r\n\r\n",
+            "same": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "source-of-every-code-block",
+      "notes": "`_source` exists on every `code_fence` block — named or not, an indented code block included (its source is its `raw`: there are no delimiter lines) — and `_text` is the normalized form beside it.",
+      "query": "blocks { select _name, _source, _text where _type == \"code_fence\" and (_path == \"/sales/sales-package-one.md\" or _path == \"/source/tail.md\") order by _path, _ordinal }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_22",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "packages",
+            "_source": "{% for p in packages %}\n  <li>{{ p.title }}</li>\n\n{% endfor %}\n",
+            "_text": "{% for p in packages %} <li>{{ p.title }}</li> {% endfor %}"
+          },
+          {
+            "_id": "b_24",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "card",
+            "_source": "<card>{{ title }}</card>\n",
+            "_text": "<card>{{ title }}</card>"
+          },
+          {
+            "_id": "b_25",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "totals",
+            "_source": "select count(*) from leads\n",
+            "_text": "select count(*) from leads"
+          },
+          {
+            "_id": "b_26",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "query",
+            "_source": "docs { where type == \"contact\" }\n",
+            "_text": "docs { where type == \"contact\" }"
+          },
+          {
+            "_id": "b_27",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "leads",
+            "_source": "docs { where type == \"contact\" }\n",
+            "_text": "docs { where type == \"contact\" }"
+          },
+          {
+            "_id": "b_28",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "inert_view",
+            "_source": "select 1\n",
+            "_text": "select 1"
+          },
+          {
+            "_id": "b_29",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "open-items",
+            "_source": "{{ open }}\n",
+            "_text": "{{ open }}"
+          },
+          {
+            "_id": "b_31",
+            "_path": "/sales/sales-package-one.md",
+            "_source": "plain\n",
+            "_text": "plain"
+          },
+          {
+            "_id": "b_32",
+            "_path": "/sales/sales-package-one.md",
+            "_source": "no language\n",
+            "_text": "no language"
+          },
+          {
+            "_id": "b_56",
+            "_path": "/source/tail.md",
+            "_name": "tail",
+            "_source": "no final newline",
+            "_text": "no final newline"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "source-of-indented-code",
+      "notes": "An indented code block's source is its `raw`, indentation included.",
+      "query": "blocks { select _source, _raw, named: has(_name) where _type == \"code_fence\" and _path == \"/source/shapes.md\" and _source.contains(\"indented code\") }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_54",
+            "_path": "/source/shapes.md",
+            "_source": "    indented code\n      second line",
+            "_raw": "    indented code\n      second line",
+            "named": false
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "source-absent-on-other-blocks",
+      "notes": "No other block type has a `_source`.",
+      "query": "blocks { select _type, _source, has_source: has(_source) where _path == \"/sales/sales-package-one.md\" and _type != \"code_fence\" order by _ordinal }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_21",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "heading",
+            "has_source": false
+          },
+          {
+            "_id": "b_23",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "heading",
+            "has_source": false
+          },
+          {
+            "_id": "b_30",
+            "_path": "/sales/sales-package-one.md",
+            "_type": "paragraph",
+            "has_source": false
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "source-in-a-predicate",
+      "notes": "`_source` in a `where`, beside a pushable conjunct: planned equals in memory.",
+      "query": "blocks { select _path, _name where _type == \"code_fence\" and _source.contains(\"{% for\") }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_22",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "packages"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "value-in-a-predicate",
+      "notes": "`_value` of a fence node in a `where`: the fences whose contents hold a Liquid loop.",
+      "query": "nodes { select _path, _name where _kind == \"md:named_fence\" and _value.contains(\"{% for\") }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_4c8dc950b27b",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "packages"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "discovery-named-fence-nodes",
+      "notes": "`nodes { _kind == \"md:named_fence\" }` lists every named fence that is not a view, with its language, role and contents.",
+      "query": "nodes { select _path, _name, lang: _attrs.lang, role: _attrs.role, _value where _kind == \"md:named_fence\" and _path.startsWith(\"/sales/\") order by _path, _name, lang }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_6431ad26c037",
+            "_path": "/sales/collisions.md",
+            "_name": "dup",
+            "lang": "liquid",
+            "_value": "third, quoted\n"
+          },
+          {
+            "_id": "n_8c149ad1c140",
+            "_path": "/sales/collisions.md",
+            "_name": "dup",
+            "lang": "liquid",
+            "_value": "first\n"
+          },
+          {
+            "_id": "n_4fcb360c4090",
+            "_path": "/sales/collisions.md",
+            "_name": "dup",
+            "lang": "sql",
+            "_value": "select 2\n"
+          },
+          {
+            "_id": "n_50e54fa65b65",
+            "_path": "/sales/collisions.md",
+            "_name": "dup-items",
+            "lang": "liquid",
+            "_value": "one\n"
+          },
+          {
+            "_id": "n_4aa08f0a0446",
+            "_path": "/sales/collisions.md",
+            "_name": "dup-items",
+            "lang": "sql",
+            "_value": "two\n"
+          },
+          {
+            "_id": "n_1f53fc3ca60e",
+            "_path": "/sales/collisions.md",
+            "_name": "mixed",
+            "lang": "liquid",
+            "_value": "before the view\n"
+          },
+          {
+            "_id": "n_8445f13c0634",
+            "_path": "/sales/collisions.md",
+            "_name": "open-items",
+            "lang": "liquid",
+            "_value": "open block\n"
+          },
+          {
+            "_id": "n_f991d50cd021",
+            "_path": "/sales/collisions.md",
+            "_name": "packages",
+            "lang": "liquid",
+            "_value": "{{ packages | join: \", \" }}\n"
+          },
+          {
+            "_id": "n_07d73e678b1f",
+            "_path": "/sales/collisions.md",
+            "_name": "status",
+            "lang": "liquid",
+            "_value": "status block\n"
+          },
+          {
+            "_id": "n_c85c48845ad7",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "card",
+            "lang": "liquid",
+            "role": "template",
+            "_value": "<card>{{ title }}</card>\n"
+          },
+          {
+            "_id": "n_865771a451a3",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "inert_view",
+            "lang": "sql",
+            "role": "view",
+            "_value": "select 1\n"
+          },
+          {
+            "_id": "n_47a79ef75a9a",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "open-items",
+            "lang": "liquid",
+            "_value": "{{ open }}\n"
+          },
+          {
+            "_id": "n_4c8dc950b27b",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "packages",
+            "lang": "liquid",
+            "_value": "{% for p in packages %}\n  <li>{{ p.title }}</li>\n\n{% endfor %}\n"
+          },
+          {
+            "_id": "n_8a733f87c67f",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "query",
+            "lang": "oqx",
+            "_value": "docs { where type == \"contact\" }\n"
+          },
+          {
+            "_id": "n_df68da834cd6",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "totals",
+            "lang": "sql",
+            "_value": "select count(*) from leads\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "discovery-view-nodes",
+      "notes": "`nodes { _kind == \"md:view\" }` lists the views, and only them; each carries `lang` `oqx`, `role` `view` and its query text.",
+      "query": "nodes { select _path, _name, lang: _attrs.lang, role: _attrs.role, _value where _kind == \"md:view\" order by _path, _name }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_29bca5c30fe5",
+            "_path": "/sales/broken.md",
+            "_name": "bad",
+            "lang": "oqx",
+            "role": "view",
+            "_value": "docs { where }\n"
+          },
+          {
+            "_id": "n_5f10b2e4355e",
+            "_path": "/sales/broken.md",
+            "_name": "loop",
+            "lang": "oqx",
+            "role": "view",
+            "_value": "docs { select v: loop where _path == \"/sales/broken.md\" }\n"
+          },
+          {
+            "_id": "n_03c49b9211f8",
+            "_path": "/sales/collisions.md",
+            "_name": "mixed",
+            "lang": "oqx",
+            "role": "view",
+            "_value": "docs count { where type == \"contact\" }\n"
+          },
+          {
+            "_id": "n_01ff6915ca88",
+            "_path": "/sales/collisions.md",
+            "_name": "status",
+            "lang": "oqx",
+            "role": "view",
+            "_value": "docs { select _title values where type == \"contact\" }\n"
+          },
+          {
+            "_id": "n_50e14413a8e5",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "leads",
+            "lang": "oqx",
+            "role": "view",
+            "_value": "docs { where type == \"contact\" }\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "discovery-by-language",
+      "notes": "Fence nodes of both kinds filter by `_attrs.lang`: every named `oqx` fence, view or not.",
+      "query": "nodes { select _path, _name, _kind where (_kind == \"md:named_fence\" or _kind == \"md:view\") and _attrs.lang == \"oqx\" order by _path, _name }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_29bca5c30fe5",
+            "_path": "/sales/broken.md",
+            "_name": "bad",
+            "_kind": "md:view"
+          },
+          {
+            "_id": "n_5f10b2e4355e",
+            "_path": "/sales/broken.md",
+            "_name": "loop",
+            "_kind": "md:view"
+          },
+          {
+            "_id": "n_03c49b9211f8",
+            "_path": "/sales/collisions.md",
+            "_name": "mixed",
+            "_kind": "md:view"
+          },
+          {
+            "_id": "n_01ff6915ca88",
+            "_path": "/sales/collisions.md",
+            "_name": "status",
+            "_kind": "md:view"
+          },
+          {
+            "_id": "n_50e14413a8e5",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "leads",
+            "_kind": "md:view"
+          },
+          {
+            "_id": "n_8a733f87c67f",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "query",
+            "_kind": "md:named_fence"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fence-name-in-where",
+      "notes": "A declared fence name in a predicate is never answered from the properties table: the documents whose `packages` holds a Liquid fence node.",
+      "query": "docs { select _path where packages exists { where _kind == \"md:named_fence\" and _attrs.lang == \"liquid\" } }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md"
+          },
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fence-name-beside-a-pushable-conjunct",
+      "notes": "A pushable conjunct beside a fence name: the query runs unplanned and the authored `packages` values are still merged.",
+      "query": "docs { select _path, n: packages count where type == \"collisions\" and packages count == 3 }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/sales/collisions.md",
+            "n": 3
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fence-name-equality-is-not-a-property-probe",
+      "notes": "A correlated equality on a declared fence name has no store index: the authored scalar `card` matches, a document whose `card` is a fence node does not.",
+      "query": "docs { select _path, hits: ^docs[card == \"plain\"] { _path values } where _path == \"/other/elsewhere.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/other/elsewhere.md",
+            "hits": "/other/elsewhere.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fences-handle-beside-a-pushable-conjunct",
+      "notes": "`_fences` beside a pushable conjunct: the query runs unplanned; planned equals in memory.",
+      "query": "docs { select _path, n: entries(_fences).size() where type == \"package\" and _fences.card._attrs.role == \"template\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "n": 7
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fences-engine-name-listed",
+      "notes": "`_fences` is an engine name of docs: an unknown engine name lists it, and a near spelling is corrected to it.",
+      "query": "docs { select _fence }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`_fence` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _fences, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `_fences`?"
+      }
+    },
+    {
+      "name": "named-blocks-is-no-engine-name",
+      "notes": "`_named_blocks` is no engine name: the ordinary unknown-engine-name error, pointing at `_fences`.",
+      "query": "docs { select _named_blocks }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`_named_blocks` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _fences, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `_fences`?"
+      }
+    },
+    {
+      "name": "named-blocks-member-is-no-engine-name",
+      "notes": "`_named_blocks.<name>` is refused the same way, whatever follows it.",
+      "query": "docs { select x: _named_blocks.packages._source where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`_named_blocks` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _fences, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `_fences`?"
+      }
+    },
+    {
+      "name": "block-engine-names-listed",
+      "notes": "`_name` and `_source` are engine names of blocks: an unknown engine name lists them.",
+      "query": "blocks { select _sorce }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`_sorce` is not an engine name of blocks (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _doc_id, _type, _name, _text, _source, _attrs, _depth, _ordinal, _doc, _children, _nodes, _out_links, _section); did you mean `_source`?"
+      }
+    },
+    {
+      "name": "fences-handle-not-on-blocks",
+      "notes": "`_fences` is a document's handle only.",
+      "query": "blocks { select _fences }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`_fences` is not an engine name of blocks (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _doc_id, _type, _name, _text, _source, _attrs, _depth, _ordinal, _doc, _children, _nodes, _out_links, _section)"
+      }
+    },
+    {
+      "name": "unknown-engine-name-under-the-handle",
+      "notes": "What follows `_fences.<name>` is read on a node: an unknown engine name is refused as one of nodes.",
+      "query": "docs { select x: _fences.packages._valu where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`_valu` is not an engine name of nodes (engine names: _id, _path, _doc_id, _block_id, _kind, _name, _value, _attrs, _doc, _block, _blocks, _subsections, _children); did you mean `_value`?"
+      }
+    },
+    {
+      "name": "source-under-the-handle-is-the-blocks",
+      "notes": "`_source` is a block's attribute, not a node's: under `_fences.<name>` it is refused, pointing at `_block._source`.",
+      "query": "docs { select x: _fences.packages._source where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`_source` is not an engine name of nodes (engine names: _id, _path, _doc_id, _block_id, _kind, _name, _value, _attrs, _doc, _block, _blocks, _subsections, _children); did you mean `_block._source`?"
+      }
+    },
+    {
+      "name": "block-source-under-the-handle-is-known",
+      "notes": "`_fences.<name>._block._source` is a node's reach-through to its block: known, and the fence's contents.",
+      "query": "docs { select x: _fences.packages._block._source where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "x": "{% for p in packages %}\n  <li>{{ p.title }}</li>\n\n{% endfor %}\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "node-scope-under-the-handle",
+      "notes": "A block over `_fences.<name>` is a nodes scope: a bare name no node carries is hinted as a node's.",
+      "query": "docs { select x: _fences.packages { select _name, nope } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "x": {
+              "_name": "packages"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no node in this repository carries a property `nope`; did you mean `role`?"
+        ]
+      }
+    },
+    {
+      "name": "source-is-not-a-docs-engine-name",
+      "notes": "`_source` is a block's attribute, not a document's.",
+      "query": "docs { select _source }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`_source` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _fences, _blocks, _nodes, _out_links, _in_links, _revisions)"
+      }
+    },
+    {
+      "name": "manual-example-named-fence-contents",
+      "notes": "The `query_syntax` manual's example: a named fence's contents from its document.",
+      "query": "docs { select _path, src: packages._value where type == \"package\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "src": "{% for p in packages %}\n  <li>{{ p.title }}</li>\n\n{% endfor %}\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "manual-example-cross-document-contents",
+      "notes": "The manual's example: another document's named fence.",
+      "query": "@\"/sales/sales-package-one.md\"._fences.packages { select _name, _value }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_4c8dc950b27b",
+            "_path": "/sales/sales-package-one.md",
+            "_name": "packages",
+            "_value": "{% for p in packages %}\n  <li>{{ p.title }}</li>\n\n{% endfor %}\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "manual-example-entries-of-fences",
+      "notes": "The manual's example: every named fence of a document with its language.",
+      "query": "docs { select f: entries(_fences) { name: $key, lang: $it._attrs.lang } where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "f": [
+              {
+                "name": "card",
+                "lang": "liquid"
+              },
+              {
+                "name": "inert_view",
+                "lang": "sql"
+              },
+              {
+                "name": "leads",
+                "lang": "oqx"
+              },
+              {
+                "name": "open-items",
+                "lang": "liquid"
+              },
+              {
+                "name": "packages",
+                "lang": "liquid"
+              },
+              {
+                "name": "query",
+                "lang": "oqx"
+              },
+              {
+                "name": "totals",
+                "lang": "sql"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "manual-example-view-text",
+      "notes": "The manual's example: a view's query text without running it.",
+      "query": "docs { select src: _fences.leads._value where _path == \"/sales/sales-package-one.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/sales/sales-package-one.md",
+            "src": "docs { where type == \"contact\" }\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    }
+  ]
+}

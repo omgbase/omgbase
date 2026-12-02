@@ -34,14 +34,15 @@ pub const NAMED_FENCE_KIND: &str = "md:named_fence";
 /// `entries(_views)`.
 pub const VIEWS_HANDLE: &str = "_views";
 
-/// The handle that reads a document's data (§1.2, 6.13): the authored values
-/// merged with its views — `_data.<name>`, `entries(_data)`.
+/// The handle that reads a document's data (§1.2): the authored values
+/// merged with its named fences (a view's value, any other fence's node) —
+/// `_data.<name>`, `entries(_data)`.
 pub const DATA_HANDLE: &str = "_data";
 
-/// The handle that reads a document's named fences as blocks (§1.2, §1.6):
-/// `_named_blocks.<name>`, `entries(_named_blocks)` — a view's fence
+/// The handle that reads a document's named fences as nodes (§1.2, §1.6):
+/// `_fences.<name>`, `entries(_fences)` — a view's fence
 /// included, never evaluated.
-pub const NAMED_BLOCKS_HANDLE: &str = "_named_blocks";
+pub const FENCES_HANDLE: &str = "_fences";
 
 /// How many views may be under evaluation at once: a view reading a view
 /// reading a view … (§1.6).
@@ -140,7 +141,7 @@ struct ReadsView<'n> {
     /// Every `_data` the tree names, and those that are the receiver of a
     /// `.name` or a string key: the difference is `_data` read WHOLE
     /// (`entries(_data)`, a projected `_data`, `_data != null`), which holds
-    /// every view of its document (6.13). Counted, since the traversal meets
+    /// every named fence of its document. Counted, since the traversal meets
     /// a handle and the member over it as two nodes.
     handles: usize,
     keyed: usize,
@@ -179,10 +180,7 @@ impl Visitor<'_> for ReadsView<'_> {
                 | Expr::Outer { name, .. }
                 | Expr::Member { name, .. }
                 | Expr::Lookup { name, .. },
-            ) if name == VIEWS_HANDLE
-                || name == NAMED_BLOCKS_HANDLE
-                || self.names.contains(name) =>
-            {
+            ) if name == VIEWS_HANDLE || name == FENCES_HANDLE || self.names.contains(name) => {
                 self.found = true;
             }
             // `_views.<name>` as the runner rewrote it (`crate::query`).
@@ -194,15 +192,14 @@ impl Visitor<'_> for ReadsView<'_> {
 }
 
 /// Does the query read a name a named fence may answer — the `_views` or
-/// `_named_blocks` handle, or any declared fence name (a view's or any other
+/// `_fences` handle, or any declared fence name (a view's or any other
 /// named fence's), as a bare name, a `^` name, a member or a string key
 /// (`leads`, `^leads`, `_doc.leads`, `_data.leads`, `$it["open-leads"]`) — or,
 /// in a repository that declares any named fence, the WHOLE `_data` handle
-/// (`entries(_data)`, a projected `_data`), which holds its document's views
-/// (6.13)? Judged over every name in the tree, at any depth and whatever row
+/// (`entries(_data)`, a projected `_data`), which holds its document's named
+/// fences? Judged over every name in the tree, at any depth and whatever row
 /// it is read from: conservative (a block attribute that happens to share a
-/// fence's name counts; a fence that is not a view counts for the whole
-/// `_data`), never wrong. The pushdown planner declines such a query whole
+/// fence's name counts), never wrong. The pushdown planner declines such a query whole
 /// ([`crate::planner`]): the properties table cannot answer a named fence,
 /// and a view read may raise.
 #[must_use]
@@ -233,8 +230,8 @@ mod tests {
             "blocks { _doc.leads count > 0 }",
             "docs { select _data.leads }",
             "docs { select x: _views.other }",
-            "docs { select x: _named_blocks.other }",
-            "docs { select e: entries(_named_blocks) }",
+            "docs { select x: _fences.other }",
+            "docs { select e: entries(_fences) }",
             "docs { order by leads count }",
             "docs { select x: $it[\"leads\"] }",
             "docs { select x: _views[\"other\"] }",

@@ -3,7 +3,7 @@
   "cases": [
     {
       "name": "view-declared",
-      "notes": "A fence whose info string is exactly `oqx view #<name>` projects one `md:view` node: `name` the view's name, `value` the fence's body, the span the whole block.",
+      "notes": "A fence whose info string is exactly `oqx view #<name>` projects one `md:view` node: `name` the view's name, `value` the fence's contents (the query text, its last line's ending included), `attrs` = `{ lang: \"oqx\", role: \"view\" }`, the span the whole block.",
       "steps": [
         {
           "observe": {
@@ -40,10 +40,13 @@
             "block_id": "b_1",
             "kind": "md:view",
             "name": "leads",
-            "value": "docs { where type == \"contact\" }",
+            "value": "docs { where type == \"contact\" }\n",
             "span_start": 0,
             "span_end": 55,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           }
         ],
         "external_nodes": [],
@@ -53,7 +56,7 @@
     },
     {
       "name": "view-body-keeps-its-lines",
-      "notes": "The value is the body as written, lines joined by `\\n`: indentation, blank lines and a `//` comment survive (the block's `text` would have joined them into one line).",
+      "notes": "The value is the body as written, every line ending kept: indentation, blank lines and a `//` comment survive (the block's `text` would have joined them into one line).",
       "steps": [
         {
           "observe": {
@@ -75,10 +78,13 @@
             "block_id": "b_0",
             "kind": "md:view",
             "name": "leads",
-            "value": "docs {\n  // contacts only\n  where type == \"contact\"\n\n  select _path\n}",
+            "value": "docs {\n  // contacts only\n  where type == \"contact\"\n\n  select _path\n}\n",
             "span_start": 0,
             "span_end": 92,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           }
         ],
         "external_nodes": [],
@@ -133,7 +139,7 @@
             "block_id": "b_0",
             "kind": "md:named_fence",
             "name": "leads",
-            "value": null,
+            "value": "docs count\n",
             "span_start": 0,
             "span_end": 28,
             "attrs": {
@@ -170,7 +176,7 @@
             "block_id": "b_5",
             "kind": "md:named_fence",
             "name": "e",
-            "value": null,
+            "value": "docs count\n",
             "span_start": 0,
             "span_end": 29,
             "attrs": {
@@ -184,7 +190,7 @@
             "block_id": "b_9",
             "kind": "md:named_fence",
             "name": "h",
-            "value": null,
+            "value": "docs count\n",
             "span_start": 0,
             "span_end": 29,
             "attrs": {
@@ -198,7 +204,7 @@
             "block_id": "b_6",
             "kind": "md:named_fence",
             "name": "f",
-            "value": null,
+            "value": "docs count\n",
             "span_start": 0,
             "span_end": 29,
             "attrs": {
@@ -212,7 +218,7 @@
             "block_id": "b_7",
             "kind": "md:named_fence",
             "name": "g",
-            "value": null,
+            "value": "docs count\n",
             "span_start": 0,
             "span_end": 29,
             "attrs": {
@@ -250,10 +256,13 @@
             "block_id": "b_1",
             "kind": "md:view",
             "name": "_x9",
-            "value": "docs count",
+            "value": "docs count\n",
             "span_start": 0,
             "span_end": 31,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           },
           {
             "node_id": "n_396e2ff69e02",
@@ -261,10 +270,13 @@
             "block_id": "b_0",
             "kind": "md:view",
             "name": "open-leads",
-            "value": "docs count",
+            "value": "docs count\n",
             "span_start": 0,
             "span_end": 38,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           },
           {
             "node_id": "n_7c95a20072d1",
@@ -272,10 +284,13 @@
             "block_id": "b_2",
             "kind": "md:view",
             "name": "Leads",
-            "value": "docs count",
+            "value": "docs count\n",
             "span_start": 0,
             "span_end": 33,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           }
         ],
         "external_nodes": [],
@@ -307,10 +322,13 @@
             "block_id": "b_0",
             "kind": "md:view",
             "name": "n",
-            "value": "docs count",
+            "value": "docs count\n",
             "span_start": 0,
             "span_end": 29,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           },
           {
             "node_id": "n_7c95a20072d1",
@@ -318,10 +336,13 @@
             "block_id": "b_2",
             "kind": "md:view",
             "name": "n",
-            "value": "blocks count",
+            "value": "blocks count\n",
             "span_start": 0,
             "span_end": 31,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           }
         ],
         "external_nodes": [],
@@ -353,10 +374,13 @@
             "block_id": "b_0",
             "kind": "md:view",
             "name": "t",
-            "value": "docs count",
+            "value": "docs count\n",
             "span_start": 0,
             "span_end": 30,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           }
         ],
         "external_nodes": [],
@@ -366,7 +390,7 @@
     },
     {
       "name": "view-in-blockquote",
-      "notes": "Inside a blockquote the body's quote markers are removed (spec/format §4.1 step 1), so the value is the query.",
+      "notes": "Inside a blockquote the body's quote markers are removed, so the value is the query.",
       "steps": [
         {
           "observe": {
@@ -388,10 +412,13 @@
             "block_id": "b_1",
             "kind": "md:view",
             "name": "q",
-            "value": "docs {\n  where layer == \"draft\"\n}",
+            "value": "docs {\n  where layer == \"draft\"\n}\n",
             "span_start": 0,
             "span_end": 60,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           }
         ],
         "external_nodes": [],
@@ -423,10 +450,13 @@
             "block_id": "b_3",
             "kind": "md:view",
             "name": "li",
-            "value": "  docs count",
+            "value": "  docs count\n",
             "span_start": 0,
             "span_end": 34,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           }
         ],
         "external_nodes": [],
@@ -436,7 +466,7 @@
     },
     {
       "name": "unclosed-fence",
-      "notes": "An unclosed fence runs to the end of the document; its body is everything after the opener.",
+      "notes": "An unclosed fence runs to the end of the document; its value is everything after the opener, with no final line ending.",
       "steps": [
         {
           "observe": {
@@ -461,7 +491,10 @@
             "value": "docs count",
             "span_start": 0,
             "span_end": 25,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           }
         ],
         "external_nodes": [],
@@ -471,7 +504,7 @@
     },
     {
       "name": "crlf-body",
-      "notes": "Line endings in the value are `\\n` whatever the source used.",
+      "notes": "Line endings in the value are the source's own: a CRLF document's view has a CRLF value (whitespace to OQX).",
       "steps": [
         {
           "observe": {
@@ -493,10 +526,13 @@
             "block_id": "b_0",
             "kind": "md:view",
             "name": "w",
-            "value": "docs\n  count",
+            "value": "docs\r\n  count\r\n",
             "span_start": 0,
             "span_end": 34,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           }
         ],
         "external_nodes": [],
@@ -531,7 +567,10 @@
             "value": "",
             "span_start": 0,
             "span_end": 18,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           }
         ],
         "external_nodes": [],
@@ -563,10 +602,13 @@
             "block_id": "b_0",
             "kind": "md:view",
             "name": "cafe",
-            "value": "docs { where _title == \"café\" }",
+            "value": "docs { where _title == \"café\" }\n",
             "span_start": 0,
             "span_end": 54,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           }
         ],
         "external_nodes": [],
@@ -613,10 +655,13 @@
             "block_id": "b_2",
             "kind": "md:view",
             "name": "v",
-            "value": "docs { where x == \"[b](/y.md) [[w]] ^ref [k:: v]\" }",
+            "value": "docs { where x == \"[b](/y.md) [[w]] ^ref [k:: v]\" }\n",
             "span_start": 0,
             "span_end": 70,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           },
           {
             "node_id": "n_7f86eccd7a7c",
@@ -694,10 +739,51 @@
             "block_id": "b_1",
             "kind": "md:view",
             "name": "kept",
-            "value": "docs count",
+            "value": "docs count\n",
             "span_start": 0,
             "span_end": 32,
-            "attrs": {}
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "view-value-is-the-source-byte-for-byte",
+      "notes": "A view's `value` follows the same rule as every fence node's — exactly the block's `_source`: a blank line, trailing whitespace and a tab are kept, and a tilde fence drops only its delimiter lines.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "~~~oqx view #spaced\ndocs {   \n\n\twhere type == \"contact\"\n}\n~~~\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_396e2ff69e02",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:view",
+            "name": "spaced",
+            "value": "docs {   \n\n\twhere type == \"contact\"\n}\n",
+            "span_start": 0,
+            "span_end": 61,
+            "attrs": {
+              "lang": "oqx",
+              "role": "view"
+            }
           }
         ],
         "external_nodes": [],

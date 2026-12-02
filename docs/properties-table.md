@@ -242,9 +242,10 @@ from: docs  filter: "farmer" in list(job)           # any authored source
 
 Bare `<k>` spans authored sources (`frontmatter` + `inline`); `_frontmatter.<k>`
 / `_inline.<k>` narrow to one; `_data.<k>` is the same authored union, named
-(`_data.<k>` ≡ `<k>`), merged — as the bare name is — with the views named
-`<k>` that the document declares (surface 6.13; a view's value is produced
-by the query engine when read and has no row in this table). The handles are engine names (`_`-prefixed, surface 5.0)
+(`_data.<k>` ≡ `<k>`), merged — as the bare name is — with the named fences
+called `<k>` that the document declares (a view's value is produced by the
+query engine when read, any other named fence contributes its node; neither
+has a row in this table). The handles are engine names (`_`-prefixed, surface 5.0)
 and the one way to an authored key whose own name begins with `_`; since 5.0 no
 bare name is reserved, so an authored `title:`/`path:`/`id:` is simply the bare
 `title`/`path`/`id` (before 5.0 it had to be reached as `data.<k>`).

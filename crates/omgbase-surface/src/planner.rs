@@ -421,7 +421,7 @@ impl<'a> SqlitePlanner<'a> {
         // authored values, never by the properties table alone; and a view
         // read may raise, which a pushed conjunct that empties the scan would
         // hide. A query that reads such a name anywhere (or the `_views` /
-        // `_named_blocks` handle) runs unplanned; the in-memory path merges
+        // `_fences` handle) runs unplanned; the in-memory path merges
         // the fences.
         let names = match &self.view_names {
             Some(names) => Rc::clone(names),

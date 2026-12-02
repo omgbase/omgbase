@@ -1,6 +1,6 @@
 import type { Database } from "better-sqlite3";
-import { hashHex, stripBlockSyntax } from "../hash.js";
-import { FENCE_KINDS, VIEW_KIND, fenceNodeAttrs, fenceNodeKind, namedFence } from "../fences.js";
+import { hashHex } from "../hash.js";
+import { FENCE_KINDS, fenceNodeAttrs, fenceNodeKind, fenceSource, namedFence } from "../fences.js";
 import type { ProjectedNode } from "../../format/adapter.js";
 import { codeUnitSpanToBytes } from "../utf8.js";
 
@@ -111,9 +111,10 @@ export function writeDocNodes(
  * Re-derive a document's NAMED-FENCE nodes — `md:view` and `md:named_fence`
  * (spec/graph §2.4) — from its stored blocks. Those two kinds are a pure
  * function of a `code_fence` block's own row (`attrs` names the fence, `raw`
- * is the view's body and the span, the `blockquote` ancestors the markers to
- * drop), so a document ingested before the kinds existed gains its nodes
- * without being edited: `rebuild-index` runs this for every live document
+ * holds its contents and the span, the `blockquote` ancestors the markers to
+ * drop), so a document ingested before the kinds existed — or before their
+ * `value` and `attrs` took today's shape — gains today's nodes without being
+ * edited: `rebuild-index` runs this for every live document
  * (spec/store §7). A document whose nodes already equal the derivation is
  * left untouched; otherwise the rows of the two kinds (and their FTS entries)
  * are replaced. Every other kind is the ingest's alone.
@@ -134,16 +135,13 @@ export function rebuildFenceNodes(db: Database, docId: string): void {
     if (fence === null) continue;
     const raw = b.raw ?? "";
     const kind = fenceNodeKind(fence);
-    let value: string | null = null;
-    if (kind === VIEW_KIND) {
-      const ancestors = (b.ancestor_path ?? "").split("/").filter(Boolean);
-      const quoteDepth = ancestors.length === 0 ? 0
-        : (db.prepare(`SELECT COUNT(*) AS n FROM blocks WHERE block_id IN (${ancestors.map(() => "?").join(",")}) AND type = 'blockquote'`).get(...ancestors) as { n: number }).n;
-      value = stripBlockSyntax(raw, "code_fence", quoteDepth);
-    }
+    const ancestors = (b.ancestor_path ?? "").split("/").filter(Boolean);
+    const quoteDepth = ancestors.length === 0 ? 0
+      : (db.prepare(`SELECT COUNT(*) AS n FROM blocks WHERE block_id IN (${ancestors.map(() => "?").join(",")}) AND type = 'blockquote'`).get(...ancestors) as { n: number }).n;
+    const value = fenceSource(raw, quoteDepth);
     want.push({
       nodeId: mintNodeId(docId, b.block_id, kind, 0), blockId: b.block_id, kind, name: fence.name, value,
-      spanStart: 0, spanEnd: Buffer.byteLength(raw, "utf8"), attrs: JSON.stringify(fenceNodeAttrs(fence) ?? {}),
+      spanStart: 0, spanEnd: Buffer.byteLength(raw, "utf8"), attrs: JSON.stringify(fenceNodeAttrs(fence)),
     });
   }
   const have = db

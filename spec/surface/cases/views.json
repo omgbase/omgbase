@@ -770,7 +770,7 @@
       "query": "docs { select d: _data where _path == \"/sales/broken.md\" }",
       "expect": {
         "error": "filter_invalid",
-        "message_includes": "view /sales/broken.md#bad_engine_name: `_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `type`?"
+        "message_includes": "view /sales/broken.md#bad_engine_name: `_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _fences, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `type`?"
       }
     },
     {
@@ -779,7 +779,7 @@
       "query": "docs { select ks: entries(_data) { $key values } where _path == \"/sales/broken.md\" }",
       "expect": {
         "error": "filter_invalid",
-        "message_includes": "view /sales/broken.md#bad_engine_name: `_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `type`?"
+        "message_includes": "view /sales/broken.md#bad_engine_name: `_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _fences, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `type`?"
       }
     },
     {
@@ -994,7 +994,7 @@
       "query": "docs { select v: _views where _path == \"/sales/broken.md\" }",
       "expect": {
         "error": "filter_invalid",
-        "message_includes": "view /sales/broken.md#bad_engine_name: `_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `type`?"
+        "message_includes": "view /sales/broken.md#bad_engine_name: `_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _fences, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `type`?"
       }
     },
     {
@@ -1216,7 +1216,7 @@
             "_id": "n_e7cb45542d44",
             "_path": "/sales/sales-package-one.md",
             "_name": "leads",
-            "_value": "docs { where type == \"contact\" and ^docs exists { where type == \"contact-form-submission\" and contact == ^_path and \"classes\" in interests } }"
+            "_value": "docs { where type == \"contact\" and ^docs exists { where type == \"contact-form-submission\" and contact == ^_path and \"classes\" in interests } }\n"
           }
         ],
         "truncated": false,
@@ -1495,7 +1495,7 @@
       "query": "docs { select bad_engine_name where _path == \"/sales/broken.md\" }",
       "expect": {
         "error": "filter_invalid",
-        "message_includes": "view /sales/broken.md#bad_engine_name: `_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `type`?"
+        "message_includes": "view /sales/broken.md#bad_engine_name: `_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _fences, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `type`?"
       }
     },
     {
@@ -1733,19 +1733,19 @@
             "_id": "n_1c9f867ee933",
             "_path": "/deep/chain.md",
             "_name": "v5",
-            "_value": "docs first { select v: v6 where _path == \"/deep/chain.md\" }"
+            "_value": "docs first { select v: v6 where _path == \"/deep/chain.md\" }\n"
           },
           {
             "_id": "n_29bca5c30fe5",
             "_path": "/deep/chain.md",
             "_name": "v2",
-            "_value": "docs first { select v: v3 where _path == \"/deep/chain.md\" }"
+            "_value": "docs first { select v: v3 where _path == \"/deep/chain.md\" }\n"
           },
           {
             "_id": "n_331fa774bf49",
             "_path": "/deep/chain.md",
             "_name": "v6",
-            "_value": "docs first { select v: v7 where _path == \"/deep/chain.md\" }"
+            "_value": "docs first { select v: v7 where _path == \"/deep/chain.md\" }\n"
           }
         ],
         "truncated": true,
@@ -1835,7 +1835,7 @@
       "query": "docs { select _view }",
       "expect": {
         "error": "filter_invalid",
-        "message_includes": "`_view` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `_views`?"
+        "message_includes": "`_view` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _fences, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `_views`?"
       }
     },
     {

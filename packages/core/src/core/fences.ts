@@ -5,12 +5,13 @@
 // dispatch on its (language, role) pair — `fenceEvaluator` below. Exactly one
 // pair evaluates: (`oqx`, `view`), a VIEW, whose value is the result of
 // running the fence's body as an OQX query, produced when the name is read.
-// Every other named fence is inert and contributes its block.
+// Every other named fence is inert and contributes its node.
 //
-// The declaration is a projected node (spec/graph §2.1): `md:view` for a view
-// (`name` = the view's name, `value` = the body), `md:named_fence` for every
-// other named fence (`name`, `attrs` = `{ lang, role? }`). The evaluation
-// lives in the query binding (`oqx-js/context.ts`).
+// The declaration is a projected node (spec/graph §2.1): `md:view` for a view,
+// `md:named_fence` for every other named fence. Both carry the same four
+// things: `name`, `attrs` = `{ lang, role? }` and `value` = the fence's
+// contents, exactly the block's `_source` (`fenceSource` below). The
+// evaluation lives in the query binding (`oqx-js/context.ts`).
 
 /** The node kind a view declaration projects. */
 export const VIEW_KIND = "md:view";
@@ -44,7 +45,7 @@ export function namedFence(attrs: Record<string, unknown>): NamedFence | null {
   return m ? { lang: attrs.lang, role: m[1] ?? null, name: m[2]! } : null;
 }
 
-/** How a named fence's member value is produced; `null` is the default — the fence contributes its block. */
+/** How a named fence's member value is produced; `null` is the default — the fence contributes its node. */
 export type FenceEvaluator = "oqx-view";
 
 /** The (language, role) pairs that evaluate. One entry: only `oqx view` evaluates. */
@@ -65,13 +66,12 @@ export function fenceNodeKind(fence: NamedFence): string {
   return fenceEvaluator(fence.lang, fence.role) === "oqx-view" ? VIEW_KIND : NAMED_FENCE_KIND;
 }
 
-/** The attrs of the node that declares a named fence: `{}` for a view (its kind says it all), `{ lang, role? }` otherwise. */
-export function fenceNodeAttrs(fence: NamedFence): Record<string, unknown> | undefined {
-  if (fenceNodeKind(fence) === VIEW_KIND) return undefined;
+/** The attrs of the node that declares a named fence, a view included: `{ lang }`, plus `role` when the info string states one. */
+export function fenceNodeAttrs(fence: NamedFence): Record<string, unknown> {
   return fence.role === null ? { lang: fence.lang } : { lang: fence.lang, role: fence.role };
 }
 
-/** The (language, role) pair a declaring node stands for: an `md:view` node is (`oqx`, `view`); an `md:named_fence` node carries its pair in `attrs`. */
+/** The (language, role) pair a declaring node stands for: an `md:view` node is (`oqx`, `view`) by its kind (so a node written before graph 3.3, whose `attrs` is `{}`, still evaluates); an `md:named_fence` node carries its pair in `attrs`. */
 export function fenceOfNode(kind: string, name: string, attrs: unknown): NamedFence {
   if (kind === VIEW_KIND) return { lang: "oqx", role: "view", name };
   const a = (attrs !== null && typeof attrs === "object" ? attrs : {}) as Record<string, unknown>;

@@ -129,14 +129,15 @@ type FenceNodeRow = (
 /// Re-derive a document's NAMED-FENCE nodes — `md:view` and `md:named_fence`
 /// (`spec/graph` §2.4) — from its stored blocks. Those two kinds are a pure
 /// function of a `code_fence` block's own row (`attrs` names the fence, `raw`
-/// is the view's body and the span, the `blockquote` ancestors the markers to
-/// drop), so a document ingested before the kinds existed gains its nodes
-/// without being edited: `rebuild_index` runs this for every live document
+/// holds its contents and the span, the `blockquote` ancestors the markers to
+/// drop), so a document ingested before the kinds existed — or before their
+/// `value` and `attrs` took today's shape — gains today's nodes without being
+/// edited: `rebuild_index` runs this for every live document
 /// (§7). A document whose nodes already equal the derivation is left
 /// untouched; otherwise the rows of the two kinds (and their FTS entries) are
 /// replaced. Every other kind is the ingest's alone.
 pub fn rebuild_fence_nodes(conn: &Connection, doc_id: &str) -> Result<()> {
-    use omgbase_graph::{NodeKind, named_fence_of, node_id, nodes::fence_body};
+    use omgbase_graph::{fence_source, named_fence_of, node_id};
 
     let repo_id: Option<String> = conn
         .query_row(
@@ -175,34 +176,26 @@ pub fn rebuild_fence_nodes(conn: &Connection, doc_id: &str) -> Result<()> {
         };
         let raw = raw.unwrap_or_default();
         let kind = fence.node_kind();
-        let mut node_attrs = serde_json::Map::new();
-        let value = if kind == NodeKind::View {
-            let ancestors: Vec<&str> = ancestor_path
-                .as_deref()
-                .unwrap_or("")
-                .split('/')
-                .filter(|s| !s.is_empty())
-                .collect();
-            let mut quote_depth = 0usize;
-            for id in ancestors {
-                let quoted: bool = conn
-                    .query_row(
-                        "SELECT type = 'blockquote' FROM blocks WHERE block_id = ?1",
-                        params![id],
-                        |r| r.get(0),
-                    )
-                    .optional()?
-                    .unwrap_or(false);
-                quote_depth += usize::from(quoted);
-            }
-            Some(fence_body(&raw, quote_depth))
-        } else {
-            node_attrs.insert("lang".to_owned(), fence.lang.into());
-            if let Some(role) = fence.role {
-                node_attrs.insert("role".to_owned(), role.into());
-            }
-            None
-        };
+        let ancestors: Vec<&str> = ancestor_path
+            .as_deref()
+            .unwrap_or("")
+            .split('/')
+            .filter(|s| !s.is_empty())
+            .collect();
+        let mut quote_depth = 0usize;
+        for id in ancestors {
+            let quoted: bool = conn
+                .query_row(
+                    "SELECT type = 'blockquote' FROM blocks WHERE block_id = ?1",
+                    params![id],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .unwrap_or(false);
+            quote_depth += usize::from(quoted);
+        }
+        let value = Some(fence_source(&raw, quote_depth));
+        let node_attrs = fence.node_attrs();
         want.push((
             node_id(doc_id, &block_id, kind.as_str(), 0),
             Some(block_id),

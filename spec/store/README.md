@@ -1889,11 +1889,11 @@ index the whole content table, containers included); `doc_edges` is the graph
 component's. A rebuilt deterministic table equals the maintained one row for
 row (§8 I8). The whole rebuild (`all`, not a single family) also runs the
 graph component's re-derivation of each live document's **named-fence
-nodes** (`spec/graph` §2.4, graph 3.2: the `md:view` and `md:named_fence`
+nodes** (`spec/graph` §2.4: the `md:view` and `md:named_fence`
 rows of `nodes`, with their `nodes_fts` entries, from the document's stored
 `code_fence` blocks): rows that already equal the derivation are left as
 they are, so on a current database the step writes nothing, and a document
-ingested before those kinds existed gains its nodes without being
+ingested before those kinds existed, or before graph 3.3 gave them their contents, gains its nodes without being
 re-ingested. The other node kinds are the ingest's alone.
 
 **Garbage collection** is the recorder's (17.0, M7/D10): the core owns **no

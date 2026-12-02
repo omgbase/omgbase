@@ -310,7 +310,7 @@
       "query": "select _nope from docs",
       "expect": {
         "error": "filter_invalid",
-        "message_includes": "`_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `type`?"
+        "message_includes": "`_nope` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _fences, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `type`?"
       }
     },
     {
@@ -319,7 +319,7 @@
       "query": "from docs where _layer == \"canon\"",
       "expect": {
         "error": "filter_invalid",
-        "message_includes": "`_layer` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _named_blocks, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `layer`?"
+        "message_includes": "`_layer` is not an engine name of docs (engine names: _id, _path, _raw, _hash, _updated_at, _created_at, _title, _tags, _format, _data, _frontmatter, _inline, _views, _fences, _blocks, _nodes, _out_links, _in_links, _revisions); did you mean `layer`?"
       }
     },
     {

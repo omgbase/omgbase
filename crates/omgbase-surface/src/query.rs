@@ -424,8 +424,8 @@ fn view_member(e: Expr) -> Expr {
 }
 
 /// `<row>._data.<name>` and `<row>._data["<name>"]` →
-/// `<row>.__oqx_data("<name>")` (`spec/surface` §1.2, 6.13): the authored
-/// value of that name merged with the views of THAT name, produced alone —
+/// `<row>.__oqx_data("<name>")` (`spec/surface` §1.2): the authored value
+/// of that name merged with the fences of THAT name, its views produced alone —
 /// the handle `_data` on its own is the whole bag, every view of the document
 /// produced. Applied to the query the in-memory engine runs — a declined
 /// query, a plan's residual, a view's body — and never before planning: the
@@ -1268,8 +1268,8 @@ impl Runner<'_> {
             }
             None => (ctx, None),
         };
-        // `_data.<name>` reads one name — its authored value and the views
-        // of that name alone (§1.2, 6.13): rewritten HERE, after planning, in
+        // `_data.<name>` reads one name — its authored value and the fences
+        // of that name alone (§1.2): rewritten HERE, after planning, in
         // the query the in-memory engine runs. A repository that declares no
         // named fence has no view to keep unread.
         let keyed = if ctx.fence_names()?.is_empty() {

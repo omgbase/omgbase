@@ -201,7 +201,7 @@ pub fn named_fence_of<'a>(lang: &'a str, info: &'a str) -> Option<NamedFence<'a>
 }
 
 /// How a named fence's member value is produced. A pair with no evaluator is
-/// inert: the fence contributes its block.
+/// inert: the fence contributes its node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FenceEvaluator {
     /// The fence's body runs as an OQX query; its result is the value
@@ -231,11 +231,24 @@ impl NamedFence<'_> {
             None => NodeKind::NamedFence,
         }
     }
+
+    /// The attrs of the node that declares this fence, a view included:
+    /// `{ lang }`, plus `role` when the info string states one.
+    #[must_use]
+    pub fn node_attrs(&self) -> serde_json::Map<String, Json> {
+        let mut attrs = serde_json::Map::new();
+        attrs.insert("lang".to_owned(), Json::from(self.lang.to_owned()));
+        if let Some(role) = self.role {
+            attrs.insert("role".to_owned(), Json::from(role.to_owned()));
+        }
+        attrs
+    }
 }
 
 /// The (language, role) pair a declaring node stands for: an `md:view` node
-/// is (`oqx`, `view`); an `md:named_fence` node carries its pair in `attrs`
-/// (`lang`, `role`).
+/// is (`oqx`, `view`) by its kind (so a node written before 3.3, whose
+/// `attrs` is `{}`, still evaluates); an `md:named_fence` node carries its
+/// pair in `attrs` (`lang`, `role`).
 #[must_use]
 pub fn fence_pair_of_node<'a>(kind: &str, attrs: &'a Json) -> (&'a str, Option<&'a str>) {
     if kind == NodeKind::View.as_str() {
@@ -309,11 +322,11 @@ pub fn fence_source(raw: &str, quote_depth: usize) -> String {
     }
 }
 
-/// A code fence's body (§2.1): its `raw` after `spec/format` §4.1 steps 1–2
-/// — up to `quote_depth` blockquote markers removed from every line after
-/// the first, the opening fence line and the matching closing fence line
-/// dropped — with its lines joined by `\n`. Whitespace is otherwise as
-/// written.
+/// A code fence's body with its lines joined by `\n`: its `raw` after
+/// `spec/format` §4.1 steps 1–2 — up to `quote_depth` blockquote markers
+/// removed from every line after the first, the opening fence line and the
+/// matching closing fence line dropped. This was an `md:view` node's `value`
+/// before 3.3 (§2.4); a fence node's `value` is [`fence_source`] now.
 #[must_use]
 pub fn fence_body(raw: &str, quote_depth: usize) -> String {
     let unquoted = strip_quote_markers(raw, quote_depth);
@@ -389,27 +402,19 @@ fn scan_block(b: &DocBlock<'_>, quote_depth: usize, out: &mut Vec<ProjectedNode>
             None => next,
         };
     }
-    // §2.1 (3.2): a fence whose info string is `<language> #<name>` or
+    // §2.1: a fence whose info string is `<language> #<name>` or
     // `<language> <role> #<name>` declares a named fence. A view (the one
-    // pair that evaluates) projects `md:view` — `value` the body; every other
-    // named fence `md:named_fence` — `attrs` its language and role. The span
-    // is the whole block.
+    // pair that evaluates) projects `md:view`, every other named fence
+    // `md:named_fence`, and both carry the same things: `name`, `attrs` its
+    // language and role, `value` the fence's contents — exactly the block's
+    // `_source`. The span is the whole block.
     if b.kind == BlockKind::CodeFence
         && let Some(fence) = named_fence(b.attrs)
     {
-        let kind = fence.node_kind();
-        let mut n = ProjectedNode::new(kind, id);
+        let mut n = ProjectedNode::new(fence.node_kind(), id);
         n.name = Some(fence.name.to_owned());
-        if kind == NodeKind::View {
-            n.value = Some(fence_body(b.raw, quote_depth));
-        } else {
-            n.attrs
-                .insert("lang".to_owned(), Json::from(fence.lang.to_owned()));
-            if let Some(role) = fence.role {
-                n.attrs
-                    .insert("role".to_owned(), Json::from(role.to_owned()));
-            }
-        }
+        n.value = Some(fence_source(b.raw, quote_depth));
+        n.attrs = fence.node_attrs();
         n.span = Some((0, b.raw.len()));
         out.push(n);
     }
@@ -805,7 +810,7 @@ mod tests {
                 NodeKind::View,
                 "b_1",
                 Some("leads"),
-                Some("docs {\n  // contacts\n  where type == \"contact\"\n}"),
+                Some("docs {\n  // contacts\n  where type == \"contact\"\n}\n"),
                 Some((0, 71))
             )]
         );
@@ -854,7 +859,7 @@ mod tests {
             assert_eq!(n.len(), 1, "{info}");
             assert_eq!(n[0].kind, NodeKind::NamedFence, "{info}");
             assert_eq!(n[0].name.as_deref(), Some(name));
-            assert_eq!(n[0].value, None);
+            assert_eq!(n[0].value.as_deref(), Some("body\n"));
             assert_eq!(n[0].attrs.get("lang").and_then(Json::as_str), Some(lang));
             assert_eq!(n[0].attrs.get("role").and_then(Json::as_str), role);
             assert_eq!(fence_evaluator(lang, role), None);
@@ -886,6 +891,34 @@ mod tests {
     }
 
     #[test]
+    fn a_fence_node_carries_its_name_its_pair_and_its_source() {
+        let view = named_fence_of("oqx", "view #leads").unwrap();
+        assert_eq!(view.node_kind(), NodeKind::View);
+        assert_eq!(
+            Json::Object(view.node_attrs()),
+            serde_json::json!({ "lang": "oqx", "role": "view" })
+        );
+        let plain = named_fence_of("liquid", "#packages").unwrap();
+        assert_eq!(plain.node_kind(), NodeKind::NamedFence);
+        assert_eq!(
+            Json::Object(plain.node_attrs()),
+            serde_json::json!({ "lang": "liquid" })
+        );
+        // A view node is (`oqx`, `view`) by its kind, whatever its attrs.
+        assert_eq!(
+            fence_pair_of_node("md:view", &serde_json::json!({})),
+            ("oqx", Some("view"))
+        );
+        assert_eq!(
+            fence_pair_of_node(
+                "md:view",
+                &serde_json::json!({ "lang": "oqx", "role": "view" })
+            ),
+            ("oqx", Some("view"))
+        );
+    }
+
+    #[test]
     fn a_fence_body_drops_the_fence_lines_and_the_quote_markers() {
         assert_eq!(
             fence_body("```oqx view #x\ndocs count\n```", 0),
@@ -904,6 +937,6 @@ mod tests {
         // in a blockquote the view is the fence's, with the markers gone
         let n = nodes_of("> ```oqx view #q\n> docs count\n> ```\n");
         assert_eq!(n.len(), 1);
-        assert_eq!(n[0].value.as_deref(), Some("docs count"));
+        assert_eq!(n[0].value.as_deref(), Some("docs count\n"));
     }
 }

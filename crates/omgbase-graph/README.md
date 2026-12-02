@@ -54,12 +54,13 @@ code spans blanked (`omgbase_properties::mask_code`, widened here to preserve
 **byte** length so spans index the original), and skips `code_fence` blocks.
 The one node a `code_fence` projects is the named fence it declares
 (`named_fence`): a fence whose info string is `<language> #<name>` or
-`<language> <role> #<name>` yields an `md:named_fence` node whose `name` is
-the fence's name and whose `attrs` hold its language and role — except the
+`<language> <role> #<name>` yields an `md:named_fence` node — except the
 pair `oqx view`, the one `fence_evaluator` knows, which yields an `md:view`
-node whose `value` is the fence's body (`view_name`, `fence_body`).
-`fence_source` cuts a code block's authored body from its `raw`, line
-endings kept.
+node (`view_name`). Both kinds carry the same things: `name` is the fence's
+name, `attrs` hold its language and role (`NamedFence::node_attrs`), and
+`value` is the fence's contents — `fence_source`, which cuts a code block's
+authored body from its `raw` with every line ending kept, the same string
+the query surface serves as a block's `_source`.
 The `md:inline_field` line form is `omgbase_properties::line_field`, so nodes
 and property rows agree on what a field is.
 The regular expressions are the reference's, with JavaScript's `\s` and
