@@ -4,7 +4,7 @@ import { isValidId } from "../core/ids.js";
 import { findDocByRef } from "../core/read/reader.js";
 import { loadMutDoc } from "./load.js";
 import { renderDoc, markContainerDirty, MutationError, type MutDoc, type MutBlock } from "./tree.js";
-import { opInsert, opUpdate, opMove, opRemove, opSplit, opMerge, healTopLevelSeams, checkParentChildrenHash, type To, type Expect } from "./ops.js";
+import { opInsert, opUpdate, opMove, opRemove, opSplit, opMerge, healTopLevelSeams, checkParentChildrenHash, unfoldItem, type To, type Expect } from "./ops.js";
 import { withWriterLock } from "../sync/writer-lock.js";
 import { resolveDocStore, type DocStore } from "./doc-store.js";
 import { commitChangeset, readDocBase, type DocBase, type Effect } from "./commit.js";
@@ -437,6 +437,8 @@ function crossDocMove(src: MutDoc, dst: MutDoc, blockIds: string[], to: To, opIn
   }
   // Insert into dst at the resolved target; the destination owner re-renders.
   const target = resolveDstTarget(dst, to, opIndex);
+  // §1.1: a folded item un-folds before it takes a block.
+  if (unfoldItem(dst, target.siblings)) target.index = to.at === "start" ? 0 : target.siblings.length;
   target.siblings.splice(target.index, 0, ...moving);
   markContainerDirty(dst, target.siblings);
   // Heal both documents' top-level seams (spec/mutate §2.3): a block that was

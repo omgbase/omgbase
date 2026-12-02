@@ -442,27 +442,24 @@ impl Store {
                 doc_dir_of(&src.path)
             };
             // A `code_fence` that links in is a data fence: its relation
-            // values are rewritten where its text holds them (§6). One
-            // inside a blockquote is left alone — its raw carries the quote
-            // markers of its continuation lines, which an `update` would
-            // write a second time — so its links stay in `dangling`.
+            // values are rewritten where its text holds them (§6). The
+            // rewritten raw is written as the raw is — a nested block's
+            // continuation lines keep their containers' prefixes — which is
+            // how `update` reads it (§2.2).
             let new_raw = if kind == "code_fence" {
-                if quote_depth_of(&self.conn, block_id)? > 0 {
-                    None
-                } else {
-                    fence_words(attrs.as_deref()).and_then(|(lang, info)| {
-                        let fence = data_fence_of(&lang, &info)?;
-                        retarget_data_fence_raw(
-                            &raw,
-                            &fence,
-                            0,
-                            doc_dir_of(&src.path),
-                            write_dir,
-                            from_path,
-                            to_rel,
-                        )
-                    })
-                }
+                let quote_depth = quote_depth_of(&self.conn, block_id)?;
+                fence_words(attrs.as_deref()).and_then(|(lang, info)| {
+                    let fence = data_fence_of(&lang, &info)?;
+                    retarget_data_fence_raw(
+                        &raw,
+                        &fence,
+                        quote_depth,
+                        doc_dir_of(&src.path),
+                        write_dir,
+                        from_path,
+                        to_rel,
+                    )
+                })
             } else {
                 retarget_links_in_raw(&raw, doc_dir_of(&src.path), write_dir, from_path, to_rel)
             };

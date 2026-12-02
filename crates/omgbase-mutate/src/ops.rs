@@ -12,8 +12,11 @@ use omgbase_reconcile::Minter;
 use serde_json::{Map, Value, json};
 
 use crate::error::{ErrorCode, MutationError, Result};
-use crate::render::{disambiguate_list_marker, lists_would_merge};
-use crate::tree::{BlockPath, MutBlock, MutDoc, parent_children_hash, raw_hash_hex};
+use crate::nested::{Lead, continuation_of, lead_of, nested_content, reprefix};
+use crate::render::{disambiguate_list_marker, item_body_offset, lists_would_merge};
+use crate::tree::{
+    BlockPath, MutBlock, MutDoc, assign_top_leads, parent_children_hash, raw_hash_hex,
+};
 
 /// Whether `b` existed before this changeset (`prior_ids`, threaded from the
 /// store's changeset planner). `None` (bare kernel calls with no changeset
@@ -169,6 +172,8 @@ fn to_mut(b: &Block, trivia_default: &str, minter: &mut dyn Minter) -> MutBlock 
             .map(|c| to_mut(c, trivia_default, minter))
             .collect(),
         dirty: false,
+        leads: Vec::new(),
+        rebuild: false,
     }
 }
 
@@ -184,11 +189,149 @@ pub fn parse_content(content: &str, format: &str, minter: &mut dyn Minter) -> Ve
     };
     let tree = parse_format(format, &normalized);
     let trivia = default_trivia(format);
-    tree.children
+    let mut blocks: Vec<MutBlock> = tree
+        .children
         .iter()
         .filter(|b| b.kind != BlockKind::Frontmatter)
         .map(|b| to_mut(b, trivia, minter))
-        .collect()
+        .collect();
+    // §3.1: each parsed block's raw carries the prefixes of its containers
+    // WITHIN this content, and none of the place it is headed for.
+    if format == "markdown" {
+        assign_top_leads(&mut blocks, &tree.leading_trivia);
+    }
+    blocks
+}
+
+/// §1.1 "Into a folded item": a list item whose only content is one
+/// paragraph has no children — the format folds the paragraph into the item
+/// (`spec/format` §3). Placing a block into such an item un-folds it first:
+/// the item's text becomes its paragraph child (a fresh id), so the item can
+/// render from its children without losing its own line.
+fn unfold_item(doc: &mut MutDoc, parent: &[usize], minter: &mut dyn Minter) -> bool {
+    if doc.format != "markdown" || parent.is_empty() {
+        return false;
+    }
+    let owner = doc.block(parent);
+    if !owner.children.is_empty() || (owner.kind != "list_item" && owner.kind != "task") {
+        return false;
+    }
+    let body = owner.raw[item_body_offset(&owner.raw)..].to_owned();
+    if body
+        .bytes()
+        .all(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
+    {
+        return false;
+    }
+    let mut leads = owner.leads.clone();
+    leads.extend(lead_of(&owner.kind, &owner.raw));
+    let mut paragraph = MutBlock::new(&minter.mint(), "paragraph", &body, "");
+    paragraph.leads = leads;
+    doc.block_mut(parent).children.push(paragraph);
+    true
+}
+
+/// A byte of the gap between a container's children: a blank, a line ending
+/// or a quote marker.
+fn is_gap(b: u8) -> bool {
+    matches!(b, b' ' | b'\t' | b'\r' | b'\n' | b'>')
+}
+
+/// Where the child at `child_index` starts in `parent`'s raw (§3.2): the
+/// children are found in order, each at the first occurrence of its raw after
+/// the one before it (after the marker and checkbox, for an item's first
+/// child), and only across a gap of blanks, line endings and quote markers.
+/// `None` when that fails — a raw that is itself only such characters, a
+/// table's delimiter row in the gap, a raw that is not a slice of its
+/// parent's.
+fn child_offset(parent: &MutBlock, child_index: usize) -> Option<usize> {
+    let mut cursor = if parent.kind == "list_item" || parent.kind == "task" {
+        item_body_offset(&parent.raw)
+    } else {
+        0
+    };
+    for (i, c) in parent.children.iter().enumerate() {
+        if c.raw.bytes().all(is_gap) {
+            return None;
+        }
+        let at = cursor + parent.raw.get(cursor..)?.find(&c.raw)?;
+        if !parent.raw[cursor..at].bytes().all(is_gap) {
+            return None;
+        }
+        if i == child_index {
+            return Some(at);
+        }
+        cursor = at + c.raw.len();
+    }
+    None
+}
+
+/// §3.2: where a nested block's bytes sit in each of its ancestors' raws
+/// (`at[k]` its ancestor at depth `k + 1`'s offset in the one above), and the
+/// prefix its continuation lines take there.
+struct Place {
+    at: Vec<usize>,
+    prefix: String,
+}
+
+/// `None` when the block cannot be replaced in place — a block of its
+/// top-level ancestor's subtree is already dirty (the raws no longer tile),
+/// its parent is a list (which re-marks its items by rule), or a child
+/// cannot be found.
+fn nested_place(doc: &MutDoc, path: &[usize]) -> Option<Place> {
+    if path.len() < 2 || doc.children[path[0]].has_dirty_descendant() {
+        return None;
+    }
+    if doc.block(&path[..path.len() - 1]).kind == "list" {
+        return None;
+    }
+    // What precedes the top-level block on its own line: its indentation,
+    // which the format leaves in the trivia before it.
+    let before = if path[0] > 0 {
+        doc.children[path[0] - 1].trivia.clone()
+    } else {
+        format!(
+            "{}{}",
+            doc.leading_trivia,
+            doc.frontmatter_raw.as_deref().unwrap_or("")
+        )
+    };
+    let tail = before.rfind('\n').map_or(&before[..], |i| &before[i + 1..]);
+    let mut head = if tail.bytes().all(|b| b == b' ' || b == b'\t') {
+        tail.to_owned()
+    } else {
+        String::new()
+    };
+    let mut at = Vec::with_capacity(path.len() - 1);
+    for k in 1..path.len() {
+        let parent = doc.block(&path[..k]);
+        let p = child_offset(parent, path[k])?;
+        let line_start = parent.raw[..p].rfind('\n').map_or(0, |i| i + 1);
+        let lead = &parent.raw[line_start..p];
+        head = if line_start == 0 {
+            format!("{head}{lead}")
+        } else {
+            lead.to_owned()
+        };
+        at.push(p);
+    }
+    Some(Place {
+        at,
+        prefix: continuation_of(&head),
+    })
+}
+
+/// §3.2: a block replaced in place and its re-parsed subtree take the
+/// place's prefix on their continuation lines — their raws are slices of the
+/// source again.
+fn settle(b: &mut MutBlock, prefix: &str, leads: &[Lead]) {
+    b.raw = reprefix(&b.raw, prefix);
+    let mut all = leads.to_vec();
+    all.extend(b.leads.iter().copied());
+    b.leads = all;
+    for c in &mut b.children {
+        settle(c, prefix, leads);
+    }
 }
 
 /// A whole file as a working tree (`spec/mutate` §11.3, mutate 3.0): the
@@ -215,6 +358,8 @@ pub fn parse_document(doc_id: &str, path: &str, source: &str, minter: &mut dyn M
             attrs,
             children: b.children.iter().map(|c| verbatim(c, minter)).collect(),
             dirty: false,
+            leads: Vec::new(),
+            rebuild: false,
         }
     }
     let tree = parse_path(path, source);
@@ -224,13 +369,23 @@ pub fn parse_document(doc_id: &str, path: &str, source: &str, minter: &mut dyn M
         }
         _ => (None, &tree.children[..]),
     };
+    let format = format_for_path(path).to_owned();
+    let mut children: Vec<MutBlock> = body.iter().map(|b| verbatim(b, minter)).collect();
+    if format == "markdown" {
+        let before = format!(
+            "{}{}",
+            tree.leading_trivia,
+            frontmatter_raw.as_deref().unwrap_or("")
+        );
+        assign_top_leads(&mut children, &before);
+    }
     MutDoc {
         doc_id: doc_id.to_owned(),
         path: path.to_owned(),
-        format: format_for_path(path).to_owned(),
+        format,
         leading_trivia: tree.leading_trivia.clone(),
         frontmatter_raw,
-        children: body.iter().map(|b| verbatim(b, minter)).collect(),
+        children,
     }
 }
 
@@ -491,6 +646,8 @@ fn wrap_as_item(b: &MutBlock, minter: &mut dyn Minter) -> MutBlock {
         attrs: Map::new(),
         children: Vec::new(),
         dirty: true,
+        leads: Vec::new(),
+        rebuild: false,
     }
 }
 
@@ -508,7 +665,7 @@ pub fn op_insert(
     minter: &mut dyn Minter,
     prior_ids: Option<&[String]>,
 ) -> Result<OpResult> {
-    let Target { parent, index } = resolve_target(doc, to, op_index)?;
+    let Target { parent, mut index } = resolve_target(doc, to, op_index)?;
     // §1.2: the destination parent's order CAS — `parent` IS the resolved
     // sibling list (a section scope or a `{ doc: true }` anchor name the top level).
     check_children_hash(doc.siblings(&parent), expect, op_index)?;
@@ -601,6 +758,12 @@ pub fn op_insert(
         }
     }
     let ids: Vec<String> = blocks.iter().map(|b| b.id.clone()).collect();
+    // §1.1: a folded item un-folds before it takes a block (after the
+    // content was parsed, so the inserted blocks keep the ids they would
+    // have had).
+    if !blocks.is_empty() && unfold_item(doc, &parent, minter) {
+        index = resolve_index(doc.siblings(&parent), &to.at)?;
+    }
     let siblings = doc.siblings_mut(&parent);
     let tail = siblings.split_off(index);
     siblings.extend(blocks);
@@ -651,7 +814,17 @@ pub fn op_update(
     check_children_hash(doc.siblings(&parent), args.expect.as_ref(), op_index)?;
     let format = doc.format.clone();
     let mut extra: Vec<MutBlock> = Vec::new();
-    if let Some(markdown) = &args.markdown {
+    // §2.2 "Nested content": the content may be written as the block's raw
+    // is — with its containers' prefixes on the lines after the first.
+    let markdown = args.markdown.as_ref().map(|md| {
+        if format == "markdown" {
+            let block = doc.block(&path);
+            nested_content(md, &block.leads, &block.raw)
+        } else {
+            md.clone()
+        }
+    });
+    if let Some(markdown) = &markdown {
         let is_item = doc.block(&path).kind == "list_item";
         if format == "markdown" && is_item {
             let mut parsed = parse_content(markdown, &format, minter);
@@ -685,6 +858,9 @@ pub fn op_update(
                 block.raw = format!("- {}", only.raw);
                 block.children = Vec::new();
             }
+            // The raw is the op's: container-free, and exact for its children.
+            block.leads = Vec::new();
+            block.rebuild = false;
             block.dirty = true;
             doc.mark_container_dirty(&parent);
         } else if format == "markdown" {
@@ -705,7 +881,19 @@ pub fn op_update(
             }
             let nb = parsed.remove(0);
             extra.extend(parsed);
+            // §3.2: a nested block that stays one block is replaced IN PLACE
+            // — its new bytes, prefixed as the lines around it are, take the
+            // old ones' place in every ancestor's raw, so nothing else in the
+            // container moves. Resolved before the tree changes; `None`
+            // leaves the container to rebuild from its children by rule (§3).
+            let place = if extra.is_empty() && !parent.is_empty() {
+                nested_place(doc, &path)
+            } else {
+                None
+            };
             let block = doc.block_mut(&path);
+            let old_length = block.raw.len();
+            let old_leads = std::mem::take(&mut block.leads);
             block.raw = nb.raw;
             block.kind = nb.kind;
             block.attrs = nb.attrs;
@@ -716,10 +904,32 @@ pub fn op_update(
                 assign_child_ids(&mut block.children, child_ids, "");
             }
             block.mark_subtree_clean();
-            doc.mark_container_dirty(&parent);
+            if let Some(place) = place {
+                // The block and its subtree take the place's prefix, each
+                // ancestor's raw the block's new bytes. Nothing goes dirty:
+                // every raw is exact.
+                settle(block, &place.prefix, &old_leads);
+                let mut text = block.raw.clone();
+                let mut length = old_length;
+                for k in (1..path.len()).rev() {
+                    let ancestor = doc.block_mut(&path[..k]);
+                    let at = place.at[k - 1];
+                    let next = format!(
+                        "{}{}{}",
+                        &ancestor.raw[..at],
+                        text,
+                        &ancestor.raw[at + length..]
+                    );
+                    length = ancestor.raw.len();
+                    ancestor.raw.clone_from(&next);
+                    text = next;
+                }
+            } else {
+                doc.mark_container_dirty(&parent);
+            }
         } else {
             let block = doc.block_mut(&path);
-            block.raw = markdown.clone();
+            block.raw.clone_from(markdown);
             block.children = Vec::new();
             block.dirty = true;
         }
@@ -869,6 +1079,7 @@ pub fn op_move(
     to: &To,
     op_index: usize,
     expect: Option<&Expect>,
+    minter: &mut dyn Minter,
 ) -> Result<OpResult> {
     if block_ids.is_empty() {
         return Err(err(ErrorCode::NotContiguous, "move requires ≥1 block"));
@@ -920,7 +1131,14 @@ pub fn op_move(
     // The source owner's path is unaffected by removals inside its list; mark
     // it before the destination splice can shift top-level indices.
     doc.mark_container_dirty(&parent);
-    let Target { parent: dst, index } = resolve_target(doc, to, op_index)?;
+    let Target {
+        parent: dst,
+        mut index,
+    } = resolve_target(doc, to, op_index)?;
+    // §1.1: a folded item un-folds before it takes a block.
+    if unfold_item(doc, &dst, minter) {
+        index = resolve_index(doc.siblings(&dst), &to.at)?;
+    }
     {
         let siblings = doc.siblings_mut(&dst);
         let tail = siblings.split_off(index);
@@ -950,7 +1168,7 @@ fn prune_or_dirty(doc: &mut MutDoc, parent: &[usize]) {
         doc.siblings_mut(grand).remove(*index);
         prune_or_dirty(doc, grand);
     } else {
-        doc.block_mut(parent).dirty = true;
+        doc.block_mut(parent).mark_children_changed();
     }
 }
 
@@ -1084,11 +1302,11 @@ pub fn op_split(
             "split must yield ≥2 non-empty fragments",
         ));
     }
-    let (kind, attrs) = {
+    let (kind, attrs, leads) = {
         let block = doc.block_mut(&path);
         block.raw = pieces[0].to_owned();
         block.dirty = true;
-        (block.kind.clone(), block.attrs.clone())
+        (block.kind.clone(), block.attrs.clone(), block.leads.clone())
     };
     let mut new_blocks: Vec<MutBlock> = pieces[1..]
         .iter()
@@ -1100,6 +1318,10 @@ pub fn op_split(
             attrs: attrs.clone(),
             children: Vec::new(),
             dirty: true,
+            // A piece is a slice of the block's raw: it carries the same
+            // prefixes.
+            leads: leads.clone(),
+            rebuild: false,
         })
         .collect();
     let mut ids = vec![block_id.to_owned()];
@@ -1245,6 +1467,7 @@ pub fn cross_doc_move(
     to: &To,
     op_index: usize,
     expect: Option<&Expect>,
+    minter: &mut dyn Minter,
 ) -> Result<OpResult> {
     for id in block_ids {
         if !src.contains(id) {
@@ -1267,7 +1490,11 @@ pub fn cross_doc_move(
             src.mark_container_dirty(parent);
         }
     }
-    let Target { parent, index } = resolve_dst_target(dst, to, op_index)?;
+    let Target { parent, mut index } = resolve_dst_target(dst, to, op_index)?;
+    // §1.1: a folded item un-folds before it takes a block.
+    if unfold_item(dst, &parent, minter) {
+        index = resolve_index(dst.siblings(&parent), &to.at)?;
+    }
     {
         let siblings = dst.siblings_mut(&parent);
         let tail = siblings.split_off(index);
@@ -1309,8 +1536,9 @@ impl MutDoc {
         block_ids: &[String],
         to: &To,
         op_index: usize,
+        minter: &mut dyn Minter,
     ) -> Result<OpResult> {
-        op_move(self, block_ids, to, op_index, None)
+        op_move(self, block_ids, to, op_index, None, minter)
     }
 
     /// [`op_remove`].
@@ -1860,20 +2088,37 @@ mod tests {
     fn move_relocates_a_run_and_heals_seams() {
         let (mut d, _) = doc("# A\n\nfirst\n\nsecond\n\n## B\n");
         let first = id_at(&d, 1);
-        d.move_blocks(std::slice::from_ref(&first), &top(At::End), 0)
-            .unwrap();
+        d.move_blocks(
+            std::slice::from_ref(&first),
+            &top(At::End),
+            0,
+            &mut SequentialMinter::new("u"),
+        )
+        .unwrap();
         assert_eq!(d.children.last().unwrap().id, first);
         // Every non-last seam is healed; the moved block keeps its own trivia.
         assert_eq!(render(&d), "# A\n\nsecond\n\n## B\n\nfirst\n\n");
         let (mut d, _) = doc("a\n\nb\n\nc\n");
         let e = d
-            .move_blocks(&[id_at(&d, 0), id_at(&d, 2)], &top(At::Start), 0)
+            .move_blocks(
+                &[id_at(&d, 0), id_at(&d, 2)],
+                &top(At::Start),
+                0,
+                &mut SequentialMinter::new("u"),
+            )
             .unwrap_err();
         assert_eq!(e.code, ErrorCode::NotContiguous);
-        let e = d.move_blocks(&[], &top(At::Start), 0).unwrap_err();
+        let e = d
+            .move_blocks(&[], &top(At::Start), 0, &mut SequentialMinter::new("u"))
+            .unwrap_err();
         assert_eq!(e.code, ErrorCode::NotContiguous);
         let e = d
-            .move_blocks(&["zz".into()], &top(At::Start), 4)
+            .move_blocks(
+                &["zz".into()],
+                &top(At::Start),
+                4,
+                &mut SequentialMinter::new("u"),
+            )
             .unwrap_err();
         assert_eq!(e.code, ErrorCode::BlockMissing);
         assert_eq!(e.data["op_index"], json!(4));
@@ -1892,6 +2137,7 @@ mod tests {
                     at: At::End,
                 },
                 0,
+                &mut SequentialMinter::new("u"),
             )
             .unwrap_err();
         assert_eq!(e.code, ErrorCode::CycleMove);
@@ -1986,6 +2232,7 @@ mod tests {
                     at: At::Start,
                 },
                 3,
+                &mut SequentialMinter::new("u"),
             )
             .unwrap_err();
         assert_eq!(e.code, ErrorCode::TypeMismatch);
@@ -2013,6 +2260,7 @@ mod tests {
             },
             1,
             None,
+            &mut SequentialMinter::new("u"),
         )
         .unwrap_err();
         assert_eq!(e.code, ErrorCode::TypeMismatch);
@@ -2034,6 +2282,7 @@ mod tests {
             },
             1,
             None,
+            &mut SequentialMinter::new("u"),
         )
         .unwrap();
         assert_eq!(render(&dst), "# Title\n\n- other\n- item\n");
@@ -2093,6 +2342,7 @@ mod tests {
                 at: At::Before(alpha),
             },
             0,
+            &mut SequentialMinter::new("u"),
         )
         .unwrap();
         assert_eq!(render(&d), "# T\n\n1. gamma\n2. alpha\n3. bravo\n");
@@ -2253,13 +2503,23 @@ mod tests {
             &top(At::End),
             0,
             None,
+            &mut SequentialMinter::new("u"),
         )
         .unwrap();
         assert_eq!(r.ids, std::slice::from_ref(&moving));
         assert_eq!(render(&a), "# A\n\n");
         // Both documents' top-level seams heal (§2.3).
         assert_eq!(render(&b), "# B\n\nmoving\n");
-        let e = cross_doc_move(&mut a, &mut b, &[moving], &top(At::End), 1, None).unwrap_err();
+        let e = cross_doc_move(
+            &mut a,
+            &mut b,
+            &[moving],
+            &top(At::End),
+            1,
+            None,
+            &mut SequentialMinter::new("u"),
+        )
+        .unwrap_err();
         assert_eq!(e.code, ErrorCode::BlockMissing);
     }
 
@@ -2310,6 +2570,7 @@ mod tests {
             &into_quote,
             0,
             Some(&stale),
+            &mut SequentialMinter::new("u"),
         )
         .unwrap_err();
         assert_eq!(e.data["current"]["parent_children_hash"], json!(quote_hash));
@@ -2320,6 +2581,7 @@ mod tests {
             &into_quote,
             0,
             Some(&Expect::order(&quote_hash)),
+            &mut SequentialMinter::new("u"),
         )
         .unwrap();
         assert_eq!(d.children[1].children.len(), 3);

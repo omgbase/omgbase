@@ -154,10 +154,12 @@ describe("kernel ops", () => {
     const d = doc("- item\n\n> quoted\n");
     const item = d.children[0]!.children[0]!;
     opInsert(d, { parent: item.id, at: "end" }, "nested");
-    expect(item.children.map((b) => b.raw)).toEqual(["nested"]);
+    // §1.1: the folded item un-folds — its own text becomes its paragraph child.
+    expect(item.children.map((b) => b.raw)).toEqual(["item", "nested"]);
     const quote = d.children[1]!;
     opInsert(d, { parent: quote.id, at: "end" }, "more");
     expect(quote.children).toHaveLength(2);
+    expect(renderDoc(d)).toBe("- item\n\n  nested\n\n> quoted\n>\n> more\n");
   });
 
   it("move into a leaf (paragraph) is type_mismatch before anything moves", () => {

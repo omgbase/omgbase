@@ -6,7 +6,7 @@ import { adapterForPath } from "../format/index.js";
 import { mintId } from "../core/ids.js";
 import { quoteDepthOf, retargetDataFenceRaw, retargetLinksInRaw, type InboundLink } from "../graph/inbound-links.js";
 import type { Op } from "./apply.js";
-import type { MutBlock, MutDoc } from "./tree.js";
+import { assignTopLeads, type MutBlock, type MutDoc } from "./tree.js";
 
 // The document operations' shared pieces (spec/mutate §6, 3.0). Through 2.x this
 // module held `docsCreate` / `docsMove` / `docsDelete` / `docsSetMeta`, library
@@ -57,13 +57,16 @@ export function parseNewDoc(symbol: string, path: string, source: string): MutDo
   const fm = tree.children[0]?.type === "frontmatter" ? tree.children[0] : null;
   const rest = fm ? tree.children.slice(1) : tree.children;
   const toMut = (b: RawBlock): MutBlock => ({ id: mintId("b"), type: b.type, raw: b.raw, trivia: b.trivia, attrs: b.attrs, children: b.children.map(toMut) });
+  const children = rest.map(toMut);
+  const format = adapter?.format ?? "markdown";
+  if (format === "markdown") assignTopLeads(children, tree.leadingTrivia + (fm ? fm.raw + fm.trivia : ""));
   return {
     docId: symbol,
     path,
-    format: adapter?.format ?? "markdown",
+    format,
     leadingTrivia: tree.leadingTrivia,
     frontmatterRaw: fm ? fm.raw + fm.trivia : null,
-    children: rest.map(toMut),
+    children,
   };
 }
 
@@ -105,18 +108,12 @@ export function planInboundRetarget(store: Store, docId: string, fromPath: strin
     // directory — they differ only for links inside the moved doc itself.
     const writeDir = src._doc_id === docId ? dirOf(toRel) : dirOf(src._path);
     // A `code_fence` that links in is a data fence: its relation values are
-    // rewritten where its text holds them (spec/mutate §6). One inside a
-    // blockquote is left alone — its raw carries the quote markers of its
-    // continuation lines, which an `update` would write a second time — so
-    // its links stay in `dangling`.
-    let newRaw: string | null;
-    if (row.type === "code_fence") {
-      newRaw = quoteDepthOf(store, blockId) > 0
-        ? null
-        : retargetDataFenceRaw(row.raw, JSON.parse(row.attrs ?? "{}") as Record<string, unknown>, 0, dirOf(src._path), writeDir, fromPath, toRel);
-    } else {
-      newRaw = retargetLinksInRaw(row.raw, dirOf(src._path), writeDir, fromPath, toRel);
-    }
+    // rewritten where its text holds them (spec/mutate §6). The rewritten raw
+    // is written as the raw is — a nested block's continuation lines keep
+    // their containers' prefixes — which is how `update` reads it (§2.2).
+    const newRaw = row.type === "code_fence"
+      ? retargetDataFenceRaw(row.raw, JSON.parse(row.attrs ?? "{}") as Record<string, unknown>, quoteDepthOf(store, blockId), dirOf(src._path), writeDir, fromPath, toRel)
+      : retargetLinksInRaw(row.raw, dirOf(src._path), writeDir, fromPath, toRel);
     if (newRaw === null) continue;
     ops.push({ op: "update", block: blockId, markdown: newRaw, expect: { content_hash: row.raw_hash.toString("hex") } });
     blocks.push(blockId);

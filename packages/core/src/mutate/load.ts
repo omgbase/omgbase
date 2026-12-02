@@ -1,5 +1,5 @@
 import type { Database } from "better-sqlite3";
-import type { MutBlock, MutDoc } from "./tree.js";
+import { assignTopLeads, type MutBlock, type MutDoc } from "./tree.js";
 
 // Load a document from the store into a MutDoc. Reads every block's raw and
 // trivia from its own row and the frontmatter raw, leading_trivia and
@@ -63,6 +63,9 @@ export function loadMutDoc(db: Database, docId: string): MutDoc | null {
   // byte-for-byte. Ingest always captures the separator when a frontmatter
   // block exists, so the ?? "" is just a type guard.
   const frontmatterRaw = doc.frontmatter_raw === null ? null : doc.frontmatter_raw + (doc.frontmatter_trivia ?? "");
+  // §3.1: a stored raw is a slice of the source, so a nested block's carries
+  // its ancestors' prefixes on its continuation lines.
+  if (doc.format === "markdown") assignTopLeads(roots, doc.leading_trivia + (frontmatterRaw ?? ""));
 
   return {
     docId: doc.doc_id,

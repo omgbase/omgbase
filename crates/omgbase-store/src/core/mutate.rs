@@ -154,6 +154,8 @@ pub fn load_mut_doc(conn: &Connection, doc_id: &str) -> Result<Option<MutDoc>> {
                 attrs,
                 children: Vec::new(),
                 dirty: false,
+                leads: Vec::new(),
+                rebuild: false,
             },
         );
     }
@@ -179,7 +181,7 @@ pub fn load_mut_doc(conn: &Connection, doc_id: &str) -> Result<Option<MutDoc>> {
         }
         b
     }
-    let children: Vec<MutBlock> = roots
+    let mut children: Vec<MutBlock> = roots
         .iter()
         .map(|id| build(id, &mut nodes, &children_of))
         .collect();
@@ -190,6 +192,15 @@ pub fn load_mut_doc(conn: &Connection, doc_id: &str) -> Result<Option<MutDoc>> {
         raw.push_str(frontmatter_trivia.as_deref().unwrap_or(""));
         raw
     });
+    // `spec/mutate` §3.1: a stored raw is a slice of the source, so a nested
+    // block's carries its ancestors' prefixes on its continuation lines.
+    if format == "markdown" {
+        let before = format!(
+            "{leading_trivia}{}",
+            frontmatter_raw.as_deref().unwrap_or("")
+        );
+        omgbase_mutate::assign_top_leads(&mut children, &before);
+    }
     Ok(Some(MutDoc {
         doc_id: doc_id.to_owned(),
         path,
@@ -733,14 +744,39 @@ impl OpsRunner {
                 } else {
                     self.parent_doc(store, to)?
                 };
+                // A move mints only when its destination is a folded list
+                // item that un-folds (`spec/mutate` §1.1).
                 if dst == src {
                     let d = self.ensure_doc(store, &src)?;
-                    op_move(&mut self.loaded[d].doc, blocks, to, i, expect.as_ref())?
+                    let mut mint = store.ids.at(&store.conn);
+                    let mut minter = mint.deferred("b");
+                    let result = op_move(
+                        &mut self.loaded[d].doc,
+                        blocks,
+                        to,
+                        i,
+                        expect.as_ref(),
+                        &mut minter,
+                    );
+                    minter.finish()?;
+                    result?
                 } else {
                     let s = self.ensure_doc(store, &src)?;
                     let t = self.ensure_doc(store, &dst)?;
+                    let mut mint = store.ids.at(&store.conn);
+                    let mut minter = mint.deferred("b");
                     let (a, b) = two_mut(&mut self.loaded, s, t);
-                    cross_doc_move(&mut a.doc, &mut b.doc, blocks, to, i, expect.as_ref())?
+                    let result = cross_doc_move(
+                        &mut a.doc,
+                        &mut b.doc,
+                        blocks,
+                        to,
+                        i,
+                        expect.as_ref(),
+                        &mut minter,
+                    );
+                    minter.finish()?;
+                    result?
                 }
             }
             Op::Remove { blocks, expect } => {

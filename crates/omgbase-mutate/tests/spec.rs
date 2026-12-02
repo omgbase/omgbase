@@ -1087,6 +1087,18 @@ fn strings_of(v: Option<&Json>) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Every live block's `raw_hash`, by id.
+fn raw_hashes(store: &Store) -> HashMap<String, Vec<u8>> {
+    let mut stmt = store
+        .conn()
+        .prepare("SELECT block_id, raw_hash FROM blocks WHERE deleted_at IS NULL")
+        .expect("blocks query");
+    stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .expect("blocks rows")
+        .collect::<Result<_, _>>()
+        .expect("blocks rows")
+}
+
 fn run_macro(r: &mut Runner, body: &JsonMap<String, Json>) -> Result<Json, String> {
     let name = body
         .get("name")
@@ -1195,7 +1207,10 @@ fn run_docs(r: &mut Runner, body: &JsonMap<String, Json>) -> Result<Json, String
                 .map(|res| res.to_json())
         })
     } else if let Some(m) = body.get("move") {
-        with_doc_store(r, |store, ds| {
+        // README §9: a retarget that is reported happened — every block the
+        // result names holds other bytes after the move than before it.
+        let before = raw_hashes(&r.store);
+        let outcome = with_doc_store(r, |store, ds| {
             store
                 .docs_move(
                     &ctx,
@@ -1208,7 +1223,16 @@ fn run_docs(r: &mut Runner, body: &JsonMap<String, Json>) -> Result<Json, String
                         .unwrap_or(true),
                 )
                 .map(|res| res.to_json())
-        })
+        })?;
+        let after = raw_hashes(&r.store);
+        for id in strings_of(outcome.pointer("/retargeted/blocks")) {
+            if before.get(&id) == after.get(&id) {
+                return Err(format!(
+                    "move: {id} is reported in retargeted.blocks but its raw did not change"
+                ));
+            }
+        }
+        Ok(outcome)
     } else if let Some(d) = body.get("delete") {
         with_doc_store(r, |store, ds| {
             store

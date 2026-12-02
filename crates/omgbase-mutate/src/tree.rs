@@ -8,6 +8,8 @@
 use omgbase_format::hash::{hex, sha256};
 use serde_json::{Map, Value};
 
+use crate::nested::{Lead, container_free, lead_of};
+
 /// A block of the working tree (§1 `MutBlock`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct MutBlock {
@@ -24,6 +26,52 @@ pub struct MutBlock {
     /// The render flag (§3): `false` when loaded; set by the ops whose
     /// children changed.
     pub dirty: bool,
+    /// What the lines after the first of `raw` carry of the containers the
+    /// raw was cut from (§3.1): a loaded block's are its ancestors', a block
+    /// parsed from op content its ancestors' within that content. Empty: the
+    /// raw is container-free.
+    pub leads: Vec<Lead>,
+    /// A list item whose children changed under it (a block placed in, taken
+    /// out, replaced): its raw no longer describes them, so it renders from
+    /// them (§3).
+    pub rebuild: bool,
+}
+
+/// Set every block's `leads` from its position (§3.1): `base` for the blocks
+/// given, each container's own lead added for its children.
+pub fn assign_leads(blocks: &mut [MutBlock], base: &[Lead]) {
+    for b in blocks {
+        b.leads = base.to_vec();
+        if b.children.is_empty() {
+            continue;
+        }
+        let mut below = base.to_vec();
+        if let Some(lead) = lead_of(&b.kind, &b.raw) {
+            below.push(lead);
+        }
+        assign_leads(&mut b.children, &below);
+    }
+}
+
+/// §3.1 for the top-level blocks of a document or of op content: no leads
+/// for the blocks themselves; their descendants' begin with the block's own
+/// indentation — the spaces before it on its source line, which the format
+/// leaves in the trivia before it (`before`, for the first block).
+pub fn assign_top_leads(blocks: &mut [MutBlock], before: &str) {
+    let mut prev = before.to_owned();
+    for b in blocks {
+        let tail = prev.rfind('\n').map_or(&prev[..], |i| &prev[i + 1..]);
+        let mut base = Vec::new();
+        if !tail.is_empty() && tail.bytes().all(|c| c == b' ') {
+            base.push(Lead::Indent(tail.len()));
+        }
+        b.leads = Vec::new();
+        if let Some(lead) = lead_of(&b.kind, &b.raw) {
+            base.push(lead);
+        }
+        assign_leads(&mut b.children, &base);
+        prev.clone_from(&b.trivia);
+    }
 }
 
 impl MutBlock {
@@ -38,7 +86,23 @@ impl MutBlock {
             attrs: Map::new(),
             children: Vec::new(),
             dirty: false,
+            leads: Vec::new(),
+            rebuild: false,
         }
+    }
+
+    /// The block's raw without its containers' prefixes (§3.1).
+    #[must_use]
+    pub fn free(&self) -> String {
+        container_free(&self.raw, &self.leads)
+    }
+
+    /// This block's children changed: it is dirty, and — the flag a list
+    /// item reads, whose own `dirty` means "my raw is exact" — it rebuilds
+    /// from them.
+    pub fn mark_children_changed(&mut self) {
+        self.dirty = true;
+        self.rebuild = true;
     }
 
     /// This block and every descendant, pre-order.
@@ -55,6 +119,7 @@ impl MutBlock {
     /// Mark this block and its whole subtree clean.
     pub fn mark_subtree_clean(&mut self) {
         self.dirty = false;
+        self.rebuild = false;
         for c in &mut self.children {
             c.mark_subtree_clean();
         }
@@ -201,7 +266,7 @@ impl MutDoc {
     /// invalidates its owner's raw; the top level needs no marking.
     pub fn mark_container_dirty(&mut self, parent: &[usize]) {
         if !parent.is_empty() {
-            self.block_mut(parent).dirty = true;
+            self.block_mut(parent).mark_children_changed();
         }
     }
 

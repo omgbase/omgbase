@@ -1,4 +1,5 @@
 import { sha256 } from "../core/hash.js";
+import { containerFree, leadOf, type Lead } from "./nested.js";
 
 // Mutable document tree for the kernel. Blocks carry id + raw bytes + trivia so
 // the tree can be re-rendered by splice (03 §2.2) after ops. This is the
@@ -13,6 +14,48 @@ export interface MutBlock {
   children: MutBlock[];
   /** true if raw was supplied by an op (serialize as-is; 03 §2.2) */
   dirty?: boolean;
+  /**
+   * What the lines after the first of `raw` carry of the containers the raw
+   * was cut from (spec/mutate §3.1): a loaded block's are its ancestors', a
+   * block parsed from op content its ancestors' within that content. Absent or
+   * empty: the raw is container-free.
+   */
+  leads?: Lead[];
+  /** a list item whose children changed under it (a block placed in, taken out, replaced): its raw no longer describes them, so it renders from them (§3). */
+  rebuild?: boolean;
+}
+
+/** Set every block's `leads` from its position: `base` for the blocks given, each container's own lead added for its children. */
+export function assignLeads(blocks: MutBlock[], base: Lead[] = []): void {
+  for (const b of blocks) {
+    b.leads = base;
+    if (b.children.length === 0) continue;
+    const lead = leadOf(b.type, b.raw);
+    assignLeads(b.children, lead === null ? base : [...base, lead]);
+  }
+}
+
+/**
+ * §3.1 for the top-level blocks of a document or of op content: no leads for
+ * the blocks themselves; their descendants' begin with the block's own
+ * indentation — the spaces before it on its source line, which the format
+ * leaves in the trivia before it (`before`, for the first block).
+ */
+export function assignTopLeads(blocks: MutBlock[], before: string): void {
+  let prev = before;
+  for (const b of blocks) {
+    const tail = prev.slice(prev.lastIndexOf("\n") + 1);
+    const base: Lead[] = /^ +$/.test(tail) ? [tail.length] : [];
+    b.leads = [];
+    const lead = leadOf(b.type, b.raw);
+    assignLeads(b.children, lead === null ? base : [...base, lead]);
+    prev = b.trivia;
+  }
+}
+
+/** The block's raw without its containers' prefixes (§3.1). */
+function free(b: MutBlock): string {
+  return containerFree(b.raw, b.leads);
 }
 
 export interface MutDoc {
@@ -85,7 +128,13 @@ export function ownerOf(doc: MutDoc, children: MutBlock[]): MutBlock | null {
  */
 export function markContainerDirty(doc: MutDoc, children: MutBlock[]): void {
   const owner = ownerOf(doc, children);
-  if (owner) owner.dirty = true;
+  if (owner) markChildrenChanged(owner);
+}
+
+/** `owner`'s children changed: it is dirty, and — the flag a list item reads, whose own `dirty` means "my raw is exact" — it rebuilds from them. */
+export function markChildrenChanged(owner: MutBlock): void {
+  owner.dirty = true;
+  owner.rebuild = true;
 }
 
 // Render the doc by splice (03 §2.2): leading trivia, optional frontmatter, then
@@ -104,7 +153,7 @@ export function renderDoc(doc: MutDoc): string {
   return out.join("");
 }
 
-function hasDirtyDescendant(b: MutBlock): boolean {
+export function hasDirtyDescendant(b: MutBlock): boolean {
   if (b.dirty) return true;
   return b.children.some(hasDirtyDescendant);
 }
@@ -112,7 +161,10 @@ function hasDirtyDescendant(b: MutBlock): boolean {
 // Render one block. Leaf or fully-clean subtree ⇒ retained raw. Otherwise
 // reconstruct from children (a container with a dirty descendant).
 function renderBlock(b: MutBlock, depth: number): string {
-  if (b.children.length === 0 || !hasDirtyDescendant(b)) return b.raw;
+  // What a container prefixes by its own rule is container-free: a raw cut
+  // from inside a container carries that container's prefixes on its
+  // continuation lines (§3.1), and prefixing those again would double them.
+  if (b.children.length === 0 || !hasDirtyDescendant(b)) return free(b);
   // A list is reconstructed from its items: each item's raw already carries its
   // own marker + nested content (correctly indented), so we re-mark (ordered
   // lists renumber after a reorder/insert) and join with the list's own
@@ -140,7 +192,7 @@ function renderBlockquote(bq: MutBlock, depth: number): string {
 
 function renderTable(t: MutBlock, depth: number): string {
   const rows = t.children.map((c) => renderBlock(c, depth + 1));
-  const lines = t.raw.split("\n");
+  const lines = free(t).split("\n");
   const delimiter = lines.length >= 2 && /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/.test(lines[1]!) ? lines[1]! : null;
   if (delimiter !== null && rows.length >= 1) rows.splice(1, 0, delimiter);
   return rows.join("\n");
@@ -158,7 +210,7 @@ function renderList(list: MutBlock): string {
   const start = typeof list.attrs.start === "number" ? list.attrs.start : 1;
   const bullet = typeof list.attrs.bullet === "string" ? list.attrs.bullet : "-";
   const delim = typeof list.attrs.delim === "string" ? list.attrs.delim : ".";
-  const sep = list.raw.includes("\n\n") ? "\n\n" : "\n";
+  const sep = free(list).includes("\n\n") ? "\n\n" : "\n";
   return list.children.map((item, i) => renderItem(item, ordered ? `${start + i}${delim} ` : `${bullet} `)).join(sep);
 }
 
@@ -218,8 +270,17 @@ export function disambiguateListMarker(list: MutBlock, neighbors: MutBlock[]): v
 // rebuilt from its child blocks, marker on the first line and continuations
 // indented by the marker width.
 function renderItem(item: MutBlock, marker: string): string {
-  if (item.children.some(hasDirtyDescendant)) {
-    const body = item.children.map((c) => (c.type === "list" ? renderList(c) : renderBlock(c, 0))).join("\n");
+  if ((item.rebuild && item.children.length > 0) || item.children.some(hasDirtyDescendant)) {
+    // Tight where the item is tight and the child is a kind that may follow a
+    // line directly; a blank line otherwise — before a paragraph always (one
+    // line ending would fold it into the block before it), and throughout a
+    // loose item.
+    const loose = /\n[ \t]*\r?\n/.test(free(item));
+    let body = "";
+    item.children.forEach((c, i) => {
+      if (i > 0) body += !loose && TIGHT_AFTER.has(c.type) && item.children[i - 1]!.type !== "html_block" ? "\n" : "\n\n";
+      body += c.type === "list" ? renderList(c) : renderBlock(c, 0);
+    });
     // (4.5) A task's checkbox is the ITEM's, not its first child's: the child
     // paragraph's raw is the text after it, so a rebuild from the children
     // must put it back — through 4.4 any write under a task (an insert into
@@ -227,7 +288,18 @@ function renderItem(item: MutBlock, marker: string): string {
     // into `- x`. Taken verbatim from the item's own first line.
     return applyMarker(checkboxOf(item) + body, marker);
   }
-  return applyMarker(stripMarker(item.raw), marker);
+  return applyMarker(stripMarker(free(item)), marker);
+}
+
+/** The kinds an item's rebuild may put on the line right after the block before them (they start a block where a paragraph line would continue one). */
+const TIGHT_AFTER = new Set(["list", "code_fence", "blockquote", "heading", "thematic_break"]);
+
+/** Where a list item's own content starts in its raw: after the marker and, when it has one, the checkbox. */
+export function itemBodyOffset(raw: string): number {
+  const m = MARKER_RE.exec(raw);
+  const at = m ? m[0].length : 0;
+  const box = /^\[[ xX]\][ \t]/.exec(raw.slice(at));
+  return at + (box ? box[0].length : 0);
 }
 
 /** The checkbox a list item's first line carries after its marker — `[ ] `, `[x] `, with the one space after it; `""` when it has none. */

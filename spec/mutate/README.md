@@ -56,6 +56,8 @@ MutBlock
   trivia             the trivia blob's bytes, or "" when trivia_hash is NULL
   children           by parent_block, in ordinal order
   dirty              render flag (§3): false when loaded
+  leads              the container prefixes its raw carries (§3.1): its ancestors' when loaded
+  rebuild            a list item whose children changed (§3): false when loaded
 ```
 
 Only live blocks load, `ORDER BY parent_block, ordinal`; a row whose parent
@@ -81,6 +83,17 @@ To   { parent: <block id> | { doc: true } | { heading: <block id>, scope: "secti
   re-rendered from its children, and the heading's own text was **lost**).
   The same resolution serves `move`, so a move into a leaf is the same
   error.
+  **Into a folded item (4.7).** A `list_item`/`task` whose only content is
+  one paragraph has no children: the format folds the paragraph into the
+  item (`spec/format` §3). When `insert` or `move` places a block into such
+  an item, the item **un-folds** first: the bytes of its raw after its
+  marker and checkbox (§3 `render_item`) become a `paragraph` child with a
+  fresh `b` id — minted after the op's content was parsed, so the inserted
+  blocks' ids are what they would have been — carrying the item's leads and
+  the item's own lead (§3.1); `at` then resolves against that one child (`"start"` before it,
+  `"end"` after it). An item whose raw holds nothing after its marker does
+  not un-fold. Through 4.6 the item kept no child for its own text, and the
+  placed block was not rendered at all (§3, §10).
 - `parent: { doc: true }` → the document's top level.
 - `parent: { heading, scope: "section" }` → the top level, with the section
   range of the heading (its top-level index *h*, level *L* from `attrs.level`
@@ -173,18 +186,39 @@ colliding neighbors on BOTH sides picks one marker distinct from both.
 Unknown block → `block_missing`. Content CAS (§1.2) is required when
 `markdown` is given, and honored whenever `expect.content_hash` is given.
 
+**Nested content (4.7).** A block inside a container carries its
+containers' prefixes on every line of its `raw` after the first (§3.1) —
+that raw is what a read and `current.markdown` (§1.2) hand out — so the
+`markdown` of an update of such a block may be written the same way. Before
+it is parsed, with the block's `leads`: when **every** line after the first
+carries them in full (§3.1 — a blank line counts), each of those lines loses
+them; when the block's current raw has a lazy line, each line loses what it
+carries of them, line by line; otherwise the content is container-free and
+is taken as given. So `first line\n> second line, edited` updates the one
+paragraph of a quote whose raw is `first line\n> second line`, and a fence
+in a list item given code that starts at column 0 keeps that code's
+indentation (`render::nested-update-content-written-as-raw`,
+`::nested-update-container-free-content-is-taken-as-given`). What cannot be
+said this way: container-free content for a block in a quote whose every
+later line begins with `>` — it reads as raw.
+
 - **Markdown, the block is a `list_item`**: the content must parse to
   exactly one block, else `type_mismatch`. A `list` → the first item's raw
   and children replace the target's (the id stays), further items become
   new siblings after it; a non-list → raw becomes `"- " + raw`, children
-  cleared. Mark the item and its list dirty.
+  cleared. Mark the item and its list dirty; the item's `leads` become
+  empty and its `rebuild` false (its raw is the op's).
 - **Markdown, other**: parse; zero blocks → `type_mismatch`; more than one
   block with `child_ids` → `type_mismatch`. The first parsed block's
   `raw`/`type`/`attrs`/`children` replace the target's (id kept); when
   `child_ids` is given, its positional keys (`"/0"`, `"/1/2"`, relative to
   the block's children) override the minted ids of the re-parsed children.
-  The subtree is marked clean (the raw is authoritative); the owning
-  container is marked dirty. Further parsed blocks become new siblings.
+  The subtree is marked clean (the raw is authoritative). A nested block
+  that stays one block is **replaced in place** (§3.2) and nothing is
+  marked; when that is not possible, and whenever further blocks were
+  parsed, the owning container is marked dirty and the block's `leads`
+  become empty (its raw is the parse's). Further parsed blocks become new
+  siblings.
 - **Other formats**: raw replaced verbatim, children cleared, block dirty.
 - `attrs` merge over the current attrs. When `checked` is among them and the
   block is a `task` or `list_item`, the first `[ ]`/`[x]`/`[X]` in the raw
@@ -267,9 +301,11 @@ the raws joined by `separator` (dirty); the others are removed;
 `render(doc) = leading_trivia + (frontmatter_raw ?? "") + Σ(render_block(b) + b.trivia)` over the top-level blocks.
 
 `render_block(b, depth)`: a leaf, or a block with no dirty descendant, emits
-its `raw` verbatim. Otherwise, by type:
+its `raw` **container-free** (§3.1 — verbatim for a top-level block, whose
+raw carries no prefix). Otherwise, by type:
 
-- **`list`**: items joined by `\n\n` if the list's raw contains `\n\n`, else
+- **`list`**: items joined by `\n\n` if the list's container-free raw
+  contains `\n\n`, else
   `\n`; each item rendered by `render_item` with the marker `"<bullet> "` for
   an unordered list (`attrs.bullet`, default `"-"`) or `"<start + i><delim> "`
   for an ordered one (`start`/`attrs.delim`, defaults 1 and `"."`) — ordered
@@ -278,30 +314,134 @@ its `raw` verbatim. Otherwise, by type:
   renders its default marker.
 - **`blockquote`**: children rendered (depth + 1) and joined by `\n\n`, then
   every line prefixed `"> "` (a blank line becomes `">"`).
-- **`table`**: rows rendered; if the raw's second line is a delimiter row
+- **`table`**: rows rendered; if the second line of the table's
+  container-free raw is a delimiter row
   (`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`) it is re-inserted after the
   first row; joined by `\n`.
 - **anything else** (a `list_item` outside a list): children rendered and
   joined by `\n`, each indented by two spaces per depth.
 
-`render_item(item, marker)`: if a child has a dirty descendant, the body is
-the children rendered (`list` children via the list rule) joined by `\n`,
-**prefixed by the item's checkbox** (4.5) — `^\[[ xX]\][ \t]` matched on the
+`render_item(item, marker)`: if the item's `rebuild` flag is set and it has
+children (4.7), or a child has a dirty descendant, the body is
+the children rendered (`list` children via the list rule), each joined to
+the one before it by `\n` when the item is **tight** — its container-free
+raw holds no blank line (`\n[ \t]*\r?\n`) — and the child is a `list`,
+`code_fence`, `blockquote`, `heading` or `thematic_break` that does not
+follow an `html_block`, and by `\n\n` otherwise (4.7: a paragraph after one
+line ending would fold into the block before it; through 4.6 every join was
+`\n`), **prefixed by the item's checkbox** (4.5) — `^\[[ xX]\][ \t]` matched on the
 item's own first line after its marker, taken verbatim, nothing when the
 item has none: a task's checkbox belongs to the item and is in no child's
 raw (the child paragraph's is the text after it), so through 4.4 any write
 beneath a task — an insert into its nested list, an edit of a nested item —
 rebuilt `- [ ] parent` as `- parent` (`render::task-item-rebuild-keeps-
 checkbox`, `-verbatim`);
-else the body is the item's raw with its leading marker stripped
+else the body is the item's container-free raw with its leading marker
+stripped
 (`^(\s*)([-*+]|\d+[.)])(\s+)` on the first line; continuation lines lose the
 same width when it is blank). Then the marker is applied: first line
 prefixed, every non-empty later line indented by the marker's width.
 
-A block whose raw an op supplied is *clean* (its raw is exact); what goes
-dirty is the container whose children changed. This is why an update of a
-nested paragraph re-renders its blockquote by rule, while an updated list
-keeps its exact bytes.
+**The two flags.** `dirty` on a block whose raw an op supplied means that
+raw is exact; on a container it means its children changed. A list item is
+both kinds of block — `update` hands it a raw, `insert` / `move` / `remove`
+/ a child's `update` change its children — so the second meaning has its
+own flag: `rebuild`, set (with `dirty`) on the owner of a sibling list an
+op changed, cleared when an op supplies the block's raw. Only
+`render_item` reads it. Through 4.6 an item's own `dirty` was never read as
+"children changed", so a block placed into a list item, removed from one,
+or updated inside one was **committed and not rendered**: the op answered
+its ids and the file kept its old bytes (§10).
+
+### 3.1 Container prefixes
+
+A block's `raw` is a slice of the source (`spec/format` §1), so the raw of
+a block inside a container carries, on every line after its first, what
+its containers put before that line. A block's **leads** name them, outer
+to inner: one `>` per `blockquote` ancestor, one **indent** per
+`list_item`/`task` ancestor — the item's content column: on its raw's first
+line (a trailing `\r` dropped), the length of `^[ \t]*([-*+]|\d{1,9}[.)])`
+plus the blanks that follow it, or plus 1 when there are none, more than
+four, or nothing but blanks after them; 2 when the line has no marker. `list` and `table` add
+none. Before them all comes an indent for the **top-level** ancestor's own
+indentation, when it has one: the bytes after the last `\n` of the trivia
+before it (the previous block's; `leading_trivia` + `frontmatter_raw` for
+the first; the content's leading trivia for op content), if they are one
+or more spaces — the format leaves a block's indentation in the trivia, so
+only the later lines of its raw show it
+(`render::nested-update-in-indented-list`). A top-level block itself has no
+leads. A loaded block's leads are its ancestors' (§1); a block parsed from
+op content has the leads of its ancestors **within that content** (none,
+for the content's top-level blocks), since nothing of its destination is in
+its raw; a `split` piece keeps its block's; a block keeps its leads when it
+moves.
+
+Stripping one line of its leads, in order: for `>` — up to three spaces,
+then `>`, then one space if present; for an indent of *n* — up to *n*
+spaces, or fewer followed by a tab (the tab completes it). A line that
+stops matching partway is **lazy** (a paragraph continuation line written
+without its markers): it keeps what is left from where it stopped (the
+spaces an indent did match are dropped). A line that is blank from the
+point it stops (`[ \t]*\r?`) carries its leads **in full** and becomes
+empty (its `\r` kept). The **container-free** form of a raw is the raw with
+every line after the first stripped; a top-level block's is the raw itself.
+
+Every rule above that puts a prefix on a child's lines — the quote's `> `,
+the item marker's indentation — is applied to container-free text. Through
+4.6 it was applied to the raw, so a rebuilt quote prefixed a child's
+continuation line a second time: `> first\n> second` came back
+`> first\n> > second` after ANY rebuild of the quote — an insert beside the
+paragraph, an update of a sibling, a checked task (§10;
+`render::insert-into-blockquote-keeps-continuation-lines`,
+`::nested-update-to-several-blocks-rebuilds-by-rule`,
+`::checked-task-in-blockquote-keeps-continuation`).
+
+### 3.2 Replacing a nested block in place (4.7)
+
+An `update { markdown }` of a nested Markdown block that is not a
+`list_item`, whose content parses to **one** block, does not rebuild its
+container: the block's new bytes take the old ones' place in the raw of
+every ancestor, and nothing is marked dirty — an update changes the bytes
+of the block it names and no others (a quote written `>text`, a lazy line
+in a sibling, a `*` list keep their bytes;
+`render::nested-update-replaces-in-place`).
+
+1. **Conditions.** No block of the top-level ancestor's subtree is dirty
+   (else the raws no longer tile the source), and the block's parent is not
+   a `list` (whose items the list rule re-marks). Otherwise — and when a
+   step below fails — the update falls back to marking the owning container
+   dirty (§2.2).
+2. **Finding a child in its parent's raw.** The children are found in
+   order: each at the first occurrence of its raw at or after the end of
+   the one before it — for the first child, at or after offset 0, or, in a
+   `list_item`/`task`, after the item's marker
+   (`^(\s*)([-*+]|\d+[.)])(\s+)` on the raw) and checkbox
+   (`^\[[ xX]\][ \t]`). It fails when a child's raw consists only of spaces,
+   tabs, line endings and `>`, when it does not occur, or when the bytes
+   skipped to reach it are not all of those characters (a table's delimiter
+   row is such a gap: a table row past it is never replaced in place).
+3. **The head.** For each ancestor from the top level down, with *p* the
+   offset of the next block on the path in that ancestor's raw: the text
+   from the start of *p*'s line to *p*, preceded — when that line is the
+   raw's first — by the head so far. The head starts as what precedes the
+   top-level block on its own source line: the bytes after the last `\n` of
+   the trivia before it (the previous block's, or `leading_trivia` +
+   `frontmatter_raw` for the first), if they are all spaces and tabs, else
+   empty.
+4. **The continuation prefix** is read off the head, left to right:
+   `[ \t]*>` and one following space are kept; `[ \t]*([-*+]|\d{1,9}[.)])[ \t]+`
+   becomes as many spaces (its blanks kept as they are); anything else ends
+   it, a run of leading blanks first kept — so a checkbox is not part of
+   it.
+5. **Placing.** The parsed block's raw, and the raw of every block of its
+   subtree, gets the prefix before every line after the first (a blank
+   line — `[ \t]*\r?` — gets the prefix without its trailing blanks), and
+   each of those blocks' leads become the replaced block's former leads
+   followed by its own. Then, from the block's parent up, each ancestor's
+   raw has the child's old bytes at *p* replaced by its new ones.
+
+A top-level block's raw an op supplied is emitted verbatim, as before:
+an updated list keeps its exact bytes.
 
 ## 4. Changesets
 
@@ -556,11 +696,30 @@ roles they are.
   standing as a word inside another scalar or a comment is rewritten with
   it, and a value the text spells differently from its parsed form — a
   JSON `"\/a.md"`, a folded scalar — is not found and keeps naming the old
-  path. **A data fence with a `blockquote` ancestor is not rewritten**: its
-  raw carries the quote markers of its continuation lines; its links are
-  listed in `dangling` (`docs::move-retargets-data-fence-values`,
-  `::move-leave-inbound-lists-data-fence-links`). `links_repair` /
+  path. **A data fence inside a container is rewritten like any other**
+  (4.7): its values are read with the quote markers of its lines dropped
+  (`spec/graph` §2.1) and replaced where its raw holds them, so the raw's
+  container prefixes stay where they are and the `update` replaces the
+  fence in place (§2.2 "Nested content", §3.2) — in a quote, in a list
+  item, in a list item in a quote (`docs::move-retargets-data-fence-values`,
+  `::move-retargets-data-fence-in-containers`,
+  `::move-leave-inbound-lists-data-fence-links`). Through 4.6 a data fence
+  with a `blockquote` ancestor was left alone and its links listed in
+  `dangling`. `links_repair` /
   `links_retarget` (§5) are unchanged: they visit no `code_fence`.
+
+  **A nested source (4.7).** The deepest hit block may sit in a list item
+  or a quote, and its raw then carries its containers' prefixes (§3.1). The
+  rewrite changes the destination inside that raw and nothing else, and the
+  `update` reads it as written (§2.2 "Nested content") and replaces the
+  block in place (§3.2): the file's other bytes are untouched. Through 4.6
+  a link in a child block of a list item was reported in `retargeted.blocks`
+  and not written; one on a later line of a quoted paragraph split the
+  paragraph and doubled its marker; one in a two-line list item inside a
+  quote failed the whole move `type_mismatch`
+  (`docs::move-retargets-link-in-list-item-child`,
+  `::move-retargets-link-on-blockquote-continuation-line`,
+  `::move-retargets-links-in-nested-containers`).
 - **`docs_delete { doc }`**: `doc_missing`; one transaction: `api` commit
   (`reason: "delete <path>"`), FTS rows dropped, the doc's `blocks` rows
   DELETED and the doc tombstoned (`spec/store` §5.6 step 3 — 17.3, D2 step
@@ -893,7 +1052,10 @@ fixture minter (`spec/store` §2.2) makes the op-minted `b` ids and the
 commit ids comparable.
 
 Suites: `ops.json` (each op, each error), `render.json` (list renumbering,
-blockquote rebuild, table delimiter, tight/loose lists, nested items),
+blockquote rebuild, table delimiter, tight/loose lists, nested items; 4.7:
+the `nested-update-*` cases of §2.2 "Nested content" and §3.2, a block
+placed into and removed from a list item, a folded item un-folding, a
+quote rebuilt around a two-line child),
 `changesets.json` (placeholders, multi-doc, cross-doc move, dry run,
 atomicity on error), `commit.json` (api dispositions, known ids, deleted
 prior ids pooled, file-CAS `sync_conflict` after a `disk` step),
@@ -949,7 +1111,11 @@ fix), and a `text` template under a selector (the template rewritten).
 **Runner checks**: every committed document satisfies `spec/store` §8 I1–I8
 and `files[path] == reconstruct(doc)` — a path a `disk` step rewrote, or one
 with a pending row, is compared against the store's own reconstruction
-instead; then the projection deep-equals `expect`. **Generation**: `packages/core/corpus/mutate/spec.test.ts`,
+instead; after a `docs` move, every block its result lists in
+`retargeted.blocks` has a `raw_hash` other than the one it had before the
+step (4.7: a retarget that is reported happened — a rewrite the render
+dropped leaves file and store agreeing on the old bytes, which the first
+check cannot see); then the projection deep-equals `expect`. **Generation**: `packages/core/corpus/mutate/spec.test.ts`,
 `MUTATE_SPEC_UPDATE=1`. **Allowlist (Rust)**:
 `crates/omgbase-mutate/tests/spec-passing.txt`, `MUTATE_SPEC_UPDATE=1`.
 
@@ -965,6 +1131,38 @@ composition=<name>: compared=<n> mapped=<n> skipped=<n>` for
 
 ## 10. Reference oddities surfaced while specifying, and decisions
 
+- **Fixed (4.7) — a write inside a list item was committed and not
+  rendered.** `render_item` rebuilt an item from its children only when a
+  CHILD had a dirty descendant. The ops that change an item's children —
+  `insert` and `move` into it, `remove` from it, `update` of one of its
+  child blocks — mark the ITEM dirty, and the blocks they place are clean
+  (their raw is exact), so the item rendered its stale raw: the changeset
+  committed, the op answered its ids, `retargeted.blocks` named the block,
+  and the file and the store kept the old bytes. Every caller of those ops
+  was affected — a link retarget on a document move, `set markdown` on a
+  block, `node_set`, an insert whose parent is an item. An item's `dirty`
+  could not simply be read as "rebuild": it is also what `update` of the
+  item itself sets, with the opposite meaning (the raw is exact). Hence the
+  `rebuild` flag (§3), and — since rebuilding an item from its children
+  would drop the text of an item that has none — the un-fold of §1.1.
+  Fixtures: `render::nested-update-in-list-item-is-written`,
+  `::insert-into-list-item-renders`, `::insert-into-folded-item-unfolds`,
+  `::remove-from-list-item-renders`.
+- **Fixed (4.7) — a rebuilt container prefixed its children's continuation
+  lines twice, and `update` could not read a nested block's own raw.** A
+  nested block's raw is a slice of the source, prefixes included (§3.1);
+  the container rules treated it as container-free. Two consequences. A
+  rebuild — of a quote, or of a list inside one — wrote the prefix again on
+  every later line of every multi-line child, touched or not
+  (`> a\n> b` → `> a\n> > b`). And content handed to `update` in the form
+  the engine itself hands out (`current.markdown`, a read, a raw the engine
+  rewrote) was parsed as if container-free: a quoted paragraph's second
+  line `> …` became a nested quote, splitting the paragraph; a two-line
+  list item's raw inside a quote was not one list and failed
+  `type_mismatch`. Fixed where it originates: rules apply to container-free
+  text (§3.1), `update` reads raw-form content (§2.2), and a nested block
+  that stays one block is replaced in place (§3.2) rather than its
+  container rebuilt.
 - **Fixed (4.3) — an insert landing next to a same-marker list silently
   absorbed it.** `insert`/`update` healed a missing blank line between the
   run and its new top-level neighbor (§2.1) but never checked whether the
@@ -1972,6 +2170,35 @@ bytes stay), `::unset-fm-keeps-comments-and-fences`.
 
 ## Decisions
 
+- 2026-12-02, mutate 4.7: **a nested block is written where it stands.**
+  Two defects found through `docs_move` — a link in a list item's child
+  block reported as retargeted and not written, a link on the second line
+  of a quoted paragraph splitting the paragraph — turned out to be the
+  kernel's: neither was about links (§10, both "Fixed (4.7)"). Decided:
+  (1) a block's raw stays the source slice it is (`spec/format`), prefixes
+  and all — it is what reads and CAS hashes are made of — and the tree
+  records what each raw carries (`leads`, §3.1) so the rules that prefix
+  can take it off first; (2) `update` accepts content in that same form,
+  because it is the form the engine hands out; the test is all-or-nothing
+  on the lines after the first so container-free content — code for a
+  fence in a list item — is not mistaken for it, line by line only when
+  the block already has a lazy line (§2.2); (3) an update of one nested
+  block replaces its bytes in every ancestor's raw instead of rebuilding
+  the container by rule (§3.2), which is what makes "an update changes
+  only the block it names" true of bytes — the rule stays for structural
+  changes, where there is no place to replace into; (4) `rebuild` is a
+  second flag rather than a second meaning of `dirty` (§3); (5) a folded
+  item un-folds when a block is placed into it (§1.1); (6) an item's
+  rebuild separates its children by a blank line unless the item is tight
+  and the child can follow a line directly (§3). The data-fence exception
+  of 4.6 is removed with its cause (§6). A `list_item`'s own `update` still
+  rebuilds its list by rule, so that list's markers are normalized as
+  before. Existing fixtures: one moved — `docs::move-retargets-data-fence-
+  values`, whose quoted fence is now rewritten (`b_6` joins
+  `retargeted.blocks`, `dangling` is empty, the file's `> quoted:` line
+  names the new path). The fixture runners check that every block a move
+  reports as retargeted changed (§9). An error-free correction of what ops
+  render: a minor.
 - 2026-12-02, mutate 4.6: **a move rewrites a reference held by a data
   fence.** A data fence's values assert edges on the fence's block
   (`spec/graph` 3.5), so `docs_move` sees them as inbound links and, with

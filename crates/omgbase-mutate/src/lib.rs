@@ -31,6 +31,7 @@ pub mod effects;
 pub mod error;
 pub mod frontmatter_parts;
 pub mod lower;
+pub mod nested;
 pub mod ops;
 pub mod opset;
 pub mod render;
@@ -54,6 +55,7 @@ pub use frontmatter_parts::{
     split_frontmatter_trivia, split_lines,
 };
 pub use lower::{LowerResult, body_of, lcs, lower_replace, lower_top_level, strip_frontmatter};
+pub use nested::Lead;
 pub use omgbase_reconcile::Minter;
 pub use ops::{
     At, Expect, OpResult, Parent, To, UpdateArgs, check_content_hash, check_parent_children_hash,
@@ -65,10 +67,13 @@ pub use render::{render, render_block};
 pub use summary::{
     NoLookup, SummaryLookup, block_count, plural, summarize_effect, visible_text_of,
 };
-pub use tree::{BlockPath, MutBlock, MutDoc, child_ids, parent_children_hash, raw_hash_hex};
+pub use tree::{
+    BlockPath, MutBlock, MutDoc, assign_leads, assign_top_leads, child_ids, parent_children_hash,
+    raw_hash_hex,
+};
 
 /// The `spec/mutate/VERSION` this crate implements (`major.minor`).
-pub const SPEC_VERSION: &str = "4.6";
+pub const SPEC_VERSION: &str = "4.7";
 
 /// This crate's own version (`Cargo.toml`), for the surface's `version` tool.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

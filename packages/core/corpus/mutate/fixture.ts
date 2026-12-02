@@ -437,6 +437,8 @@ interface Runner {
   config: ReturnType<typeof toReconcileConfig>;
   /** the full plan (preview included) each `plan_effects` / dry-run `apply_effects` step produced, by step index */
   plans: Map<number, Plan>;
+  /** what a step found wrong with its own outcome (README §9 "Runner checks"); drained into the case's problems after the step */
+  stepProblems: string[];
 }
 
 /**
@@ -449,11 +451,12 @@ export function runCase(c: FixtureCaseInput): Evaluation {
   return withFixtureMinter(() => {
     const store = new Store({ path: ":memory:" });
     try {
-      const r: Runner = { store, repoId: createFixtureRepo(store, FIXTURE_REPO_SLUG, null), docStore: new MemoryDocStore(), pendingDisk: new Set(), config: toReconcileConfig(c.config), plans: new Map() };
+      const r: Runner = { store, repoId: createFixtureRepo(store, FIXTURE_REPO_SLUG, null), docStore: new MemoryDocStore(), pendingDisk: new Set(), config: toReconcileConfig(c.config), plans: new Map(), stepProblems: [] };
       const steps: StepOutcome[] = [];
       const problems: string[] = [];
       c.steps.forEach((step, i) => {
         steps.push(runStep(r, step, i));
+        for (const p of r.stepProblems.splice(0)) problems.push(`after step ${i}: ${p}`);
         for (const p of checkAll(r)) problems.push(`after step ${i}: ${p}`);
       });
       for (const p of checkAll(r)) problems.push(`at end: ${p}`);
@@ -649,7 +652,13 @@ function runDocs(r: Runner, s: DocsStep): StepOutcome {
       const retarget = s.move.retarget_inbound !== false;
       const links = moveLinks(r.store, r.repoId, doc, s.move.to_path, retarget);
       const built = moveDocEffects(doc, s.move.to_path, retarget);
+      // README §9: a retarget that is reported happened — every block the
+      // result names holds other bytes after the move than before it.
+      const rawHash = r.store.db.prepare("SELECT raw_hash FROM blocks WHERE block_id = ? AND deleted_at IS NULL");
+      const hashOf = (id: string): string | null => (rawHash.get(id) as { raw_hash: Buffer } | undefined)?.raw_hash.toString("hex") ?? null;
+      const before = new Map((links.retargeted?.blocks ?? []).map((id) => [id, hashOf(id)] as const));
       applySugar(r.store, request, built);
+      for (const [id, hash] of before) if (hashOf(id) === hash) r.stepProblems.push(`move: ${id} is reported in retargeted.blocks but its raw did not change`);
       return { doc: doc._id, path: (built.effects[0] as { to: string }).to, committed: true, dangling: links.dangling, retargeted: links.retargeted };
     }
     if (s.delete) {

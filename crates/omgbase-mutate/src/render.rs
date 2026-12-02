@@ -29,8 +29,11 @@ pub fn render(doc: &MutDoc) -> String {
 /// otherwise the container is rebuilt by type.
 #[must_use]
 pub fn render_block(b: &MutBlock, depth: usize) -> String {
+    // What a container prefixes by its own rule is container-free: a raw cut
+    // from inside a container carries that container's prefixes on its
+    // continuation lines (§3.1), and prefixing those again would double them.
     if b.children.is_empty() || !b.has_dirty_descendant() {
-        return b.raw.clone();
+        return b.free();
     }
     match b.kind.as_str() {
         "list" => render_list(b),
@@ -87,7 +90,8 @@ fn render_table(t: &MutBlock, depth: usize) -> String {
         .iter()
         .map(|c| render_block(c, depth + 1))
         .collect();
-    if let Some(delim) = table_delimiter(&t.raw)
+    let free = t.free();
+    if let Some(delim) = table_delimiter(&free)
         && !rows.is_empty()
     {
         rows.insert(1, delim.to_owned());
@@ -111,7 +115,7 @@ fn render_list(list: &MutBlock) -> String {
         .get("delim")
         .and_then(Value::as_str)
         .unwrap_or(".");
-    let sep = if list.raw.contains("\n\n") {
+    let sep = if list.free().contains("\n\n") {
         "\n\n"
     } else {
         "\n"
@@ -225,25 +229,57 @@ fn truthy(v: &Value) -> bool {
 /// §3 `render_item`: a rebuilt body when a child changed, else the raw with
 /// its marker stripped; then the marker applied.
 fn render_item(item: &MutBlock, marker: &str) -> String {
-    if item.children.iter().any(MutBlock::has_dirty_descendant) {
-        let body = item
-            .children
-            .iter()
-            .map(|c| {
-                if c.kind == "list" {
-                    render_list(c)
-                } else {
-                    render_block(c, 0)
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
+    if (item.rebuild && !item.children.is_empty())
+        || item.children.iter().any(MutBlock::has_dirty_descendant)
+    {
+        // Tight where the item is tight and the child is a kind that may
+        // follow a line directly; a blank line otherwise — before a paragraph
+        // always (one line ending would fold it into the block before it),
+        // and throughout a loose item.
+        let loose = LOOSE_RE.is_match(&item.free());
+        let mut body = String::new();
+        for (i, c) in item.children.iter().enumerate() {
+            if i > 0 {
+                let tight = !loose
+                    && TIGHT_AFTER.contains(&c.kind.as_str())
+                    && item.children[i - 1].kind != "html_block";
+                body.push_str(if tight { "\n" } else { "\n\n" });
+            }
+            if c.kind == "list" {
+                body.push_str(&render_list(c));
+            } else {
+                body.push_str(&render_block(c, 0));
+            }
+        }
         // (4.5) A task's checkbox is the ITEM's, not its first child's: the
         // child paragraph's raw is the text after it, so a rebuild from the
         // children puts it back, verbatim from the item's own first line.
         return apply_marker(&format!("{}{body}", checkbox_of(item)), marker);
     }
-    apply_marker(&strip_marker(&item.raw), marker)
+    apply_marker(&strip_marker(&item.free()), marker)
+}
+
+/// A blank line inside an item's container-free raw: the item is loose.
+static LOOSE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\n[ \t]*\r?\n").expect("valid regex"));
+
+/// The kinds an item's rebuild may put on the line right after the block
+/// before them (they start a block where a paragraph line would continue
+/// one).
+const TIGHT_AFTER: [&str; 5] = [
+    "list",
+    "code_fence",
+    "blockquote",
+    "heading",
+    "thematic_break",
+];
+
+/// Where a list item's own content starts in its raw (a byte offset): after
+/// the marker and, when it has one, the checkbox.
+#[must_use]
+pub fn item_body_offset(raw: &str) -> usize {
+    let at = MARKER_RE.find(raw).map_or(0, |m| m.end());
+    at + CHECKBOX_RE.find(&raw[at..]).map_or(0, |m| m.end())
 }
 
 static CHECKBOX_RE: LazyLock<Regex> =
