@@ -3,8 +3,9 @@
 A document's **properties** are the typed, indexed rows the engine derives
 from three authored-or-computed sources — the document's **authored mapping**
 (a Markdown document's YAML frontmatter fence; a YAML or JSON document's whole
-top-level mapping, since 1.2), inline `key:: value` fields in a Markdown body,
-and engine-computed values stored under `_`-prefixed keys (`_title`, `_tags`
+top-level mapping, since 1.2), what is authored inline in a Markdown body
+(`key:: value` fields and, since 2.1, **data fences** — `yaml data` / `json
+data` code fences, §3.5), and engine-computed values stored under `_`-prefixed keys (`_title`, `_tags`
 — since 2.0 the same names the surface reads them by, `spec/surface` §1.2) — and stores in the `properties` table (`spec/store` §3.1) so that
 filters, projections and `docs_read` see one uniform surface. This directory
 specifies the mapping from a document's bytes to those rows, and the two read
@@ -13,7 +14,7 @@ same rows from the same document. It is owned by neither implementation.
 
 | Implementation | Where | Role |
 | --- | --- | --- |
-| `@omgbase/core` (TypeScript, npm) | `packages/core/src/core/store/properties.ts`, the inline/computed parts of `core/ingest.ts`, `format/markdown.ts` (`projectNodes` inline fields, `computeProperties`), `format/yaml.ts` / `format/json.ts` (`extractMetadata`, the whole-document mapping), `graph/extract.ts` (`maskCode`) | **Reference.** Property decisions land here first. |
+| `@omgbase/core` (TypeScript, npm) | `packages/core/src/core/store/properties.ts`, the inline/computed parts of `core/ingest.ts`, `core/data-fences.ts` + `core/fences.ts` (`dataFence`, `fenceSource`; §3.5), `format/markdown.ts` (`projectNodes` inline fields, `computeProperties`), `format/yaml.ts` / `format/json.ts` (`extractMetadata`, the whole-document mapping), `graph/extract.ts` (`maskCode`) | **Reference.** Property decisions land here first. |
 | `omgbase-properties` (Rust, crates.io) | `crates/omgbase-properties` | Conformance-first port: a pure library, block tree in, rows out. `omgbase-store` calls it in the commit transaction. |
 
 The spec is two artifacts, versioned together by `VERSION`:
@@ -63,7 +64,7 @@ has no sequence; §7 sorts for comparison), each
 ```text
 PropertyRow
   prop_id     "p_" + first 12 hex chars of sha256(doc_id + "|" + source + "|" + key + "|" + ord)
-  block_id    the authoring block's id for inline rows; null for frontmatter and computed
+  block_id    the authoring block's id for inline rows (the field's block, or the data fence); null for frontmatter and computed
   source      frontmatter | inline | computed
   key         dotted, flattened key ("layer", "meta.owner"); computed keys carry "_" ("_title")
   card        scalar | list — the authored shape (§2.3)
@@ -168,7 +169,8 @@ Otherwise flatten per §2.3.
 
 ### 3.2 Inline fields (`source = inline`, `block_id` = the authoring block)
 
-Walk every body block in pre-order. Skip `code_fence` blocks entirely. For
+Walk every body block in pre-order. A `code_fence` block is never scanned
+for fields (one that is a data fence contributes rows by §3.5 instead). For
 any other block, scan `mask_code(own(raw))`, where **`own(raw)`** is the
 block's `raw` with the span of every **direct child** (`child.span.start −
 block.span.start` … `child.span.end − block.span.start`, `spec/format` §1)
@@ -225,7 +227,10 @@ matched (§8).
 with exactly one occurrence yields a `card = scalar` row, `ord = 0`; a key
 with several yields `card = list` rows, `ord` = 0, 1, … in occurrence order.
 (A frontmatter row for the same bare key does not change `card`; the
-authored-union multiplicity is a query-time gate.)
+authored-union multiplicity is a query-time gate.) In a document that holds
+data fences the count runs over the **inline sequence** of §3.5 — the field
+occurrences and the fences' rows together — which is this rule exactly when
+there is no data fence.
 
 **Value coercion** (`typed_inline_value`): trim the captured value with the
 JavaScript trim set (`spec/format` §4.1 step 4). `true`/`false` (exact,
@@ -314,6 +319,163 @@ reader needs.
   or `json` document they are refused with `type_mismatch` (`spec/surface`
   Decisions 2026-10-17; the mapping is edited with `set content`) until a
   later round teaches them these formats.
+
+### 3.5 Data fences (2.1): `source = inline`, `block_id` = the fence
+
+A **data fence** is a `code_fence` block of a Markdown document that holds
+authored structured data, and **its contents are properties of the
+document** — a visible way to author properties, as frontmatter and inline
+fields are. The role is explicit: a `code_fence` is a data fence when its
+`attrs.lang` (`spec/format` §3: the info string's first word) is exactly
+`yaml` or `json` **and** its `attrs.info` (the rest) is exactly
+
+- `data` — an **unnamed** data fence, or
+- `data #<name>` — one space, `#`, a name in the grammar
+  `[A-Za-z_][A-Za-z0-9_-]*` — a **named** data fence.
+
+````markdown
+```yaml data #employee_record
+company: abc corp
+start: 2021
+```
+
+```json data
+{ "team": "platform", "tags": ["a", "b"] }
+```
+````
+
+Nothing else is one: a fence with no role (`yaml #config`, a plain `yaml`),
+another spelling of the language or the role (`yml data #x`, `YAML data
+#x`, `yaml Data #x`), `data` on another language (`toml data #x`), a doubled
+space (`yaml data  #x`), anything between or after (`yaml data extra #x`,
+`yaml data extra`), an indented code block. Such a fence contributes no
+rows (`data-fences::near-misses-are-not-data-fences`). The run of spaces and
+tabs between the language word and the rest is the format layer's split, so
+```` ```yaml   data ```` is a data fence
+(`data-fences::whitespace-after-the-language-word`). A YAML or JSON
+*document* (§3.4) has no fences and is unaffected.
+
+**The text parsed** is the fence's **contents**: exactly the block's
+`_source` (`spec/surface` §1.2; `spec/graph` §2.1 gives the rule) — the lines
+between the delimiter lines with every line ending as written, the
+blockquote markers of the fence's `blockquote` ancestors removed. A fence in
+a list item keeps the item's continuation indentation on its lines, which
+YAML reads as one uniformly indented document
+(`data-fences::in-a-list-item`, `::in-a-blockquote`); an unclosed fence runs
+to the end of the document (`::unterminated-fence`).
+
+**Parsing** is the strict parsing of §3.4, by the fence's language:
+
+- **`yaml`**: the contents are a YAML **stream** and the value is its
+  **first document**, parsed per §4 (YAML 1.2 core schema; anchors and
+  aliases resolve, merge keys do not); later documents are ignored
+  (`data-fences::yaml-multi-document-stream-first-only`). A stream with no
+  document — an empty or comment-only fence — is the value **null**. Any
+  error in the first document (a syntax error, a duplicate key, tab
+  indentation) is a failed parse.
+- **`json`**: the contents are one strict JSON text; a trailing comma, a
+  comment, single quotes or an empty fence is a failed parse. A repeated key
+  keeps its last value (§8).
+
+**The mapping a fence contributes:**
+
+- a **named** fence contributes the one-entry mapping
+  **`{ <name>: <value> }`**, whatever the value is — so its parsed value is
+  the value of the property `<name>`;
+- an **unnamed** fence whose value **is a mapping** contributes that
+  mapping: its top-level keys are keys of the document;
+- an unnamed fence whose value is **not a mapping** (a sequence, a scalar,
+  the null of an empty YAML fence) contributes **nothing** — there is no key
+  to put it under;
+- a fence whose contents **fail to parse** contributes **nothing**.
+
+**The rows** are that mapping flattened by §2.3, verbatim — in parser order,
+nested mappings to dotted keys, a list of scalars to one `card = list` entry
+per element, a list holding a mapping or a list to the one `json`
+escape-hatch entry, empty containers to nothing — and **typed by §2.1 as
+frontmatter values are**, the §2.2 range side channel included (the inline
+field coercion of §3.2 does not apply: the values come from a YAML or JSON
+parser, not from a line of prose). So for the fences above the keys are
+`employee_record.company`, `employee_record.start`, `team` and `tags`; and
+for a named fence
+
+| the value is | the fence contributes |
+| --- | --- |
+| a mapping | `<name>.<key>` … for every flattened key (`data-fences::yaml-named-mapping-nests-under-the-name`, `::json-named-nested`) |
+| an **empty** mapping | nothing — as `a: {}` in frontmatter (`::named-empty-mapping-has-no-rows`) |
+| a scalar, null included | one entry under `<name>` (`::named-scalar`, `::named-empty-yaml-fence-is-null`) |
+| a list of scalars | one `card = list` entry per element under `<name>` (`::named-list`) |
+| any other list | the one `json` entry under `<name>` (`::named-list-of-mappings-is-the-json-escape-hatch`) |
+
+Every row has `source = inline` — the data is authored in the body, and
+there is no fourth source (§3.4 gives the reason) — and `block_id` = the
+fence's block.
+
+**The inline sequence: order, `card` and `ord`.** A document's inline rows
+come from **one sequence of entries**, built by walking the body blocks in
+**pre-order**:
+
+1. a block that is not a `code_fence` adds its field occurrences in the
+   order of §3.2 (its bracketed matches in position order, then its
+   line-form matches in position order), each one scalar-shaped entry;
+2. a block that is a data fence adds the entries of its mapping in
+   flattening order (§2.3), each carrying the shape flattening gave it:
+   scalar-shaped for a `card = scalar` row, list-shaped for a `card = list`
+   row;
+3. then the block's children.
+
+So fields and data fences interleave **by the position of their blocks in
+the document**. Then, per `key` over the whole sequence:
+
+- a key with **exactly one entry, and that entry scalar-shaped**, yields one
+  row, `card = scalar`, `ord = 0`;
+- **otherwise** every entry of the key yields a `card = list` row, and `ord`
+  runs 0, 1, 2, … over the key's entries **in sequence order**.
+
+A key defined by a field before a data fence, by the fence, and by a field
+after it is therefore three `card = list` rows with `ord` 0, 1, 2 in
+document order (`data-fences::order-field-before-and-after-a-fence`); a
+fence's list contributes its elements at the fence's position
+(`::order-fence-list-between-fields`); a lone one-element list stays `card =
+list` and a lone scalar `card = scalar` (`::lone-fence-list-of-one-is-a-list`).
+With no data fence in the document this is §3.2's rule unchanged.
+
+**Collisions need no rule of their own.** Two entries of one key are two
+values of that key, wherever they come from: two unnamed fences
+(`data-fences::two-unnamed-fences-one-key`), a field and a fence
+(`::inline-field-and-data-fence`), a named fence `x` and an unnamed fence's
+top-level `x` (`::named-fence-and-unnamed-top-level-key`), a named fence and
+an unnamed fence's nested mapping of that name
+(`::named-mapping-and-unnamed-nested-mapping`), and — inside one fence — an
+authored `meta.owner` beside `meta: {owner: …}`, which are two entries of
+`meta.owner` in parser order (`::dotted-key-collision-inside-one-fence`;
+frontmatter's two such rows collide on `prop_id` instead, §8). A key that
+frontmatter **also** defines keeps one row set per source (§8 "`card` is per
+source"), and every read merges them frontmatter first, then inline in `ord`
+order (§5): a frontmatter `team` beside a fence's `team`
+(`::frontmatter-and-data-fence`), a frontmatter nested map beside a named
+fence of the same name, whose dotted keys share one key space
+(`::frontmatter-nested-map-and-named-fence`).
+
+**What a data fence does not do.** Its text is not scanned for `key::
+value` fields or `#tags` — it is a `code_fence`
+(`data-fences::hashtag-and-field-text-inside-a-data-fence`) — and its values
+assert no graph edges (`spec/graph` §3.1). The fence stays an ordinary
+block: its `raw`, `text` and attrs are untouched, and its text stays
+readable whether or not it parses. **The diagnostic** for a fence that
+contributes nothing because it does not parse or, unnamed, is not a mapping
+is carried by the fence's node as `attrs.error` (`spec/graph` §2.1), not by
+a row.
+
+**Writing.** The rows are produced on every path that ingests the document
+— a filesystem observation and an API write alike (`spec/store` §5.4) — so
+inserting or editing a data fence makes its properties current in the same
+commit. Nothing is evaluated when a query runs. A document ingested by an
+engine before 2.1 gains the rows the next time it is ingested (§6:
+`properties` is rebuilt by re-ingest, never by `rebuild_index`). The
+frontmatter effects (`set` / `unset` `_frontmatter.<key>`) write the
+frontmatter fence and never a data fence; a data fence is edited as its
+block is.
 
 ## 4. The YAML contract
 
@@ -407,8 +569,8 @@ computed: {} }` and its merged shape is the mapping's flattened keys alone.
 refreshed, the document's existing `properties` rows are deleted
 (`DELETE … WHERE doc_id = ?`) and the rows of §1 are inserted with
 `repo_id`, `doc_id`, `created_commit` = the commit, `deleted_commit = NULL`,
-by `INSERT OR REPLACE` on `prop_id`. Rows are written inline first (in
-occurrence order), then frontmatter, then computed — which only matters for
+by `INSERT OR REPLACE` on `prop_id`. Rows are written inline first (in the
+order of the inline sequence, §3.5), then frontmatter, then computed — which only matters for
 the collision rule of §1. `properties` is current-state, rebuilt by
 re-ingest, never by `rebuild_index`.
 
@@ -420,8 +582,14 @@ Suites: `frontmatter.json` (flattening, typing, ranges, collisions),
 masking, card/ord, coercion, containers), `computed.json` (`_title`,
 `_tags`), `shapes.json` (grouped/merged), `whole-document.json` (§3.4: `yaml`
 and `json` documents — flattening, typing, non-mapping roots, failures, the
-stream rule, authored `title`/`tags`, empty files), plus mixed cases as
-coverage grows.
+stream rule, authored `title`/`tags`, empty files), `data-fences.json`
+(§3.5: YAML and JSON, named and unnamed; nested maps, lists, the typing; a
+named scalar, list, list of mappings, empty mapping and empty fence; an
+unnamed list, scalar and empty fence; malformed YAML and JSON; a
+multi-document stream; the info strings that are not data fences; a fence in
+a list item, in a blockquote, unterminated, CRLF; a hyphenated name; the
+inline sequence — a field before and after a fence, a fence's list between
+fields; every collision), plus mixed cases as coverage grows.
 
 ```jsonc
 {
@@ -555,6 +723,19 @@ omgbase-properties --test spec`).
   well-formed YAML or JSON file produced before 1.2 are unchanged — the
   change is that they are now specified, fixtured and the same across
   engines.
+- **Pinned (2.1) — a hashtag on a nested fence's info line is a tag.**
+  `_tags` skips `code_fence` blocks but not containers, whose `raw` includes
+  their children (§3.3): a named fence inside a list item or a blockquote —
+  a data fence included — has its `#<name>` scanned as part of the
+  container's `raw`, so `- item` holding ```` ```yaml data #rec ```` yields
+  the tag `rec` (`data-fences::in-a-list-item`). A top-level fence does not.
+  This is the §3.3 rule as it stands for every named fence, not a rule of
+  data fences.
+- **Pinned (2.1) — an empty YAML data fence is null, an empty JSON one a
+  failed parse.** A YAML stream with no document is the null document, so
+  ```` ```yaml data #x ```` with no contents yields the row `x` = null, as
+  `x:` in frontmatter does, and the unnamed form contributes nothing (null
+  is not a mapping). JSON has no empty text.
 - **Pinned — JSON repeated keys keep the last value.** `JSON.parse` of
   `{"a": 1, "b": 2, "a": 3}` is `{ a: 3, b: 2 }` (the later value at the
   first key's position), so one `a` row with value 3
@@ -624,3 +805,23 @@ omgbase-properties --test spec`).
   user's own and is stored verbatim (§2.1, §2.4) — a blanket rewrite of
   `key LIKE '$%'` would corrupt it. Brendan's decision of 2026-10-27, who
   accepted the storage major to put the surface and the storage in alignment.
+- 2026-12-01, **properties 2.1: data fences** (§3.5). A fence in the `data`
+  role — `yaml data` / `json data`, named or not — is a second producer of
+  `inline` rows. The owner's decisions: the role is explicit (a plain `yaml
+  #config` stays an inert named fence); YAML and JSON both; a named fence
+  nests under its name and an unnamed one weaves its top-level keys into the
+  document; an unnamed fence that is not a mapping contributes nothing (no
+  default name is invented); the values are produced at ingest, through this
+  pipeline, and read through `_inline` — no new source, no schema change; a
+  fence that does not parse contributes nothing and is reported on its node.
+  Decided here: a named fence is the mapping `{ <name>: <value> }`, so one
+  flattening rule covers a mapping, a scalar and a list; the values are
+  typed as frontmatter values are, ranges included, because they come from
+  the same parsers; the fields and the fences form one sequence in block
+  pre-order and `card`/`ord` are decided over it (§3.2's rule when there is
+  no fence); a key that repeats inside one fence is a list rather than a
+  `prop_id` collision. A minor: a new producer of rows, no change to the row
+  shape, `prop_id` or the read shapes. The Rust twin:
+  `crates/omgbase-properties` (`data_fence`, `data_fence_mapping`,
+  `inline_entries`, `inline_entry_rows`; `fence_source` lives there now and
+  `omgbase-graph` re-exports it).

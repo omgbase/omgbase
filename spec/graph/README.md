@@ -75,7 +75,8 @@ mask_code(own(b.raw))` (empty for `code_fence`), in this order, all matches:
 | `md:inline_field` | the bracketed form, then the line form, exactly as `spec/properties` §3.2 | key as written | value trimmed | `{}` | bracketed: the match; line form: from the key to the end of the trimmed value |
 
 | `md:view` | *b* is a `code_fence` whose `attrs.lang` is `oqx` and whose `attrs.info` is exactly `view #<name>`, `<name>` = `[A-Za-z_][A-Za-z0-9_-]*` | `<name>` | the fence's **contents** (below) | `{ "lang": "oqx", "role": "view" }` | `[0, len(raw))` |
-| `md:named_fence` | *b* is a `code_fence` with an `attrs.lang` whose `attrs.info` is exactly `#<name>` or `<role> #<name>` (`<role>` and `<name>` = `[A-Za-z_][A-Za-z0-9_-]*`), and that is not an `md:view` | `<name>` | the fence's **contents** (below) | `{ "lang": <lang> }`, plus `"role": <role>` when the fence states one | `[0, len(raw))` |
+| `md:named_fence` | *b* is a `code_fence` with an `attrs.lang` whose `attrs.info` is exactly `#<name>` or `<role> #<name>` (`<role>` and `<name>` = `[A-Za-z_][A-Za-z0-9_-]*`), and that is not an `md:view` | `<name>` | the fence's **contents** (below) | `{ "lang": <lang> }`, plus `"role": <role>` when the fence states one, plus `"error": <diagnostic>` on a named data fence that contributes no properties (3.4, below) | `[0, len(raw))` |
+| `md:data` (3.4) | *b* is a `code_fence` whose `attrs.lang` is exactly `yaml` or `json` and whose `attrs.info` is exactly `data` | — | the fence's **contents** (below) | `{ "lang": <lang>, "role": "data" }`, plus `"error": <diagnostic>` when it contributes no properties | `[0, len(raw))` |
 
 **Named fences (3.2; the node carries the contents since 3.3).** A fence
 whose info string is `<language> #<name>` or `<language> <role> #<name>` is
@@ -108,6 +109,57 @@ own block, so a duplicate is visible to `nodes { _kind == "md:named_fence" }`.
 The fence stays an ordinary `code_fence` block: its id, `raw`, `text` and
 attrs are untouched, and the node's `block_id` names it.
 
+**Data fences (3.4).** A fence in the **`data` role** — language word
+exactly `yaml` or `json`, role word exactly `data` — holds authored
+structured data, and its contents become `inline` property rows of its
+document at ingest (`spec/properties` §3.5 owns the parse and the rows).
+This spec owns its nodes and its place in the dispatch:
+
+- **The (language, role) dispatch has three entries that are not inert**:
+  (`oqx`, `view`) evaluates (a view, below); **(`yaml`, `data`) and
+  (`json`, `data`) are data fences, whose contribution when the name is
+  read is nothing** — the properties already carry the value
+  (`spec/surface` §1.6). Every other pair is inert and contributes its
+  node. The pairs are exact: `yml data`, `YAML data`, `yaml Data`, `toml
+  data` and `yaml view` are inert named fences like any other.
+- A **named** data fence (`yaml data #<name>`, `json data #<name>`) is a
+  named fence: it projects its **`md:named_fence`** node with `attrs` =
+  `{ "lang": <lang>, "role": "data" }` and `value` its contents, and no
+  second node.
+- An **unnamed** data fence (`yaml data`, `json data`) has no name, so it
+  is no named fence; it projects one **`md:data`** node on its block:
+  `name` null, `attrs` = `{ "lang": <lang>, "role": "data" }`, `value` its
+  contents, the span the whole block. So `kind = md:data` lists every
+  unnamed data fence, and a named one is found as data without knowing its
+  name by `attrs.role = "data"` with `attrs.lang` `yaml` or `json` on its
+  `md:named_fence` node — there is no second node for it. Two unnamed data
+  fences are two nodes, each on its own block.
+- **The diagnostic.** A data fence whose contents contribute **no
+  properties** carries the reason as **`attrs.error`**, a short stable
+  string — the same in every engine, never a parser's message:
+
+  | `attrs.error` | when |
+  | --- | --- |
+  | `does not parse as YAML` | a `yaml` data fence whose first document has any error (`spec/properties` §3.5, §4) |
+  | `does not parse as JSON` | a `json` data fence whose contents are not one strict JSON text (an empty fence included) |
+  | `not a mapping` | an **unnamed** data fence whose contents parse to a sequence, a scalar or null (an empty YAML fence) |
+
+  A fence that contributes rows has no `error` key, and neither has a named
+  fence holding a scalar, a list, null or an empty mapping — those are
+  values (an empty mapping is a value with no rows). The node keeps `value`
+  either way, so the text of a fence that does not parse stays readable.
+  This attribute is the diagnostic: there is no other channel
+  (`data-fences::contents-that-do-not-parse-carry-an-error`,
+  `::unnamed-contents-that-are-not-a-mapping`).
+- `data` with anything else in the info string — a doubled space before
+  `#`, a word between or after (`yaml data extra #x`, `yaml data extra`) —
+  is unnamed and is not the unnamed data fence either: it projects nothing
+  (`data-fences::near-misses-are-not-data-fences`).
+
+A data fence is a `code_fence`: nothing inside it projects a link, a
+wikilink, an anchor or an inline-field node, and its values assert no edges
+(§3.1).
+
 **Views (3.1).** A fence whose info string is `oqx view #<name>` — the
 language word, one space, the role `view`, one space, `#` and the name; the
 Markdown adapter hands it over as `lang: "oqx"`, `info: "view #<name>"` —
@@ -122,7 +174,8 @@ OQX name; the query surface reads it through a string key
 views of one name are two nodes, so a duplicate is visible to
 `nodes { _kind == "md:view" }`.
 
-The **contents** — the `value` of both kinds — are **exactly the block's
+The **contents** — the `value` of every fence kind (`md:view`,
+`md:named_fence`, `md:data`) — are **exactly the block's
 `_source`** (`spec/surface` §1.2), the same bytes: the authored lines
 between the delimiter lines, cut from the block's `raw` with every line
 ending kept as written.
@@ -157,22 +210,29 @@ own text excludes its children, so a feature inside a list item is projected
 once, for the item (before 1.1 also for the list — §8). `md:inline_field` nodes are projected
 **and** the same occurrences become `properties` rows (`spec/properties`).
 
-### 2.4 Re-deriving the named-fence nodes
+### 2.4 Re-deriving the fence nodes
 
-The two named-fence kinds are a **pure function of a document's stored
-blocks**: for each live `code_fence` block, `attrs` decides the kind, the
-name and the node's attrs; `raw` gives the span (`[0, len(raw))`, bytes)
-and the contents (with *q* = the block's `blockquote` ancestors);
+The fence kinds — `md:view`, `md:named_fence` and (3.4) `md:data` — are a
+**pure function of a document's stored blocks**: for each live `code_fence`
+block, `attrs` decides the kind, the name and the node's attrs; `raw` gives
+the span (`[0, len(raw))`, bytes) and the contents (with *q* = the block's
+`blockquote` ancestors), and for a data fence the contents decide
+`attrs.error`;
 the block holds at most one such node, so its ordinal is 0 and its id is
 §2.3's over `(doc_id, block_id, kind, 0)`. So these nodes — alone among the
 adapter kinds, whose scans need the parsed tree — are **re-derived without
 re-ingesting**: `rebuild-index` (the whole rebuild, `spec/store` §7) computes
 them for every live document and, where a document's `md:view` /
-`md:named_fence` rows differ from the derivation, replaces those rows and
-their `nodes_fts` entries; equal rows are not touched and no other kind is
+`md:named_fence` / `md:data` rows differ from the derivation, replaces those
+rows and their `nodes_fts` entries; equal rows are not touched and no other kind is
 read or written. A repository whose documents were ingested before a kind
 existed gains its nodes this way, with no edit to any document; otherwise a
-document picks them up the next time it is ingested ("Versioning").
+document picks them up the next time it is ingested ("Versioning"). The
+rebuild re-derives **nodes** only: a data fence's property rows are written
+by ingest (`spec/properties` §3.5, §6), so a repository indexed before 3.4
+gains its `md:data` nodes and the `error` attributes from one
+`rebuild-index`, and the properties of each document the next time that
+document is ingested.
 
 **Nodes written before 3.3.** A fence node keeps the shape of the engine
 that wrote it until `rebuild-index` runs or its document is next ingested.
@@ -259,6 +319,12 @@ starting with `/` yields `dest` = the string; anything else yields nothing
 (nested mappings are not walked). Descriptor: `src_block = null`,
 `src_field = predicate = key` (**case preserved**), classified as above,
 `provenance = frontmatter`.
+
+**Data fences assert no edges** (3.4). A data fence is a `code_fence`, so
+the per-block scan skips it, and the values it contributes as properties
+(`spec/properties` §3.5) are not walked the way the frontmatter mapping is:
+`owner: "[[ann]]"` inside a `yaml data` fence is a property and no relation
+(`data-fences::values-are-not-scanned-for-links`).
 
 Extraction order: all blocks in pre-order (each block's steps 1–4), then the
 frontmatter entries.
@@ -417,7 +483,12 @@ after the language word, duplicates, tilde and nested fences, unclosed and
 empty fences, renaming and un-naming on edit; 3.3: the contents as `value`
 over every fence shape — blank lines, trailing whitespace, CRLF, tilde,
 longer and indented fences, a blockquote, a list item, an empty fence, no
-final newline), `links.json` (each scanner,
+final newline), `data-fences.json` (3.4: a named data fence as an
+`md:named_fence` node with the `data` role, the unnamed form as `md:data`,
+`attrs.error` for contents that do not parse and for unnamed contents that
+are not a mapping, the info strings that are not data fences, a fence in a
+list item and in a blockquote, no links or edges from a fence's values, a
+fence fixed, named and stripped of its role across edits), `links.json` (each scanner,
 classification, anchors, images, dedup, inline-field precedence over plain
 links, frontmatter relations incl. arrays and case), `resolve.json`
 (relative paths, root paths, phantoms, self fragments, external minting and
@@ -540,6 +611,23 @@ prevents) is deleted by the next commit to the document.
 
 ## Decisions
 
+- 2026-12-01, graph 3.4: **data fences.** The (language, role) dispatch
+  gains two entries — (`yaml`, `data`) and (`json`, `data`) — whose
+  read-time contribution is nothing, because their contents are property
+  rows written at ingest (`spec/properties` 2.1 §3.5). A named data fence
+  keeps its `md:named_fence` node; an unnamed one, having no name, projects
+  the new kind **`md:data`**. Both carry **`attrs.error`** when they
+  contribute no properties — `does not parse as YAML`, `does not parse as
+  JSON`, `not a mapping` — fixed strings rather than a parser's message, so
+  the two engines write the same node. A named data fence is found as data
+  by its role and language on the node it already has; a second node for it
+  would give one fence two identities. The diagnostic lives on the node and
+  nowhere else: `omg doctor` sweeps invariants, and a fence an author has
+  not finished typing is not a broken invariant. A data fence's values
+  assert no edges (a relation is authored in frontmatter or as an inline
+  field). `md:data` joins the kinds §2.4 re-derives from stored blocks. No
+  existing fixture moved. A change to which nodes a document projects: a
+  minor.
 - 2026-12-01, graph 3.3: **every fence node carries its contents** — `name`,
   `attrs.lang`, `attrs.role` (absent with no role word) and `value`, the
   fence's contents, on `md:view` and `md:named_fence` alike (§2.1). `value`

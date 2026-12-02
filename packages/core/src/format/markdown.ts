@@ -5,7 +5,8 @@ import type { BlockTree, RawBlock } from "../core/parse/types.js";
 import { parseTree, assertFullCoverage } from "../core/parse/tree.js";
 import { render } from "../core/parse/render.js";
 import { extractFromBlock, extractFromFrontmatter, ownText, scanText, INLINE_FIELD_BRACKETED, INLINE_FIELD_LINE, type ExtractedEdge } from "../graph/extract.js";
-import { fenceNodeAttrs, fenceNodeKind, fenceSource, namedFence } from "../graph/views.js";
+import { DATA_KIND, dataFence, fenceNodeAttrs, fenceNodeKind, fenceSource, namedFence } from "../graph/views.js";
+import { dataFenceValue } from "../core/data-fences.js";
 
 export const MARKDOWN_FORMAT = "markdown";
 
@@ -143,13 +144,26 @@ export const markdownAdapter: FormatAdapter = {
         // and both carry the same things: `name`, `attrs` its language and
         // role, `value` the fence's contents — exactly the block's `_source`
         // (every line ending as written, the last content line's included).
-        // The span is the whole block. Every other fence projects nothing.
+        // The span is the whole block.
+        //
+        // Data fences (spec/graph §2.1, 3.4): `yaml data` / `json data`, named
+        // or not. A named one is a named fence like any other (`md:named_fence`
+        // with `role: "data"`); an unnamed one has no name and projects an
+        // `md:data` node. Either carries `attrs.error` when its contents
+        // contribute no properties (spec/properties §3.5): they do not parse,
+        // or — unnamed — they are not a mapping. Every other fence projects
+        // nothing.
         if (b.type === "code_fence") {
           const fence = namedFence(b.attrs);
-          if (fence !== null) {
+          const data = dataFence(b.attrs);
+          if (fence !== null || data !== null) {
+            const value = fenceSource(b.raw, quoteDepth);
+            const attrs: Record<string, unknown> = fence !== null ? fenceNodeAttrs(fence) : { lang: data!.lang, role: "data" };
+            const error = data !== null ? dataFenceValue(data, value).error : undefined;
+            if (error !== undefined) attrs.error = error;
             nodes.push({
-              kind: fenceNodeKind(fence), name: fence.name, value: fenceSource(b.raw, quoteDepth), blockId: id,
-              spanStart: 0, spanEnd: b.raw.length, attrs: fenceNodeAttrs(fence),
+              kind: fence !== null ? fenceNodeKind(fence) : DATA_KIND, ...(fence !== null ? { name: fence.name } : {}), value, blockId: id,
+              spanStart: 0, spanEnd: b.raw.length, attrs,
             });
           }
         }

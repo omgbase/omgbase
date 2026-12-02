@@ -9,7 +9,10 @@ use std::sync::LazyLock;
 use omgbase_format::hash::{hex, sha256};
 use omgbase_format::text::{strip_kind_syntax, strip_quote_markers};
 use omgbase_format::{AttrValue, Attrs, BlockKind};
-use omgbase_properties::{DocBlock, line_field, own_text};
+use omgbase_properties::{
+    DATA_ROLE, DataFence, DataLang, DocBlock, data_fence, data_fence_mapping, fence_source,
+    line_field, own_text,
+};
 use regex::Regex;
 use serde_json::{Map as JsonMap, Value as Json};
 
@@ -52,6 +55,8 @@ pub enum NodeKind {
     InlineField,
     View,
     NamedFence,
+    /// An unnamed data fence (`yaml data`, `json data`; 3.4).
+    Data,
     Section,
 }
 
@@ -67,6 +72,7 @@ impl NodeKind {
             NodeKind::InlineField => "md:inline_field",
             NodeKind::View => "md:view",
             NodeKind::NamedFence => "md:named_fence",
+            NodeKind::Data => "md:data",
             NodeKind::Section => "md:section",
         }
     }
@@ -82,6 +88,7 @@ impl NodeKind {
             "md:inline_field" => Some(NodeKind::InlineField),
             "md:view" => Some(NodeKind::View),
             "md:named_fence" => Some(NodeKind::NamedFence),
+            "md:data" => Some(NodeKind::Data),
             "md:section" => Some(NodeKind::Section),
             _ => None,
         }
@@ -200,25 +207,46 @@ pub fn named_fence_of<'a>(lang: &'a str, info: &'a str) -> Option<NamedFence<'a>
     })
 }
 
-/// How a named fence's member value is produced. A pair with no evaluator is
+/// How a fence's member value is produced. A pair with no evaluator is
 /// inert: the fence contributes its node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FenceEvaluator {
     /// The fence's body runs as an OQX query; its result is the value
     /// (`spec/surface` §1.6).
     OqxView,
+    /// A data fence (3.4): the contents were parsed into `inline` property
+    /// rows at ingest (`spec/properties` §3.5), so the fence contributes
+    /// NOTHING when its name is read — the properties carry the value.
+    Data,
 }
 
 /// THE dispatch: the evaluator of a (language, role) pair, or `None` when the
-/// pair is inert. One entry: only `oqx view` evaluates. Every decision about
-/// what a named fence is — which node kind declares it, what it contributes
-/// to its document's members — goes through here.
+/// pair is inert. `oqx view` evaluates; `yaml data` and `json data` are data
+/// fences. Every decision about what a fence is — which node kind declares
+/// it, what it contributes to its document's members, whether its contents
+/// are data — goes through here.
 #[must_use]
 pub fn fence_evaluator(lang: &str, role: Option<&str>) -> Option<FenceEvaluator> {
     match (lang, role) {
         ("oqx", Some("view")) => Some(FenceEvaluator::OqxView),
+        (lang, Some(DATA_ROLE)) if DataLang::parse(lang).is_some() => Some(FenceEvaluator::Data),
         _ => None,
     }
+}
+
+/// The attrs of a data fence's node: `{ lang, role: "data" }`, plus `error`
+/// — the diagnostic — when its contents contribute no properties
+/// (`spec/properties` §3.5): they do not parse, or the fence is unnamed and
+/// they are not a mapping.
+#[must_use]
+pub fn data_fence_node_attrs(fence: &DataFence<'_>, source: &str) -> JsonMap<String, Json> {
+    let mut attrs = JsonMap::new();
+    attrs.insert("lang".to_owned(), Json::from(fence.lang.as_str()));
+    attrs.insert("role".to_owned(), Json::from(DATA_ROLE));
+    if let Err(error) = data_fence_mapping(fence, source) {
+        attrs.insert("error".to_owned(), Json::from(error));
+    }
+    attrs
 }
 
 impl NamedFence<'_> {
@@ -228,7 +256,7 @@ impl NamedFence<'_> {
     pub fn node_kind(&self) -> NodeKind {
         match fence_evaluator(self.lang, self.role) {
             Some(FenceEvaluator::OqxView) => NodeKind::View,
-            None => NodeKind::NamedFence,
+            Some(FenceEvaluator::Data) | None => NodeKind::NamedFence,
         }
     }
 
@@ -268,58 +296,6 @@ pub fn view_name(attrs: &Attrs) -> Option<&str> {
     named_fence(attrs)
         .filter(|f| f.node_kind() == NodeKind::View)
         .map(|f| f.name)
-}
-
-/// A code block's SOURCE (`spec/surface` §1.2, `_source`): the authored body
-/// between the delimiter lines, cut from the block's `raw` with every line
-/// ending kept as written.
-///
-/// 1. On every line after the first, up to `quote_depth` blockquote markers
-///    are removed (`spec/format` §4.1 step 1).
-/// 2. When the first line opens a fence (up to three spaces, then three or
-///    more backticks or tildes) that line and its line ending are dropped,
-///    and the last line is dropped when it closes the fence: after its
-///    leading spaces and tabs, the opener's character at least as many
-///    times, then only spaces and tabs. The line ending BEFORE a closing
-///    line stays — it ends the last content line.
-/// 3. Otherwise (indented code) nothing is dropped.
-///
-/// An empty fence is `""`; an unclosed fence runs to the end of `raw`, which
-/// never ends in a line ending (`spec/format` §1 inv. 4).
-#[must_use]
-pub fn fence_source(raw: &str, quote_depth: usize) -> String {
-    let unquoted = strip_quote_markers(raw, quote_depth);
-    let text: &str = &unquoted;
-    // The first line and what follows its line ending.
-    let (first, rest) = match text.find(['\r', '\n']) {
-        Some(i) => {
-            let width = if text[i..].starts_with("\r\n") { 2 } else { 1 };
-            (&text[..i], Some(&text[i + width..]))
-        }
-        None => (text, None),
-    };
-    let indent = first.len() - first.trim_start_matches(' ').len();
-    let run = &first[indent..];
-    let Some(ch) = run.chars().next().filter(|c| *c == '`' || *c == '~') else {
-        return text.to_owned();
-    };
-    let len = run.len() - run.trim_start_matches(ch).len();
-    if indent > 3 || len < 3 {
-        return text.to_owned();
-    }
-    let Some(body) = rest else {
-        return String::new();
-    };
-    // The last line: after the last line ending, or the whole body.
-    let last_start = body.rfind(['\r', '\n']).map_or(0, |i| i + 1);
-    let last = body[last_start..].trim_start_matches([' ', '\t']);
-    let closing = last.len() - last.trim_start_matches(ch).len();
-    let closes = closing >= len && last[closing..].chars().all(|c| c == ' ' || c == '\t');
-    if closes {
-        body[..last_start].to_owned()
-    } else {
-        body.to_owned()
-    }
 }
 
 /// A code fence's body with its lines joined by `\n`: its `raw` after
@@ -408,15 +384,32 @@ fn scan_block(b: &DocBlock<'_>, quote_depth: usize, out: &mut Vec<ProjectedNode>
     // `md:named_fence`, and both carry the same things: `name`, `attrs` its
     // language and role, `value` the fence's contents — exactly the block's
     // `_source`. The span is the whole block.
-    if b.kind == BlockKind::CodeFence
-        && let Some(fence) = named_fence(b.attrs)
-    {
-        let mut n = ProjectedNode::new(fence.node_kind(), id);
-        n.name = Some(fence.name.to_owned());
-        n.value = Some(fence_source(b.raw, quote_depth));
-        n.attrs = fence.node_attrs();
-        n.span = Some((0, b.raw.len()));
-        out.push(n);
+    //
+    // Data fences (3.4): `yaml data` / `json data`, named or not. A named one
+    // is a named fence like any other (`md:named_fence`, `role: "data"`); an
+    // unnamed one has no name and projects `md:data`. Either carries
+    // `attrs.error` when its contents contribute no properties.
+    if b.kind == BlockKind::CodeFence {
+        let data = data_fence(b.attrs);
+        if let Some(fence) = named_fence(b.attrs) {
+            let source = fence_source(b.raw, quote_depth);
+            let mut n = ProjectedNode::new(fence.node_kind(), id);
+            n.name = Some(fence.name.to_owned());
+            n.attrs = match &data {
+                Some(d) => data_fence_node_attrs(d, &source),
+                None => fence.node_attrs(),
+            };
+            n.value = Some(source);
+            n.span = Some((0, b.raw.len()));
+            out.push(n);
+        } else if let Some(d) = &data {
+            let source = fence_source(b.raw, quote_depth);
+            let mut n = ProjectedNode::new(NodeKind::Data, id);
+            n.attrs = data_fence_node_attrs(d, &source);
+            n.value = Some(source);
+            n.span = Some((0, b.raw.len()));
+            out.push(n);
+        }
     }
     let inner = if b.kind == BlockKind::Blockquote {
         quote_depth + 1
@@ -870,6 +863,56 @@ mod tests {
             Some(FenceEvaluator::OqxView)
         );
         assert_eq!(fence_evaluator("oqx", None), None);
+    }
+
+    #[test]
+    fn the_dispatch_has_two_data_entries() {
+        assert_eq!(
+            fence_evaluator("yaml", Some("data")),
+            Some(FenceEvaluator::Data)
+        );
+        assert_eq!(
+            fence_evaluator("json", Some("data")),
+            Some(FenceEvaluator::Data)
+        );
+        for (lang, role) in [
+            ("yaml", None),
+            ("yml", Some("data")),
+            ("YAML", Some("data")),
+            ("yaml", Some("Data")),
+            ("toml", Some("data")),
+            ("yaml", Some("view")),
+            ("oqx", Some("data")),
+        ] {
+            assert_eq!(fence_evaluator(lang, role), None, "{lang} {role:?}");
+        }
+        // The recognition the properties layer uses agrees with the dispatch.
+        assert!(omgbase_properties::data_fence_of("yaml", "data #rec").is_some());
+        assert!(omgbase_properties::data_fence_of("toml", "data #rec").is_none());
+        // A named data fence is a named fence: `md:named_fence`, never a
+        // second kind; an unnamed one is `md:data` with its diagnostic.
+        let named = DataFence {
+            lang: DataLang::Yaml,
+            name: Some("rec"),
+        };
+        let attrs = data_fence_node_attrs(&named, "a: [1\n");
+        assert_eq!(
+            attrs.get("error").and_then(Json::as_str),
+            Some("does not parse as YAML")
+        );
+        assert_eq!(attrs.get("role").and_then(Json::as_str), Some("data"));
+        let unnamed = DataFence {
+            lang: DataLang::Json,
+            name: None,
+        };
+        assert_eq!(
+            data_fence_node_attrs(&unnamed, "[1]")
+                .get("error")
+                .and_then(Json::as_str),
+            Some("not a mapping")
+        );
+        assert!(!data_fence_node_attrs(&unnamed, "{\"a\": 1}").contains_key("error"));
+        assert_eq!(NodeKind::parse("md:data"), Some(NodeKind::Data));
     }
 
     #[test]

@@ -1221,10 +1221,12 @@ impl<'a> StoreContext<'a> {
     // roots — with no access to the row that asked), and remembered for the
     // rest of the run only.
 
-    /// The names any live document of the repository declares as a NAMED
-    /// FENCE — a view or any other (§1.6) — one statement per run, served by
-    /// `idx_nodes_kind`. The planner and [`crate::store_index`] stand aside
-    /// for these names; a read of any other name never looks for a fence.
+    /// The names a NAMED FENCE of the repository's live documents answers
+    /// at read time — a view's value, an inert fence's node (§1.6) — one
+    /// statement per run, served by `idx_nodes_kind`. The planner and
+    /// [`crate::store_index`] stand aside for these names; a read of any
+    /// other name never looks for a fence. A name only DATA fences declare
+    /// is not among them: its value is property rows, read as authored.
     pub(crate) fn fence_names(&self) -> oqx::Result<Rc<HashSet<String>>> {
         if let Some(names) = self.views.names.borrow().as_ref() {
             return Ok(Rc::clone(names));
@@ -1473,16 +1475,26 @@ impl<'a> StoreContext<'a> {
     /// dispatch on its (language, role) pair
     /// ([`omgbase_graph::fence_evaluator`]). The pair that evaluates —
     /// `oqx view` — contributes the view's value; every other named fence is
-    /// inert and contributes its node row.
-    fn fence_contribution(&self, node: &Object, path: &str) -> oqx::Result<Value> {
+    /// inert and contributes its node row — except a DATA fence
+    /// (`yaml data`, `json data`), which contributes nothing (`None`): its
+    /// contents are property rows already, so the authored read carries
+    /// them.
+    fn fence_contribution(&self, node: &Object, path: &str) -> oqx::Result<Option<Value>> {
         let text = |k: &str| node.get(k).and_then(Value::as_str).unwrap_or_default();
         let attrs: serde_json::Value =
             serde_json::from_str(text("attrs")).unwrap_or(serde_json::Value::Null);
         let (lang, role) = omgbase_graph::fence_pair_of_node(text("kind"), &attrs);
         match omgbase_graph::fence_evaluator(lang, role) {
-            Some(omgbase_graph::FenceEvaluator::OqxView) => self.view_value(node, path),
-            None => Ok(Self::fence_node(node)),
+            Some(omgbase_graph::FenceEvaluator::OqxView) => self.view_value(node, path).map(Some),
+            Some(omgbase_graph::FenceEvaluator::Data) => Ok(None),
+            None => Ok(Some(Self::fence_node(node))),
         }
+    }
+
+    /// Whether a declaring node row is a data fence.
+    fn is_data_fence(node: &Object) -> bool {
+        let text = |k: &str| node.get(k).and_then(Value::as_str);
+        crate::views::is_data_fence_node(text("kind").unwrap_or_default(), text("attrs"))
     }
 
     /// What the named fences called `key` contribute to a document's
@@ -1494,10 +1506,13 @@ impl<'a> StoreContext<'a> {
         path: &str,
         key: &str,
     ) -> oqx::Result<Vec<Value>> {
-        self.doc_fence_nodes(doc_id, path, Some(key))?
-            .iter()
-            .map(|n| self.fence_contribution(n, path))
-            .collect()
+        let mut out = Vec::new();
+        for n in &self.doc_fence_nodes(doc_id, path, Some(key))? {
+            if let Some(v) = self.fence_contribution(n, path)? {
+                out.push(v);
+            }
+        }
+        Ok(out)
     }
 
     /// A bare name on a document: the authored property, merged with the
@@ -1668,7 +1683,7 @@ impl<'a> StoreContext<'a> {
                 &[SqlValue::Text(doc_id.to_owned()), SqlValue::Text(key.to_owned()), SqlValue::Text(s.to_owned())],
             )?,
             None => self.all(
-                "SELECT * FROM properties WHERE doc_id = ?1 AND key = ?2 ORDER BY ord",
+                "SELECT * FROM properties WHERE doc_id = ?1 AND key = ?2 ORDER BY CASE source WHEN 'frontmatter' THEN 0 WHEN 'inline' THEN 1 ELSE 2 END, ord",
                 &[SqlValue::Text(doc_id.to_owned()), SqlValue::Text(key.to_owned())],
             )?,
         };
@@ -1696,20 +1711,41 @@ impl<'a> StoreContext<'a> {
                 &[SqlValue::Text(doc_id.to_owned()), like, SqlValue::Text(s.to_owned())],
             )?,
             None => self.all(
-                "SELECT * FROM properties WHERE doc_id = ?1 AND key LIKE ?2 ORDER BY ord",
+                "SELECT * FROM properties WHERE doc_id = ?1 AND key LIKE ?2 ORDER BY CASE source WHEN 'frontmatter' THEN 0 WHEN 'inline' THEN 1 ELSE 2 END, ord",
                 &[SqlValue::Text(doc_id.to_owned()), like],
             )?,
         };
         if rows.is_empty() {
             return Ok(Value::Undefined);
         }
-        let mut out = Object::new();
+        // Each leaf is valued by the property rule, as a read of its full
+        // key is (`read_doc_prop`): one scalar row is the scalar, anything
+        // else the list of the key's rows — frontmatter first, then inline,
+        // each in `ord` order.
+        let mut order: Vec<&str> = Vec::new();
+        let mut by_key: HashMap<&str, Vec<&Object>> = HashMap::new();
         for r in &rows {
             let key = r.get("key").and_then(Value::as_str).unwrap_or("");
+            let group = by_key.entry(key).or_default();
+            if group.is_empty() {
+                order.push(key);
+            }
+            group.push(r);
+        }
+        let mut out = Object::new();
+        for key in order {
+            let group = &by_key[key];
             let rest: Vec<&str> = key[(prefix.len() + 1).min(key.len())..]
                 .split('.')
                 .collect();
-            set_nested(&mut out, &rest, Self::decode_prop(r));
+            let value = if group.len() == 1
+                && group[0].get("card").and_then(Value::as_str) == Some("scalar")
+            {
+                Self::decode_prop(group[0])
+            } else {
+                Value::Array(group.iter().map(|r| Self::decode_prop(r)).collect())
+            };
+            set_nested(&mut out, &rest, value);
         }
         Ok(Value::Object(out))
     }
@@ -1795,9 +1831,12 @@ impl<'a> StoreContext<'a> {
         if self.fence_names()?.is_empty() {
             return self.doc_prop_bag(doc_id, None);
         }
+        // A data fence's name is no key of its own: its rows are among the
+        // authored keys (and a data fence with no rows adds nothing).
         let fence_names: BTreeSet<String> = self
             .doc_fence_nodes(doc_id, path, None)?
             .iter()
+            .filter(|n| !Self::is_data_fence(n))
             .filter_map(|n| n.get("name").and_then(Value::as_str).map(str::to_owned))
             .collect();
         if fence_names.is_empty() {

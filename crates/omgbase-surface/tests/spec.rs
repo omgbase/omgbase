@@ -142,12 +142,13 @@ fn validate(file: &str, doc: &Json) -> Result<SpecFile, Vec<String>> {
         "profiles" => Kind::Profiles,
         // `views` (6.9) is a query suite over its own corpus (README §6).
         // `deref` (6.10) likewise (§1.7), and `key-lookup` (6.11, §1.8).
-        // `named-fences` (6.12) likewise (§1.6).
+        // `named-fences` (6.12) likewise (§1.6), and `data-fences` (6.16).
         s if s.starts_with("query-")
             || s == "views"
             || s == "deref"
             || s == "key-lookup"
-            || s == "named-fences" =>
+            || s == "named-fences"
+            || s == "data-fences" =>
         {
             Kind::Query
         }

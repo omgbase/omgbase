@@ -33,7 +33,19 @@ document-level properties, uniformly and index-fast:
    rows and no computed rows for these formats (`spec/properties` §3.4). The
    write side — `set _frontmatter.<k>` on a YAML/JSON document — is a
    `type_mismatch` refusal for now; `set content` edits the whole file.
-2. **Inline properties** — dataview-style `key:: value` fields in body text.
+2. **Inline properties** — what is authored as data in a Markdown body:
+   dataview-style `key:: value` fields in body text, and — since properties
+   2.1 (2026-12-01) — **data fences**: a code fence whose info string is
+   `yaml data`, `json data`, `yaml data #<name>` or `json data #<name>`. A
+   data fence's contents are parsed at ingest (strict YAML, the first
+   document of the stream, or strict JSON) and flattened and typed exactly
+   as a frontmatter mapping is: an unnamed fence's top-level keys are keys
+   of the document, a named fence's value is the value of the key `<name>`
+   (a mapping nests as `<name>.<key>`), an unnamed fence that is not a
+   mapping and any fence that does not parse contribute nothing. The rows
+   are `source = 'inline'` with `block_id` = the fence, so they read through
+   `_inline`, filter and push down like every property, and merge with
+   fields by document position (`spec/properties` §3.5).
 3. **Computed properties** — derived facts the engine synthesizes (e.g. a
    title from the first H1, a task rollup, word count).
 
@@ -245,7 +257,10 @@ Bare `<k>` spans authored sources (`frontmatter` + `inline`); `_frontmatter.<k>`
 (`_data.<k>` ≡ `<k>`), merged — as the bare name is — with the named fences
 called `<k>` that the document declares (a view's value is produced by the
 query engine when read, any other named fence contributes its node; neither
-has a row in this table). The handles are engine names (`_`-prefixed, surface 5.0)
+has a row in this table). A **data fence** is the one fence that does have
+rows here: its values are `inline` rows, so a name only data fences declare
+is an ordinary property name, planned and indexed, and the fence adds
+nothing more when the name is read. The handles are engine names (`_`-prefixed, surface 5.0)
 and the one way to an authored key whose own name begins with `_`; since 5.0 no
 bare name is reserved, so an authored `title:`/`path:`/`id:` is simply the bare
 `title`/`path`/`id` (before 5.0 it had to be reached as `data.<k>`).
@@ -349,7 +364,13 @@ in its place:
    (`job:: janitor` + `job:: salesman` = two `list` rows). The union semantics
    fall straight out of the row model, and cross-source multiplicity (a bare key
    that also has a frontmatter row) is handled at query time by the single-value
-   gate (§4), not by rewriting `card` here. Inline fields move fully out of
+   gate (§4), not by rewriting `card` here. A **data fence** (properties 2.1)
+   joins the same sequence at its block's position: the fence's node carries
+   its language, role and contents, ingest parses the contents and flattens
+   them as a frontmatter mapping (`core/data-fences.ts`), and `card`/`ord`
+   are decided per key over the fields and the fences together — a key with
+   exactly one scalar-shaped entry is `scalar`, anything else `list` rows in
+   document order. Inline fields move fully out of
    `nodes`. The adapter captures an inline value to end of line (dataview line
    form `key:: multi word value`) or to the closer for the bracketed in-prose
    form (`[key:: value]` / `(key:: value)`) — not just the first whitespace-

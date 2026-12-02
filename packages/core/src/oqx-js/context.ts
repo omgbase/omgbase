@@ -14,7 +14,7 @@
 
 import type { DataContext, CallResult, RowIndex } from "@omgbase/oqx";
 import { InMemoryEngine, OqxError, parse, semantics } from "@omgbase/oqx";
-import { DATA_HANDLE, DATA_RECORD_METHOD, FENCES_HANDLE, VIEWS_HANDLE, VIEW_DEPTH_LIMIT, ViewRefusal, circularViewMessage, fenceNamesSql, newViewRuntime, viewDepthMessage, viewErrorMessage, type ViewRuntime } from "./views.js";
+import { DATA_HANDLE, DATA_RECORD_METHOD, FENCES_HANDLE, VIEWS_HANDLE, VIEW_DEPTH_LIMIT, ViewRefusal, circularViewMessage, fenceNameSets, fenceNamesSql, newViewRuntime, viewDepthMessage, viewErrorMessage, type FenceNames, type ViewRuntime } from "./views.js";
 import { FENCE_KINDS, VIEW_KIND, fenceEvaluator, fenceOfNode, fenceSource, namedFence, viewLabel } from "../graph/views.js";
 import { storeIndexFor } from "./store-index.js";
 import { ROOTS, ROOT_NAMES, bareTargetMessage, type Root } from "./root-row.js";
@@ -345,6 +345,10 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
   // `(document, key)` once per enclosing row. A list or object answer is NOT
   // remembered — each read decodes a fresh one, and OQX compares objects by
   // reference (SEMANTICS §5), so sharing one would change what `==` says.
+  // The values of one key across sources come in the property order
+  // (docs/properties-table.md "Deterministic ordering"): frontmatter, then
+  // inline, then computed, each in `ord` order.
+  const SOURCE_RANK = "CASE source WHEN 'frontmatter' THEN 0 WHEN 'inline' THEN 1 ELSE 2 END";
   const scalarProps = new Map<string, unknown>();
   const docProp = (docId: string, key: string, source?: string): unknown => {
     const memoKey = `${docId}\u0000${key}\u0000${source ?? ""}`;
@@ -356,7 +360,7 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
   const readDocProp = (docId: string, key: string, source?: string): unknown => {
     const rows = source
       ? all(`SELECT * FROM properties WHERE doc_id = ? AND key = ? AND source = ? ORDER BY ord`, docId, key, source)
-      : all(`SELECT * FROM properties WHERE doc_id = ? AND key = ? ORDER BY ord`, docId, key);
+      : all(`SELECT * FROM properties WHERE doc_id = ? AND key = ? ORDER BY ${SOURCE_RANK}, ord`, docId, key);
     if (rows.length === 0) {
       // No exact key: omgbase flattens nested YAML/JSON maps to dotted keys
       // (`logging.level`), so a bare `logging` should reconstruct the nested
@@ -394,18 +398,28 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
   const docPropObject = (docId: string, prefix: string, source?: string): unknown => {
     const rows = source
       ? all(`SELECT * FROM properties WHERE doc_id = ? AND key LIKE ? AND source = ? ORDER BY ord`, docId, `${prefix}.%`, source)
-      : all(`SELECT * FROM properties WHERE doc_id = ? AND key LIKE ? ORDER BY ord`, docId, `${prefix}.%`);
+      : all(`SELECT * FROM properties WHERE doc_id = ? AND key LIKE ? ORDER BY ${SOURCE_RANK}, ord`, docId, `${prefix}.%`);
     if (rows.length === 0) return undefined;
-    const out: Record<string, unknown> = {};
+    // Each leaf is valued by the property rule, as a read of its full key is
+    // (`readDocProp`): one scalar row is the scalar, anything else the list of
+    // the key's rows — frontmatter first, then inline, each in `ord` order.
+    const byKey = new Map<string, Record<string, unknown>[]>();
     for (const r of rows) {
-      const rest = String(r.key).slice(prefix.length + 1).split(".");
+      const k = String(r.key);
+      const group = byKey.get(k);
+      if (group) group.push(r);
+      else byKey.set(k, [r]);
+    }
+    const out: Record<string, unknown> = {};
+    for (const [key, group] of byKey) {
+      const rest = key.slice(prefix.length + 1).split(".");
       let cur = out;
       for (let i = 0; i < rest.length - 1; i++) {
         const seg = rest[i]!;
-        if (typeof cur[seg] !== "object" || cur[seg] == null) cur[seg] = {};
+        if (typeof cur[seg] !== "object" || cur[seg] == null || Array.isArray(cur[seg])) cur[seg] = {};
         cur = cur[seg] as Record<string, unknown>;
       }
-      cur[rest[rest.length - 1]!] = decodeProp(r);
+      cur[rest[rest.length - 1]!] = group.length === 1 && group[0]!.card === "scalar" ? decodeProp(group[0]!) : group.map(decodeProp);
     }
     return out;
   };
@@ -423,13 +437,20 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
   // a view or any other (§1.6) — one statement per run, served by
   // `idx_nodes_kind`. The planner (planner.ts) and `indexFor` below stand
   // aside for these names; a read of any other name never looks for a fence.
-  const fenceNames = (): ReadonlySet<string> => {
+  // Two sets (views.ts `FenceNames`): `declaredFenceNames` is every declared
+  // name — what `_fences` knows; `fenceNames` is the names a fence ANSWERS at
+  // read time (a view's value, an inert fence's node). A name only data
+  // fences declare is in the first and not the second: its value is property
+  // rows (spec/properties §3.5), so its read is the authored one.
+  const fenceNameSetsOf = (): FenceNames => {
     if (views.names === null) {
       const g = guards("nodes", repoId);
-      views.names = new Set(all(fenceNamesSql(FROM.nodes, g.sql), ...g.params, ...FENCE_KINDS).map((r) => String(r.name)));
+      views.names = fenceNameSets(all(fenceNamesSql(FROM.nodes, g.sql), ...g.params, ...FENCE_KINDS) as { name: unknown; kind: unknown; attrs: unknown }[]);
     }
     return views.names;
   };
+  const fenceNames = (): ReadonlySet<string> => fenceNameSetsOf().contributing;
+  const declaredFenceNames = (): ReadonlySet<string> => fenceNameSetsOf().all;
   // Declaring nodes in DOCUMENT order (the declaring fences' pre-order rank; a
   // single declaration needs no ranking).
   const inDocumentOrder = (rows: Row[], docId: string, path: string): Row[] => {
@@ -515,15 +536,22 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
     if (parent && chain.length > parent.below.length) parent.below = chain;
     return value;
   };
+  const isDataFenceNode = (node: Row): boolean => {
+    const fence = fenceOfNode(String(node.kind), String(node.name), parseJson(node.attrs));
+    return fenceEvaluator(fence.lang, fence.role) === "data";
+  };
   // What ONE named fence contributes to its document's members: the single
   // dispatch on its (language, role) pair (graph/views.ts `fenceEvaluator`).
   // The pair that evaluates — `oqx view` — contributes the view's value; every
   // other named fence is inert and contributes its NODE (the row of
-  // `docFenceNodes`).
+  // `docFenceNodes`) — except a DATA fence (`yaml data`, `json data`), which
+  // contributes nothing here: its contents are property rows already, so the
+  // authored read carries them.
   const fenceContribution = (node: Row, path: string): unknown => {
     const fence = fenceOfNode(String(node.kind), String(node.name), parseJson(node.attrs));
     switch (fenceEvaluator(fence.lang, fence.role)) {
       case "oqx-view": return viewValue(node, path);
+      case "data": return undefined;
       case null: return node;
     }
   };
@@ -584,7 +612,9 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
   // declares is produced; a fence that is not a view evaluates nothing.
   const docDataEntries = (ref: ViewsRef): unknown[] => {
     const authored = authoredKeys(ref.docId, null);
-    const names = fenceNames().size === 0 ? [] : docFenceNodes(ref.docId, ref.path).map((n) => String(n.name));
+    // A data fence's name is no key of its own: its rows are among the
+    // authored keys (and a data fence with no rows adds nothing).
+    const names = fenceNames().size === 0 ? [] : docFenceNodes(ref.docId, ref.path).filter((n) => !isDataFenceNode(n)).map((n) => String(n.name));
     const keys = names.length === 0 ? authored : [...new Set([...authored, ...names])].sort(bytewise);
     return topLevelKeys(keys).map((t) => semantics.makeEntry(t, docRead(ref, t)));
   };
@@ -606,7 +636,7 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
   // fence its node row, several the list of them in document order, none
   // absent. A view's fence is its `md:view` node: nothing is evaluated.
   const docFenceRead = (ref: ViewsRef, key: string): unknown => {
-    if (!fenceNames().has(key)) return undefined;
+    if (!declaredFenceNames().has(key)) return undefined;
     const rows = docFenceNodes(ref.docId, ref.path, key);
     return rows.length === 0 ? undefined : rows.length === 1 ? rows[0] : rows;
   };

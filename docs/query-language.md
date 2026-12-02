@@ -221,8 +221,9 @@ glue), and `matches`/`contains`/`endsWith` read the string as it is
 column) so pushed SQL and the in-memory engine agree.
 
 ### `docs`
-- **Bare identifiers** = a document **property** (frontmatter + inline `key:: value`,
-  unioned), resolved against the indexed `properties` table. Nested maps flatten
+- **Bare identifiers** = a document **property** (frontmatter + inline — `key::
+  value` fields and data fences — unioned), resolved against the indexed
+  `properties` table. Nested maps flatten
   to dotted keys (`meta.owner`), and a bare `logging` reconstructs the nested
   object so `logging.level` navigates it. A value is scalar-comparable only when
   the key is **single-valued and scalar-authored** in scope; a list/repeated/
@@ -332,6 +333,33 @@ column) so pushed SQL and the in-memory engine agree.
   fence, no `_attrs` on a view) until each document is next ingested, or
   all at once from `omg rebuild-index`, which re-derives them from the
   stored blocks; views evaluate the same either way.
+- **Data fences** (surface 6.16; `spec/surface` §1.6, `spec/properties`
+  §3.5): a fenced code block whose info string is `yaml data`, `json data`,
+  `yaml data #<name>` or `json data #<name>` holds authored data, and its
+  contents are **properties of the document** — parsed when the document is
+  ingested (strict YAML, the first document of the stream, or strict JSON),
+  typed and flattened as frontmatter is, stored as `inline` rows. A **named**
+  data fence nests under its name (`employee_record.company`, and
+  `employee_record` the object; a scalar or a list is that value); an
+  **unnamed** one weaves its top-level keys into the document (`team`), and
+  contributes nothing when its contents are not a mapping. Being properties,
+  the values read through `_inline` (and `_data`, and the bare name), filter,
+  order and group like any key, are planned and pushed down, and merge with
+  other values of the same key by the property rule — frontmatter first,
+  then inline fields and data fences in document order. Only `yaml` or
+  `json` with the role `data` is a data fence: `yaml #config` is a plain
+  named fence. A named data fence is still a named fence —
+  `_fences.employee_record` is its `md:named_fence` node, `_attrs.role`
+  `"data"`, `_value` its text — but in the fence dispatch it contributes
+  nothing to the bare name, so `employee_record` is the data and never the
+  node. An unnamed data fence is an `md:data` node (`nodes { _kind ==
+  "md:data" }`). A data fence that contributes nothing — it does not parse,
+  or it is unnamed and not a mapping — says why in `_attrs.error` on its
+  node (`"does not parse as YAML"`, `"does not parse as JSON"`, `"not a
+  mapping"`): `nodes { where has(_attrs.error) }`. The planner stands aside
+  only for names a view or a plain named fence declares; a name declared by
+  data fences alone is an ordinary property name. Editing a data fence is
+  editing its block; `_frontmatter.<key>` effects never touch one.
 - **Views** (surface 6.9; `spec/surface` §1.6): a fenced code block whose info
   string is `oqx view #<name>` declares a view on its document. The name then
   reads, on that document, as the result of running the fence's body as an

@@ -45,11 +45,17 @@ pub fn document_mapping(format: &str, source: &str) -> Option<Mapping> {
 
 /// The root object of a strict JSON text as a [`Mapping`].
 fn json_mapping(source: &str) -> Option<Mapping> {
-    let parsed: Json = serde_json::from_str(source).ok()?;
-    match from_json(&parsed) {
+    match json_value(source)? {
         Value::Mapping(m) => Some(m),
         _ => None,
     }
+}
+
+/// A strict JSON text as a resolved [`Value`]; `None` when it does not parse
+/// (a trailing comma, a comment, an empty text).
+pub(crate) fn json_value(source: &str) -> Option<Value> {
+    let parsed: Json = serde_json::from_str(source).ok()?;
+    Some(from_json(&parsed))
 }
 
 /// `serde_json::Value` → the resolved [`Value`]: every number an IEEE double

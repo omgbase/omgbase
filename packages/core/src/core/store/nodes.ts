@@ -1,6 +1,7 @@
 import type { Database } from "better-sqlite3";
 import { hashHex } from "../hash.js";
-import { FENCE_KINDS, fenceNodeAttrs, fenceNodeKind, fenceSource, namedFence } from "../fences.js";
+import { DATA_KIND, DERIVED_FENCE_KINDS, dataFence, fenceNodeAttrs, fenceNodeKind, fenceSource, namedFence } from "../fences.js";
+import { dataFenceValue } from "../data-fences.js";
 import type { ProjectedNode } from "../../format/adapter.js";
 import { codeUnitSpanToBytes } from "../utf8.js";
 
@@ -108,15 +109,15 @@ export function writeDocNodes(
 }
 
 /**
- * Re-derive a document's NAMED-FENCE nodes — `md:view` and `md:named_fence`
- * (spec/graph §2.4) — from its stored blocks. Those two kinds are a pure
+ * Re-derive a document's FENCE nodes — `md:view`, `md:named_fence` and
+ * `md:data` (spec/graph §2.4) — from its stored blocks. Those kinds are a pure
  * function of a `code_fence` block's own row (`attrs` names the fence, `raw`
  * holds its contents and the span, the `blockquote` ancestors the markers to
  * drop), so a document ingested before the kinds existed — or before their
  * `value` and `attrs` took today's shape — gains today's nodes without being
  * edited: `rebuild-index` runs this for every live document
  * (spec/store §7). A document whose nodes already equal the derivation is
- * left untouched; otherwise the rows of the two kinds (and their FTS entries)
+ * left untouched; otherwise the rows of these kinds (and their FTS entries)
  * are replaced. Every other kind is the ingest's alone.
  */
 export function rebuildFenceNodes(db: Database, docId: string): void {
@@ -132,21 +133,25 @@ export function rebuildFenceNodes(db: Database, docId: string): void {
     try { attrs = JSON.parse(b.attrs ?? "{}"); } catch { continue; }
     if (attrs === null || typeof attrs !== "object") continue;
     const fence = namedFence(attrs as Record<string, unknown>);
-    if (fence === null) continue;
+    const data = dataFence(attrs as Record<string, unknown>);
+    if (fence === null && data === null) continue;
     const raw = b.raw ?? "";
-    const kind = fenceNodeKind(fence);
+    const kind = fence !== null ? fenceNodeKind(fence) : DATA_KIND;
     const ancestors = (b.ancestor_path ?? "").split("/").filter(Boolean);
     const quoteDepth = ancestors.length === 0 ? 0
       : (db.prepare(`SELECT COUNT(*) AS n FROM blocks WHERE block_id IN (${ancestors.map(() => "?").join(",")}) AND type = 'blockquote'`).get(...ancestors) as { n: number }).n;
     const value = fenceSource(raw, quoteDepth);
+    const nodeAttrs: Record<string, unknown> = fence !== null ? fenceNodeAttrs(fence) : { lang: data!.lang, role: "data" };
+    const error = data !== null ? dataFenceValue(data, value).error : undefined;
+    if (error !== undefined) nodeAttrs.error = error;
     want.push({
-      nodeId: mintNodeId(docId, b.block_id, kind, 0), blockId: b.block_id, kind, name: fence.name, value,
-      spanStart: 0, spanEnd: Buffer.byteLength(raw, "utf8"), attrs: JSON.stringify(fenceNodeAttrs(fence)),
+      nodeId: mintNodeId(docId, b.block_id, kind, 0), blockId: b.block_id, kind, name: fence !== null ? fence.name : null, value,
+      spanStart: 0, spanEnd: Buffer.byteLength(raw, "utf8"), attrs: JSON.stringify(nodeAttrs),
     });
   }
   const have = db
-    .prepare("SELECT rowid, node_id, block_id, kind, name, value, span_start, span_end, attrs FROM nodes WHERE doc_id = ? AND kind IN (?, ?)")
-    .all(docId, ...FENCE_KINDS) as { rowid: number; node_id: string; block_id: string | null; kind: string; name: string | null; value: string | null; span_start: number | null; span_end: number | null; attrs: string | null }[];
+    .prepare("SELECT rowid, node_id, block_id, kind, name, value, span_start, span_end, attrs FROM nodes WHERE doc_id = ? AND kind IN (?, ?, ?)")
+    .all(docId, ...DERIVED_FENCE_KINDS) as { rowid: number; node_id: string; block_id: string | null; kind: string; name: string | null; value: string | null; span_start: number | null; span_end: number | null; attrs: string | null }[];
   const key = (n: Row): string => JSON.stringify([n.nodeId, n.blockId, n.kind, n.name, n.value, n.spanStart, n.spanEnd, n.attrs]);
   const wanted = want.map(key).sort();
   const held = have.map((h) => key({ nodeId: h.node_id, blockId: h.block_id, kind: h.kind, name: h.name, value: h.value, spanStart: h.span_start, spanEnd: h.span_end, attrs: h.attrs })).sort();

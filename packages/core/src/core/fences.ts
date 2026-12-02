@@ -2,16 +2,22 @@
 // fence whose info string is `<language> #<name>` or `<language> <role>
 // #<name>` is a NAMED FENCE: an addressable block of its document. What a
 // named fence contributes to its document's members is decided by ONE
-// dispatch on its (language, role) pair — `fenceEvaluator` below. Exactly one
-// pair evaluates: (`oqx`, `view`), a VIEW, whose value is the result of
-// running the fence's body as an OQX query, produced when the name is read.
-// Every other named fence is inert and contributes its node.
+// dispatch on its (language, role) pair — `fenceEvaluator` below. One pair
+// evaluates: (`oqx`, `view`), a VIEW, whose value is the result of running
+// the fence's body as an OQX query, produced when the name is read. Two pairs
+// are DATA FENCES — (`yaml`, `data`) and (`json`, `data`): their contents are
+// parsed at ingest into `inline` property rows (spec/properties §3.5,
+// `core/data-fences.ts`), so they contribute nothing at read time — the
+// properties already carry the value. Every other named fence is inert and
+// contributes its node.
 //
 // The declaration is a projected node (spec/graph §2.1): `md:view` for a view,
-// `md:named_fence` for every other named fence. Both carry the same four
-// things: `name`, `attrs` = `{ lang, role? }` and `value` = the fence's
-// contents, exactly the block's `_source` (`fenceSource` below). The
-// evaluation lives in the query binding (`oqx-js/context.ts`).
+// `md:named_fence` for every other named fence, a named data fence included.
+// Both carry the same four things: `name`, `attrs` = `{ lang, role? }` and
+// `value` = the fence's contents, exactly the block's `_source` (`fenceSource`
+// below). An UNNAMED data fence (`yaml data`, `json data`) has no name and so
+// is no named fence; it projects an `md:data` node. The evaluation lives in
+// the query binding (`oqx-js/context.ts`).
 
 /** The node kind a view declaration projects. */
 export const VIEW_KIND = "md:view";
@@ -19,8 +25,14 @@ export const VIEW_KIND = "md:view";
 /** The node kind a named fence that is not a view projects. */
 export const NAMED_FENCE_KIND = "md:named_fence";
 
+/** The node kind an UNNAMED data fence projects (`yaml data`, `json data`). */
+export const DATA_KIND = "md:data";
+
 /** The node kinds that declare a named fence, a view included. */
 export const FENCE_KINDS: readonly string[] = [VIEW_KIND, NAMED_FENCE_KIND];
+
+/** The node kinds derived from a `code_fence` block's own row (spec/graph §2.4): the named-fence kinds and `md:data`. */
+export const DERIVED_FENCE_KINDS: readonly string[] = [...FENCE_KINDS, DATA_KIND];
 
 /** The rest of the info string after the language word: an optional role and one space, `#`, the name. */
 const FENCE_INFO = /^(?:([A-Za-z_][A-Za-z0-9_-]*) )?#([A-Za-z_][A-Za-z0-9_-]*)$/;
@@ -45,17 +57,26 @@ export function namedFence(attrs: Record<string, unknown>): NamedFence | null {
   return m ? { lang: attrs.lang, role: m[1] ?? null, name: m[2]! } : null;
 }
 
-/** How a named fence's member value is produced; `null` is the default — the fence contributes its node. */
-export type FenceEvaluator = "oqx-view";
+/**
+ * How a fence's member value is produced; `null` is the default — the fence
+ * contributes its node. `"oqx-view"` runs the contents as a query when the
+ * name is read; `"data"` contributes NOTHING at read time, because the
+ * contents were parsed into property rows at ingest.
+ */
+export type FenceEvaluator = "oqx-view" | "data";
 
-/** The (language, role) pairs that evaluate. One entry: only `oqx view` evaluates. */
-const EVALUATORS: ReadonlyMap<string, FenceEvaluator> = new Map([["oqx view", "oqx-view"]]);
+/** The (language, role) pairs that are not inert: `oqx view` evaluates; `yaml data` and `json data` are data fences. */
+const EVALUATORS: ReadonlyMap<string, FenceEvaluator> = new Map<string, FenceEvaluator>([
+  ["oqx view", "oqx-view"],
+  ["yaml data", "data"],
+  ["json data", "data"],
+]);
 
 /**
  * THE dispatch: the evaluator of a (language, role) pair, or null when the
- * pair is inert. Every decision about what a named fence is — which node kind
- * declares it, what it contributes to its document's members — goes through
- * here.
+ * pair is inert. Every decision about what a fence is — which node kind
+ * declares it, what it contributes to its document's members, whether its
+ * contents are data — goes through here.
  */
 export function fenceEvaluator(lang: string, role: string | null): FenceEvaluator | null {
   return role === null ? null : EVALUATORS.get(`${lang} ${role}`) ?? null;
@@ -64,6 +85,25 @@ export function fenceEvaluator(lang: string, role: string | null): FenceEvaluato
 /** The node kind that declares a named fence: `md:view` for a pair that evaluates as a view, else `md:named_fence`. */
 export function fenceNodeKind(fence: NamedFence): string {
   return fenceEvaluator(fence.lang, fence.role) === "oqx-view" ? VIEW_KIND : NAMED_FENCE_KIND;
+}
+
+/** A data fence's declaration: its language (`yaml` or `json`) and its name, null for the unnamed form. */
+export interface DataFence {
+  lang: "yaml" | "json";
+  name: string | null;
+}
+
+/**
+ * The data fence a code fence declares, from its attrs: a named fence whose
+ * (language, role) pair dispatches to `data` (`yaml data #<name>`,
+ * `json data #<name>`), or the unnamed form — a `lang` of that dispatch whose
+ * `info` is exactly `data` — else null.
+ */
+export function dataFence(attrs: Record<string, unknown>): DataFence | null {
+  if (typeof attrs.lang !== "string" || typeof attrs.info !== "string") return null;
+  const named = namedFence(attrs);
+  if (named !== null) return fenceEvaluator(named.lang, named.role) === "data" ? { lang: named.lang as DataFence["lang"], name: named.name } : null;
+  return attrs.info === "data" && fenceEvaluator(attrs.lang, "data") === "data" ? { lang: attrs.lang as DataFence["lang"], name: null } : null;
 }
 
 /** The attrs of the node that declares a named fence, a view included: `{ lang }`, plus `role` when the info string states one. */

@@ -16,6 +16,7 @@
 import type { Query } from "@omgbase/oqx";
 import { visit } from "@omgbase/oqx";
 import { FilterInvalid } from "../core/filter-invalid.js";
+import { fenceEvaluator, fenceOfNode } from "../core/fences.js";
 
 /** The handle that reads a document's views alone (§1.2): `_views.<name>`, `entries(_views)`. */
 export const VIEWS_HANDLE = "_views";
@@ -35,13 +36,42 @@ export const DATA_RECORD_METHOD = "__oqx_data_record";
 /** The handle that reads a document's named fences as nodes (§1.2, §1.6): `_fences.<name>`, `entries(_fences)` — a view's fence included, never evaluated. */
 export const FENCES_HANDLE = "_fences";
 
-/** The statement that lists the names any live document of a repository
- * declares as a named fence — a view included (spec/graph §2.1: the `md:view`
- * and `md:named_fence` nodes), served by `idx_nodes_kind`. `from` and `guard`
- * are the nodes scan's (sql/scan.ts); the parameters are the guard's, then
- * `FENCE_KINDS`. */
+/** The statement that lists the named-fence declarations of a repository's
+ * live documents — a view included (spec/graph §2.1: the `md:view` and
+ * `md:named_fence` nodes), served by `idx_nodes_kind` — one row per distinct
+ * (name, kind, attrs), so `fenceNameSets` can put each through the one
+ * (language, role) dispatch. `from` and `guard` are the nodes scan's
+ * (sql/scan.ts); the parameters are the guard's, then `FENCE_KINDS`. */
 export function fenceNamesSql(from: string, guard: string): string {
-  return `SELECT DISTINCT n.name AS name FROM ${from} WHERE ${guard} AND n.kind IN (?, ?) ORDER BY name`;
+  return `SELECT DISTINCT n.name AS name, n.kind AS kind, n.attrs AS attrs FROM ${from} WHERE ${guard} AND n.kind IN (?, ?) ORDER BY name`;
+}
+
+/** The declared fence names of a repository, two ways (§1 "Named fences"). */
+export interface FenceNames {
+  /** Every name a named fence declares — what `_fences` knows. */
+  all: ReadonlySet<string>;
+  /** The names at least one fence answers AT READ TIME — a view's value, an
+   * inert fence's node. A name only DATA fences declare is not here: its
+   * value is property rows, so the bare name is an ordinary property read
+   * that the planner and the store indexes serve. */
+  contributing: ReadonlySet<string>;
+}
+
+/** Both sets from the rows of `fenceNamesSql`, each row judged by the dispatch (core/fences.ts `fenceEvaluator`). */
+export function fenceNameSets(rows: readonly { name: unknown; kind: unknown; attrs: unknown }[]): FenceNames {
+  const all = new Set<string>();
+  const contributing = new Set<string>();
+  for (const r of rows) {
+    const name = String(r.name);
+    all.add(name);
+    let attrs: unknown = null;
+    if (typeof r.attrs === "string") {
+      try { attrs = JSON.parse(r.attrs); } catch { attrs = null; }
+    }
+    const fence = fenceOfNode(String(r.kind), name, attrs);
+    if (fenceEvaluator(fence.lang, fence.role) !== "data") contributing.add(name);
+  }
+  return { all, contributing };
 }
 
 /** How many views may be under evaluation at once: a view reading a view reading a view … (§1.6). */
@@ -66,8 +96,8 @@ export interface ViewValue {
 
 /** What one query run shares about views. */
 export interface ViewRuntime {
-  /** The names any live document of the repository declares as a named fence — views and every other named fence; null until first asked. */
-  names: ReadonlySet<string> | null;
+  /** The names any live document of the repository declares as a named fence — views and every other named fence — and those of them a fence answers at read time; null until first asked. */
+  names: FenceNames | null;
   /** The views being evaluated, outermost first. */
   stack: ViewFrame[];
   /** The values produced in this run, by `md:view` node id. */

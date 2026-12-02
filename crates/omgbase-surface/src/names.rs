@@ -219,6 +219,10 @@ struct RepoCache {
     /// The names any live document declares as a named fence, a view
     /// included (§1.6), in name order.
     fences: Option<Rc<Vec<String>>>,
+    /// Those of `fences` a fence answers at read time — a view's value, an
+    /// inert fence's node; a name only data fences declare is not among
+    /// them (§1.6 "Data fences"), in name order.
+    contributing: Option<Rc<Vec<String>>>,
 }
 
 /// The vocabulary cache of one store: per repository, keyed on the head
@@ -300,12 +304,14 @@ impl VocabularyCache {
             vocab: HashMap::new(),
             views: None,
             fences: None,
+            contributing: None,
         });
         if c.head != head {
             c.head = head;
             c.vocab.clear();
             c.views = None;
             c.fences = None;
+            c.contributing = None;
         }
         if let Some(v) = c.vocab.get(&target) {
             return Ok(Rc::clone(v));
@@ -345,6 +351,20 @@ impl VocabularyCache {
         self.declared(store, repo_id, true)
     }
 
+    /// The declared fence names a fence answers at read time — a view's
+    /// value, an inert fence's node: the names known as a bare name (and
+    /// under `_data`) by their fence. A name only data fences declare is not
+    /// among them; its keys are authored properties, known by the
+    /// vocabulary. Cached with the vocabulary, on the head.
+    pub fn contributing_fences(&self, store: &Store, repo_id: &str) -> Result<Rc<Vec<String>>> {
+        self.declared(store, repo_id, true)?;
+        let repos = self.repos.borrow();
+        Ok(repos
+            .get(repo_id)
+            .and_then(|c| c.contributing.clone())
+            .unwrap_or_default())
+    }
+
     fn declared(&self, store: &Store, repo_id: &str, fences: bool) -> Result<Rc<Vec<String>>> {
         let head = head_seq(store, repo_id)?;
         let mut repos = self.repos.borrow_mut();
@@ -353,37 +373,57 @@ impl VocabularyCache {
             vocab: HashMap::new(),
             views: None,
             fences: None,
+            contributing: None,
         });
         if c.head != head {
             c.head = head;
             c.vocab.clear();
             c.views = None;
             c.fences = None;
+            c.contributing = None;
         }
         let slot = if fences { &mut c.fences } else { &mut c.views };
         if let Some(v) = slot {
             return Ok(Rc::clone(v));
         }
         // A view's names are the `md:view` nodes'; a fence's those of both
-        // declaring kinds.
+        // declaring kinds. Each declaration is judged by the dispatch, so
+        // the fence names a fence answers at read time are kept apart from
+        // those only data fences declare.
         let other = if fences { NAMED_FENCE_KIND } else { VIEW_KIND };
         let sql = format!(
-            "SELECT DISTINCT n.name AS name FROM {} WHERE {} AND n.kind IN (?, ?) ORDER BY name",
+            "SELECT DISTINCT n.name AS name, n.kind AS kind, n.attrs AS attrs FROM {} WHERE {} AND n.kind IN (?, ?) ORDER BY name",
             planner::from_clause(Target::Nodes),
             planner::guards(Target::Nodes)
         );
         let mut stmt = store.conn().prepare(&sql)?;
         let rows = stmt.query_map(params![repo_id, VIEW_KIND, other], |r| {
-            r.get::<_, Option<String>>(0)
+            Ok((
+                r.get::<_, Option<String>>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?,
+            ))
         })?;
-        let mut names = Vec::new();
-        for name in rows {
-            if let Some(name) = name? {
+        let mut names: Vec<String> = Vec::new();
+        let mut contributing: Vec<String> = Vec::new();
+        for row in rows {
+            let (Some(name), kind, attrs) = row? else {
+                continue;
+            };
+            if !crate::views::is_data_fence_node(&kind, attrs.as_deref())
+                && contributing.last() != Some(&name)
+            {
+                contributing.push(name.clone());
+            }
+            if names.last() != Some(&name) {
                 names.push(name);
             }
         }
         let v = Rc::new(names);
         *slot = Some(Rc::clone(&v));
+        if fences {
+            c.contributing = Some(Rc::new(contributing));
+        }
         Ok(v)
     }
 }
@@ -837,7 +877,10 @@ impl Judge<'_> {
         // read is the authored one, which a fence never answers.
         if target == Target::Docs
             && (handle.is_none() || handle == Some(DATA_HANDLE))
-            && self.declared_fences()?.iter().any(|v| v == path[0].name)
+            && self
+                .contributing_fences()?
+                .iter()
+                .any(|v| v == path[0].name)
         {
             return Ok(None);
         }
@@ -860,6 +903,12 @@ impl Judge<'_> {
         self.cache.declared_fences(self.store, self.repo_id)
     }
 
+    /// The declared fence names a fence answers at read time (§1.6): not a
+    /// name only data fences declare.
+    fn contributing_fences(&self) -> Result<Rc<Vec<String>>> {
+        self.cache.contributing_fences(self.store, self.repo_id)
+    }
+
     /// The candidates of a bare name: the kind's engine names (so `title`
     /// finds `_title`), on an open kind its authored keys and, on a
     /// document, the declared fence names (views included).
@@ -872,7 +921,7 @@ impl Judge<'_> {
             out.extend(self.vocabulary(target)?.list.iter().cloned());
         }
         if target == Target::Docs {
-            out.extend(self.declared_fences()?.iter().cloned());
+            out.extend(self.contributing_fences()?.iter().cloned());
         }
         Ok(out)
     }
@@ -935,7 +984,7 @@ impl Judge<'_> {
             // Under `_data` a named fence is read too: its names are candidates.
             let mut known = self.vocabulary(target)?.list.clone();
             if h == DATA_HANDLE && target == Target::Docs {
-                known.extend(self.declared_fences()?.iter().cloned());
+                known.extend(self.contributing_fences()?.iter().cloned());
             }
             return Ok(format!(
                 "no {} in this repository carries a property `{name}` (`{h}.{name}`){}",

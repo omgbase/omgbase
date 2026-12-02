@@ -141,7 +141,7 @@ describe("store-backed indexes for correlated blocks over a root scan", () => {
     const docs = (out.result.consumer === "collect" ? out.result.rows : []).length;
     expect(docs).toBeGreaterThan(10);
     // one statement text, however many of the docs × docs reads ran
-    expect(sql.filter((s) => s === "SELECT * FROM properties WHERE doc_id = ? AND key = ? ORDER BY ord")).toHaveLength(1);
+    expect(sql.filter((s) => s.startsWith("SELECT * FROM properties WHERE doc_id = ? AND key = ? ORDER BY ") && s.endsWith(", ord"))).toHaveLength(1);
     expect(out.result).toEqual(engineRun(store, repoId, q, { naive: true }).result);
     // a list-valued key is decoded afresh on every read: two reads are two arrays (SEMANTICS §5 compares by reference)
     const lists = engineRun(store, repoId, 'docs { select _path where tags == tags }').result;

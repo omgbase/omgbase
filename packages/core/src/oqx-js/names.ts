@@ -42,7 +42,7 @@
 import type { Expr, Follow, Query, ReferenceStep } from "@omgbase/oqx";
 import { references } from "@omgbase/oqx";
 import { ATTRIBUTES, REACH_THROUGHS, SOURCE_HANDLES, type Kind } from "./context.js";
-import { DATA_HANDLE, FENCES_HANDLE, VIEWS_HANDLE, fenceNamesSql } from "./views.js";
+import { DATA_HANDLE, FENCES_HANDLE, VIEWS_HANDLE, fenceNameSets, fenceNamesSql } from "./views.js";
 import { FENCE_KINDS, VIEW_KIND } from "../graph/views.js";
 import { ROOTS } from "./root-row.js";
 import { FROM, guards } from "./sql/scan.js";
@@ -101,7 +101,7 @@ interface RepoCache {
   /** the view names any live document declares (spec/surface §1.6), in name order */
   views?: readonly string[];
   /** the names any live document declares as a named fence, a view included (§1.6), in name order */
-  fences?: readonly string[];
+  fences?: { all: readonly string[]; contributing: readonly string[] };
 }
 
 const CACHE = new WeakMap<Store, Map<string, RepoCache>>();
@@ -187,10 +187,23 @@ function declaredViews(store: Store, repoId: string): readonly string[] {
  * name is a known name on a document. Cached with the vocabulary, on the
  * head. */
 function declaredFences(store: Store, repoId: string): readonly string[] {
+  return fenceSets(store, repoId).all;
+}
+
+/** The declared fence names a fence answers at read time — a view's value, an
+ * inert fence's node: the names known as a bare name (and under `_data`) by
+ * their fence. A name only data fences declare is not among them; its keys
+ * are authored properties and are known by the vocabulary. */
+function contributingFences(store: Store, repoId: string): readonly string[] {
+  return fenceSets(store, repoId).contributing;
+}
+
+function fenceSets(store: Store, repoId: string): { all: readonly string[]; contributing: readonly string[] } {
   const c = repoCache(store, repoId);
   if (c.fences === undefined) {
     const g = guards("nodes", repoId);
-    c.fences = (store.db.prepare(fenceNamesSql(FROM.nodes, g.sql)).all(...g.params, ...FENCE_KINDS) as { name: string }[]).map((r) => r.name);
+    const sets = fenceNameSets(store.db.prepare(fenceNamesSql(FROM.nodes, g.sql)).all(...g.params, ...FENCE_KINDS) as { name: string; kind: string; attrs: string | null }[]);
+    c.fences = { all: [...sets.all], contributing: [...sets.contributing] };
   }
   return c.fences;
 }
@@ -418,7 +431,7 @@ function judgeAuthored(store: Store, repoId: string, target: Kind, path: readonl
   // `packages._value`) navigates the member's value. Under `_data` it is known
   // too (`_data.<k>` reads what the bare `<k>` reads); under `_frontmatter` /
   // `_inline` the read is the authored one, which a fence never answers.
-  if (target === "docs" && (handle === undefined || handle === DATA_HANDLE) && declaredFences(store, repoId).includes(path[0]!.name)) return null;
+  if (target === "docs" && (handle === undefined || handle === DATA_HANDLE) && contributingFences(store, repoId).includes(path[0]!.name)) return null;
   return { target, name, why: "authored", ...(handle !== undefined ? { handle } : {}) };
 }
 
@@ -504,7 +517,7 @@ function suggestion(name: string, candidates: readonly string[]): string {
 function candidates(store: Store, repoId: string, target: Kind): string[] {
   const out = engineNames(target);
   if (!CLOSED.has(target)) out.push(...vocabularyOf(store, repoId, target).list);
-  if (target === "docs") out.push(...declaredFences(store, repoId));
+  if (target === "docs") out.push(...contributingFences(store, repoId));
   return out;
 }
 
@@ -571,7 +584,7 @@ export function closedKindErrorMessage(target: Kind, name: string, handle?: stri
 export function propertyHintMessage(store: Store, repoId: string, target: Kind, name: string, handle?: string): string {
   if (handle !== undefined) {
     // Under `_data` a named fence is read too: its names are candidates.
-    const known = handle === DATA_HANDLE && target === "docs" ? [...vocabularyOf(store, repoId, target).list, ...declaredFences(store, repoId)] : vocabularyOf(store, repoId, target).list;
+    const known = handle === DATA_HANDLE && target === "docs" ? [...vocabularyOf(store, repoId, target).list, ...contributingFences(store, repoId)] : vocabularyOf(store, repoId, target).list;
     return `no ${NOUN[target]} in this repository carries a property \`${name}\` (\`${handle}.${name}\`)${suggestion(name, known)}`;
   }
   return `no ${NOUN[target]} in this repository carries a property \`${name}\`${suggestion(name, candidates(store, repoId, target))}`;

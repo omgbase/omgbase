@@ -1,0 +1,1839 @@
+{
+  "suite": "data-fences",
+  "corpus": {
+    "people/ann.md": "---\ntype: person\ntitle: Ann\n---\n# Ann\n\n```yaml data #employee_record\ncompany: abc corp\nstart: 2021\nremote: true\nmanager: ~\nskills: [go, sql]\n```\n\n```json data\n{ \"team\": \"platform\", \"tags\": [\"a\", \"b\"], \"level\": 3 }\n```\n",
+    "people/bob.md": "---\ntype: person\ntitle: Bob\n---\n# Bob\n\n```json data #employee_record\n{ \"company\": \"xyz ltd\", \"start\": 2019, \"remote\": false }\n```\n\n```yaml data\nteam: infra\nlevel: 5\n```\n",
+    "people/cy.md": "---\ntype: person\ntitle: Cy\nteam: platform\nemployee_record:\n  company: abc corp\n  start: 2015\n---\n# Cy\n\nNo fences here.\n",
+    "shapes/values.md": "---\ntype: shapes\n---\n# Values\n\n```yaml data #answer\n42\n```\n\n```yaml data #colors\n- red\n- green\n- blue\n```\n\n```json data #rows\n[{ \"name\": \"ann\" }, { \"name\": \"bob\" }]\n```\n\n```json data #nothing\n{}\n```\n\n```yaml data #placeholder\n```\n\n```yaml data\nmeta:\n  owner: alice\n  deep:\n    level: 3\n  labels: [x, y]\nflag: yes\ncount: 012\nwhen: 2026-01-01\nwindow: 1..5\n```\n\n```yaml data\nfirst: 1\n---\nsecond: 2\n```\n",
+    "shapes/broken.md": "---\ntype: broken\n---\n# Broken\n\n```yaml data #bad_yaml\na: [1, 2\nb: 3\n```\n\n```json data #bad_json\n{ \"a\": 1, }\n```\n\n```json data\n{ 'a': 1 }\n```\n\n```yaml data\n- a\n- b\n```\n\n```json data\n7\n```\n\n```yaml data\n```\n\n```yaml data\ngood: true\n```\n",
+    "shapes/near.md": "---\ntype: near\n---\n# Near misses\n\n```yaml #plain\na: 1\n```\n\n```yml data #yml\nb: 1\n```\n\n```yaml Data #cased\nc: 1\n```\n\n```toml data #toml\nd = 1\n```\n\n```yaml data  #spaced\ne: 1\n```\n\n```yaml data extra #extra\nf: 1\n```\n\n```yaml\ng: 1\n```\n",
+    "shapes/nested.md": "---\ntype: nested\n---\n# Nested\n\n- item\n\n  ```yaml data #listed\n  company: abc corp\n  nested:\n    k: v\n  ```\n\n> ```json data\n> { \"quoted\": true }\n> ```\n\n```yaml data #my-record\ncompany: abc corp\nsince: 2020\n```\n",
+    "collisions/all.md": "---\ntype: collisions\nteam: fm-team\nphase: planned\nlabels: [f1, f2]\nemployee_record:\n  title: engineer\n  company: old corp\n---\n# Collisions\n\nstatus:: first\n\n```yaml data\nteam: fence-team\nstatus: second\nowner: ann\nlabels: [d1]\n```\n\nstatus:: third\n\nowner:: bob\n\n```json data\n{ \"dup\": 1 }\n```\n\n```yaml data\ndup: 2\n```\n\n```yaml data #x\n1\n```\n\n```yaml data\nx: 2\n```\n\n```yaml data #employee_record\ncompany: abc corp\nstart: 2021\n```\n\nphase:: started\n",
+    "mixed/data.md": "---\ntype: mixed\n---\n# Data\n\n```yaml data #summary\ntotal: 3\n```\n\n```json data #leads\n{ \"count\": 2 }\n```\n\n```yaml data #both\nk: v\n```\n\n```liquid #both\n{{ k }}\n```\n",
+    "mixed/plain.md": "---\ntype: mixed\n---\n# Plain\n\n```liquid #summary\n{{ total }}\n```\n\n```oqx view #leads\ndocs { where type == \"person\" }\n```\n"
+  },
+  "cases": [
+    {
+      "name": "named-fence-nests-under-its-name",
+      "notes": "A named data fence's parsed value is the value of the property `<name>`: the bare name is the object, a member of it the member, `_data` the same.",
+      "query": "docs { select employee_record, company: employee_record.company, start: employee_record.start, d: _data.employee_record.company where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "employee_record": {
+              "company": "abc corp",
+              "start": 2021,
+              "remote": true,
+              "manager": null,
+              "skills": [
+                "go",
+                "sql"
+              ]
+            },
+            "company": "abc corp",
+            "start": 2021,
+            "d": "abc corp"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "unnamed-fence-weaves-its-top-level-keys",
+      "notes": "An unnamed data fence's top-level keys are keys of the document.",
+      "query": "docs { select team, tags, level, d: _data.team where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "team": "platform",
+            "tags": [
+              "a",
+              "b"
+            ],
+            "level": 3,
+            "d": "platform"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "it-reads-the-same",
+      "notes": "`$it.<name>` is the row's read of the name.",
+      "query": "docs { select c: $it.employee_record.company, t: $it.team where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "c": "abc corp",
+            "t": "platform"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "typed-values",
+      "notes": "Values are typed as frontmatter values are: a number, a boolean, null, a list.",
+      "query": "docs { select start: employee_record.start, remote: employee_record.remote, manager: employee_record.manager, has_manager: has(employee_record.manager), skills: employee_record.skills, n: employee_record.skills count where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "start": 2021,
+            "remote": true,
+            "manager": null,
+            "has_manager": false,
+            "skills": [
+              "go",
+              "sql"
+            ],
+            "n": 2
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "json-and-yaml-read-alike",
+      "notes": "A JSON data fence and a YAML data fence of one name read alike across documents.",
+      "query": "docs { select _path, company: employee_record.company, start: employee_record.start, team where type == \"person\" order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "company": "abc corp",
+            "start": 2021,
+            "team": "platform"
+          },
+          {
+            "_id": "d_4",
+            "_path": "/people/bob.md",
+            "company": "xyz ltd",
+            "start": 2019,
+            "team": "infra"
+          },
+          {
+            "_id": "d_5",
+            "_path": "/people/cy.md",
+            "company": "abc corp",
+            "start": 2015,
+            "team": "platform"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "inline-handle-holds-the-data-fences",
+      "notes": "`_inline` is where a data fence's values read: they are properties authored in the body.",
+      "query": "docs { select i: _inline, rec: _inline.employee_record, company: _inline.employee_record.company, team: _inline.team where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "i": {
+              "employee_record": {
+                "company": "abc corp",
+                "start": 2021,
+                "remote": true,
+                "manager": null,
+                "skills": [
+                  "go",
+                  "sql"
+                ]
+              },
+              "level": 3,
+              "tags": [
+                "a",
+                "b"
+              ],
+              "team": "platform"
+            },
+            "rec": {
+              "company": "abc corp",
+              "start": 2021,
+              "remote": true,
+              "manager": null,
+              "skills": [
+                "go",
+                "sql"
+              ]
+            },
+            "company": "abc corp",
+            "team": "platform"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "frontmatter-handle-holds-none",
+      "notes": "`_frontmatter` holds the frontmatter alone.",
+      "query": "docs { select f: _frontmatter, rec: _frontmatter.employee_record, team: _frontmatter.team where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "f": {
+              "title": "Ann",
+              "type": "person"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-handle-is-the-merged-bag",
+      "notes": "`_data` projected whole: the frontmatter keys and the data fences' keys in key order; a named data fence is its parsed value, not a node.",
+      "query": "docs { select d: _data where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "d": {
+              "employee_record": {
+                "company": "abc corp",
+                "start": 2021,
+                "remote": true,
+                "manager": null,
+                "skills": [
+                  "go",
+                  "sql"
+                ]
+              },
+              "level": 3,
+              "tags": [
+                "a",
+                "b"
+              ],
+              "team": "platform",
+              "title": "Ann",
+              "type": "person"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-entries",
+      "notes": "`entries(_data)` lists a named data fence once, under its name.",
+      "query": "docs { select e: entries(_data) { $key values } where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "e": [
+              "employee_record",
+              "level",
+              "tags",
+              "team",
+              "title",
+              "type"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "inline-entries",
+      "notes": "`entries(_inline)` lists the data fences' top-level keys.",
+      "query": "docs { select e: entries(_inline) { $key values } where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "e": [
+              "employee_record",
+              "level",
+              "tags",
+              "team"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fences-handle-holds-the-named-fence-node",
+      "notes": "`_fences.<name>` is the named data fence's node — `md:named_fence`, `_attrs.role` `data`, `_value` its text — never the parsed value. An unnamed data fence is not in `_fences`.",
+      "query": "docs { select n: _fences.employee_record { _kind, _name, _value, lang: _attrs.lang, role: _attrs.role }, names: entries(_fences) { $key values } where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "n": {
+              "_kind": "md:named_fence",
+              "_name": "employee_record",
+              "_value": "company: abc corp\nstart: 2021\nremote: true\nmanager: ~\nskills: [go, sql]\n",
+              "lang": "yaml",
+              "role": "data"
+            },
+            "names": [
+              "employee_record"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "views-handle-holds-none",
+      "notes": "A data fence is no view.",
+      "query": "docs { select v: _views, n: entries(_views) count, x: _views.employee_record where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "v": {},
+            "n": 0
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository declares a view `employee_record` (`_views.employee_record`)"
+        ]
+      }
+    },
+    {
+      "name": "value-and-node-never-mix",
+      "notes": "The bare name is the parsed value alone — one object, not a list holding the node — and it is not the node.",
+      "query": "docs { select same: employee_record is _fences.employee_record, id: has(employee_record._id), node_id: has(_fences.employee_record._id), kind: _fences.employee_record._kind where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "same": false,
+            "id": false,
+            "node_id": true,
+            "kind": "md:named_fence"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `employee_record._id`"
+        ]
+      }
+    },
+    {
+      "name": "node-reaches-its-block",
+      "notes": "From the node, `_block` is the fence: its `_source` is the node's `_value`.",
+      "query": "docs { select same: _fences.employee_record._block._source == _fences.employee_record._value, type: _fences.employee_record._block._type, name: _fences.employee_record._block._name where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "same": true,
+            "type": "code_fence",
+            "name": "employee_record"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "named-scalar-and-list",
+      "notes": "A named fence whose value is a scalar is the scalar; a list is the list.",
+      "query": "docs { select answer, colors, n: colors count, d: _data.answer, i: _inline.colors where _path == \"/shapes/values.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_9",
+            "_path": "/shapes/values.md",
+            "answer": 42,
+            "colors": [
+              "red",
+              "green",
+              "blue"
+            ],
+            "n": 3,
+            "d": 42,
+            "i": [
+              "red",
+              "green",
+              "blue"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "named-list-of-mappings",
+      "notes": "A named list holding mappings is stored whole (the json escape hatch) and reads wrapped, as the same frontmatter value does (spec/properties §5): the outer list has one element, the authored list.",
+      "query": "docs { select rows, n: rows count where _path == \"/shapes/values.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_9",
+            "_path": "/shapes/values.md",
+            "rows": [
+              [
+                {
+                  "name": "ann"
+                },
+                {
+                  "name": "bob"
+                }
+              ]
+            ],
+            "n": 1
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "named-empty-mapping-and-empty-fence",
+      "notes": "A named fence holding `{}` contributes nothing (absent, as an empty frontmatter map is); an empty YAML fence is null.",
+      "query": "docs { select nothing, has_nothing: has(nothing), placeholder, has_placeholder: has(placeholder), node: _fences.nothing._name where _path == \"/shapes/values.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_9",
+            "_path": "/shapes/values.md",
+            "has_nothing": false,
+            "placeholder": null,
+            "has_placeholder": false,
+            "node": "nothing"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `nothing`"
+        ]
+      }
+    },
+    {
+      "name": "nested-maps-and-typing",
+      "notes": "Nested maps read as objects; YAML 1.2 core typing as frontmatter (`yes` a string, `012` twelve, a date a string).",
+      "query": "docs { select meta, owner: meta.owner, level: meta.deep.level, labels: meta.labels, flag, count, when where _path == \"/shapes/values.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_9",
+            "_path": "/shapes/values.md",
+            "meta": {
+              "owner": "alice",
+              "deep": {
+                "level": 3
+              },
+              "labels": [
+                "x",
+                "y"
+              ]
+            },
+            "owner": "alice",
+            "level": 3,
+            "labels": [
+              "x",
+              "y"
+            ],
+            "flag": "yes",
+            "count": 12,
+            "when": "2026-01-01"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "range-shaped-value",
+      "notes": "A range-shaped string carries the range side channel, as in frontmatter.",
+      "query": "docs { select window, inside: 3 in range(window), outside: 9 in range(window) where _path == \"/shapes/values.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_9",
+            "_path": "/shapes/values.md",
+            "window": "1..5",
+            "inside": true,
+            "outside": false
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "multi-document-stream-first-only",
+      "notes": "A YAML stream's first document is the data.",
+      "query": "docs { select first, second, has_second: has(second) where _path == \"/shapes/values.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_9",
+            "_path": "/shapes/values.md",
+            "first": 1,
+            "has_second": false
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `second`"
+        ]
+      }
+    },
+    {
+      "name": "broken-fences-contribute-nothing",
+      "notes": "A fence that does not parse, and an unnamed fence that is not a mapping, contribute no properties; the good fence beside them does.",
+      "query": "docs { select d: _data, bad_yaml, bad_json, good where _path == \"/shapes/broken.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/shapes/broken.md",
+            "d": {
+              "good": true,
+              "type": "broken"
+            },
+            "good": true
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `bad_yaml`",
+          "no document in this repository carries a property `bad_json`"
+        ]
+      }
+    },
+    {
+      "name": "broken-fence-text-stays-readable",
+      "notes": "The text stays readable through the node and the block.",
+      "query": "docs { select text: _fences.bad_yaml._value, error: _fences.bad_yaml._attrs.error, src: _fences.bad_json._block._source where _path == \"/shapes/broken.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/shapes/broken.md",
+            "text": "a: [1, 2\nb: 3\n",
+            "error": "does not parse as YAML",
+            "src": "{ \"a\": 1, }\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "diagnostics-by-attrs-error",
+      "notes": "`_attrs.error` on the fence's node is the diagnostic: every data fence that contributes nothing, named or not.",
+      "query": "nodes { select _path, _kind, _name, error: _attrs.error, lang: _attrs.lang where has(_attrs.error) order by _path, _block._id }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_b3564280c8a8",
+            "_path": "/shapes/broken.md",
+            "_kind": "md:named_fence",
+            "_name": "bad_yaml",
+            "error": "does not parse as YAML",
+            "lang": "yaml"
+          },
+          {
+            "_id": "n_6b4d6ea2b775",
+            "_path": "/shapes/broken.md",
+            "_kind": "md:named_fence",
+            "_name": "bad_json",
+            "error": "does not parse as JSON",
+            "lang": "json"
+          },
+          {
+            "_id": "n_ef9dcb6e7227",
+            "_path": "/shapes/broken.md",
+            "_kind": "md:data",
+            "_name": null,
+            "error": "does not parse as JSON",
+            "lang": "json"
+          },
+          {
+            "_id": "n_d8eff6d38920",
+            "_path": "/shapes/broken.md",
+            "_kind": "md:data",
+            "_name": null,
+            "error": "not a mapping",
+            "lang": "yaml"
+          },
+          {
+            "_id": "n_a3fa501f8337",
+            "_path": "/shapes/broken.md",
+            "_kind": "md:data",
+            "_name": null,
+            "error": "not a mapping",
+            "lang": "json"
+          },
+          {
+            "_id": "n_c8b91370b067",
+            "_path": "/shapes/broken.md",
+            "_kind": "md:data",
+            "_name": null,
+            "error": "not a mapping",
+            "lang": "yaml"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "diagnostics-where-attrs-error",
+      "notes": "The same through a plain `where _attrs.error`.",
+      "query": "nodes { select _kind, error: _attrs.error where _attrs.error and _path == \"/shapes/broken.md\" order by _block._id }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_b3564280c8a8",
+            "_path": "/shapes/broken.md",
+            "_kind": "md:named_fence",
+            "error": "does not parse as YAML"
+          },
+          {
+            "_id": "n_6b4d6ea2b775",
+            "_path": "/shapes/broken.md",
+            "_kind": "md:named_fence",
+            "error": "does not parse as JSON"
+          },
+          {
+            "_id": "n_ef9dcb6e7227",
+            "_path": "/shapes/broken.md",
+            "_kind": "md:data",
+            "error": "does not parse as JSON"
+          },
+          {
+            "_id": "n_d8eff6d38920",
+            "_path": "/shapes/broken.md",
+            "_kind": "md:data",
+            "error": "not a mapping"
+          },
+          {
+            "_id": "n_a3fa501f8337",
+            "_path": "/shapes/broken.md",
+            "_kind": "md:data",
+            "error": "not a mapping"
+          },
+          {
+            "_id": "n_c8b91370b067",
+            "_path": "/shapes/broken.md",
+            "_kind": "md:data",
+            "error": "not a mapping"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "diagnostics-by-message",
+      "notes": "One message per cause.",
+      "query": "nodes { select error: _attrs.error, n: count($rows) group by _attrs.error where has(_attrs.error) order by error }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`where` must come before `group by` — OQX clause order is select, from, where, frontier, follow, flatten, group by, having, order by, limit, offset (at offset 74)"
+      }
+    },
+    {
+      "name": "discovery-unnamed-data-fences",
+      "notes": "`nodes { _kind == \"md:data\" }` lists every unnamed data fence: no name, `_attrs.lang`, `_attrs.role`, `_value`, `_block`.",
+      "query": "nodes { select _path, _name, has_name: has(_name), lang: _attrs.lang, role: _attrs.role, _value, block: _block._type where _kind == \"md:data\" and _path.startsWith(\"/people/\") order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_1b4f76a1c920",
+            "_path": "/people/ann.md",
+            "_name": null,
+            "has_name": false,
+            "lang": "json",
+            "role": "data",
+            "_value": "{ \"team\": \"platform\", \"tags\": [\"a\", \"b\"], \"level\": 3 }\n",
+            "block": "code_fence"
+          },
+          {
+            "_id": "n_f9d8dba583ee",
+            "_path": "/people/bob.md",
+            "_name": null,
+            "has_name": false,
+            "lang": "yaml",
+            "role": "data",
+            "_value": "team: infra\nlevel: 5\n",
+            "block": "code_fence"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "discovery-named-data-fences",
+      "notes": "A named data fence is found as data without knowing its name: the role `data` and the language `yaml` or `json` on the `md:named_fence` node (the role alone would also list an inert `toml data #x`).",
+      "query": "nodes { select _path, _name, lang: _attrs.lang where _kind == \"md:named_fence\" and _attrs.role == \"data\" and _attrs.lang in (\"yaml\", \"json\") order by _path, _name }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_53027c23e509",
+            "_path": "/collisions/all.md",
+            "_name": "employee_record",
+            "lang": "yaml"
+          },
+          {
+            "_id": "n_ebdb3b5ea95e",
+            "_path": "/collisions/all.md",
+            "_name": "x",
+            "lang": "yaml"
+          },
+          {
+            "_id": "n_33ec5fdb2f44",
+            "_path": "/mixed/data.md",
+            "_name": "both",
+            "lang": "yaml"
+          },
+          {
+            "_id": "n_ac5f12d98726",
+            "_path": "/mixed/data.md",
+            "_name": "leads",
+            "lang": "json"
+          },
+          {
+            "_id": "n_291ebc90795c",
+            "_path": "/mixed/data.md",
+            "_name": "summary",
+            "lang": "yaml"
+          },
+          {
+            "_id": "n_8a41ef90904a",
+            "_path": "/people/ann.md",
+            "_name": "employee_record",
+            "lang": "yaml"
+          },
+          {
+            "_id": "n_bb95e1380441",
+            "_path": "/people/bob.md",
+            "_name": "employee_record",
+            "lang": "json"
+          },
+          {
+            "_id": "n_6b4d6ea2b775",
+            "_path": "/shapes/broken.md",
+            "_name": "bad_json",
+            "lang": "json"
+          },
+          {
+            "_id": "n_b3564280c8a8",
+            "_path": "/shapes/broken.md",
+            "_name": "bad_yaml",
+            "lang": "yaml"
+          },
+          {
+            "_id": "n_e127af1eaddc",
+            "_path": "/shapes/nested.md",
+            "_name": "listed",
+            "lang": "yaml"
+          },
+          {
+            "_id": "n_8fa937951aa5",
+            "_path": "/shapes/nested.md",
+            "_name": "my-record",
+            "lang": "yaml"
+          },
+          {
+            "_id": "n_c8f79ebb3792",
+            "_path": "/shapes/values.md",
+            "_name": "answer",
+            "lang": "yaml"
+          },
+          {
+            "_id": "n_f8c8970cba0f",
+            "_path": "/shapes/values.md",
+            "_name": "colors",
+            "lang": "yaml"
+          },
+          {
+            "_id": "n_adc42c5fc0d4",
+            "_path": "/shapes/values.md",
+            "_name": "nothing",
+            "lang": "json"
+          },
+          {
+            "_id": "n_7d0ed3c9f46a",
+            "_path": "/shapes/values.md",
+            "_name": "placeholder",
+            "lang": "yaml"
+          },
+          {
+            "_id": "n_41b961ead445",
+            "_path": "/shapes/values.md",
+            "_name": "rows",
+            "lang": "json"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "discovery-every-data-fence",
+      "notes": "Every data fence, named or not: the role alone, on the two languages.",
+      "query": "nodes count { where _attrs.role == \"data\" and _attrs.lang in (\"yaml\", \"json\") and _kind in (\"md:data\", \"md:named_fence\") }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "count",
+        "count": 30
+      }
+    },
+    {
+      "name": "discovery-blocks",
+      "notes": "A data fence stays an ordinary `code_fence` block; `_name` is the declared name and absent on the unnamed form.",
+      "query": "blocks { select _name, lang: _attrs.lang, info: _attrs.info, _source where _type == \"code_fence\" and _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_20",
+            "_path": "/people/ann.md",
+            "_name": "employee_record",
+            "lang": "yaml",
+            "info": "data #employee_record",
+            "_source": "company: abc corp\nstart: 2021\nremote: true\nmanager: ~\nskills: [go, sql]\n"
+          },
+          {
+            "_id": "b_21",
+            "_path": "/people/ann.md",
+            "lang": "json",
+            "info": "data",
+            "_source": "{ \"team\": \"platform\", \"tags\": [\"a\", \"b\"], \"level\": 3 }\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "near-misses-are-not-data",
+      "notes": "Only `yaml`/`json` with the role `data`: every other info string contributes no property. The named ones are inert named fences (their bare name is the node), the rest nothing.",
+      "query": "docs { select d: _data, a, b, c, e, f, g, plain_kind: plain._kind, yml_role: yml._attrs.role, cased_role: cased._attrs.role, toml_kind: toml._kind where _path == \"/shapes/near.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/shapes/near.md",
+            "d": {
+              "cased": {
+                "_id": "n_8018e7e4fbdf",
+                "_path": "/shapes/near.md"
+              },
+              "plain": {
+                "_id": "n_2504d196856b",
+                "_path": "/shapes/near.md"
+              },
+              "toml": {
+                "_id": "n_a57256fd8a20",
+                "_path": "/shapes/near.md"
+              },
+              "type": "near",
+              "yml": {
+                "_id": "n_0011d2bdfbee",
+                "_path": "/shapes/near.md"
+              }
+            },
+            "plain_kind": "md:named_fence",
+            "yml_role": "data",
+            "cased_role": "Data",
+            "toml_kind": "md:named_fence"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `a`",
+          "no document in this repository carries a property `b`",
+          "no document in this repository carries a property `c`",
+          "no document in this repository carries a property `e`",
+          "no document in this repository carries a property `f`",
+          "no document in this repository carries a property `g`"
+        ]
+      }
+    },
+    {
+      "name": "near-misses-carry-no-error",
+      "notes": "No near miss is parsed, so none carries a diagnostic, and none is an `md:data` node.",
+      "query": "nodes { select _kind, _name, has_error: has(_attrs.error) where _path == \"/shapes/near.md\" and _kind != \"md:section\" order by _name }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_8018e7e4fbdf",
+            "_path": "/shapes/near.md",
+            "_kind": "md:named_fence",
+            "_name": "cased",
+            "has_error": false
+          },
+          {
+            "_id": "n_2504d196856b",
+            "_path": "/shapes/near.md",
+            "_kind": "md:named_fence",
+            "_name": "plain",
+            "has_error": false
+          },
+          {
+            "_id": "n_a57256fd8a20",
+            "_path": "/shapes/near.md",
+            "_kind": "md:named_fence",
+            "_name": "toml",
+            "has_error": false
+          },
+          {
+            "_id": "n_0011d2bdfbee",
+            "_path": "/shapes/near.md",
+            "_kind": "md:named_fence",
+            "_name": "yml",
+            "has_error": false
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "in-a-list-item-and-a-blockquote",
+      "notes": "The text parsed is the block's `_source`: a fence in a list item keeps its indentation and parses; one in a blockquote has the markers removed.",
+      "query": "docs { select listed, k: listed.nested.k, quoted, src: _fences.listed._value where _path == \"/shapes/nested.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_8",
+            "_path": "/shapes/nested.md",
+            "listed": {
+              "company": "abc corp",
+              "nested": {
+                "k": "v"
+              }
+            },
+            "k": "v",
+            "quoted": true,
+            "src": "  company: abc corp\n  nested:\n    k: v\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "hyphenated-name-by-string-key",
+      "notes": "A name with a hyphen is read through the string-key bracket: on the row, through `_data`, through `_inline`, and its node through `_fences`.",
+      "query": "docs { select c: $it[\"my-record\"].company, d: _data[\"my-record\"].company, i: _inline[\"my-record\"].since, whole: $it[\"my-record\"], node: _fences[\"my-record\"]._name where _path == \"/shapes/nested.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_8",
+            "_path": "/shapes/nested.md",
+            "c": "abc corp",
+            "d": "abc corp",
+            "i": 2020,
+            "whole": {
+              "company": "abc corp",
+              "since": 2020
+            },
+            "node": "my-record"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "collision-frontmatter-and-data-fence",
+      "notes": "Frontmatter first, then the inline rows: `team` is `[frontmatter, fence]`; each source alone through its handle.",
+      "query": "docs { select team, d: _data.team, f: _frontmatter.team, i: _inline.team where _path == \"/collisions/all.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/collisions/all.md",
+            "team": [
+              "fm-team",
+              "fence-team"
+            ],
+            "d": [
+              "fm-team",
+              "fence-team"
+            ],
+            "f": "fm-team",
+            "i": "fence-team"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "collision-frontmatter-and-inline-field",
+      "notes": "The same order with no data fence involved: a frontmatter key and a `key:: value` field of one name read frontmatter first, then inline.",
+      "query": "docs { select phase, d: _data.phase, f: _frontmatter.phase, i: _inline.phase where _path == \"/collisions/all.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/collisions/all.md",
+            "phase": [
+              "planned",
+              "started"
+            ],
+            "d": [
+              "planned",
+              "started"
+            ],
+            "f": "planned",
+            "i": "started"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "collision-lists-concatenate",
+      "notes": "A frontmatter list and a data fence list of one key: the frontmatter elements, then the fence's.",
+      "query": "docs { select labels, f: _frontmatter.labels, i: _inline.labels where _path == \"/collisions/all.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/collisions/all.md",
+            "labels": [
+              "f1",
+              "f2",
+              "d1"
+            ],
+            "f": [
+              "f1",
+              "f2"
+            ],
+            "i": [
+              "d1"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "collision-inline-fields-around-a-fence",
+      "notes": "Inline rows come in document order, fields and fences interleaved by position: the field before the fence, the fence's value, the field after.",
+      "query": "docs { select status, owner, i: _inline.status where _path == \"/collisions/all.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/collisions/all.md",
+            "status": [
+              "first",
+              "second",
+              "third"
+            ],
+            "owner": [
+              "ann",
+              "bob"
+            ],
+            "i": [
+              "first",
+              "second",
+              "third"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "collision-two-unnamed-fences",
+      "notes": "Two unnamed fences defining one key: both values, in document order.",
+      "query": "docs { select dup where _path == \"/collisions/all.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/collisions/all.md",
+            "dup": [
+              1,
+              2
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "collision-named-fence-and-top-level-key",
+      "notes": "A named fence `x` and an unnamed fence's top-level `x` are one key: both values, in document order; `_fences.x` is the one node.",
+      "query": "docs { select x, kind: _fences.x._kind where _path == \"/collisions/all.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/collisions/all.md",
+            "x": [
+              1,
+              2
+            ],
+            "kind": "md:named_fence"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "collision-frontmatter-map-and-named-fence",
+      "notes": "A frontmatter nested map and a named data fence of the same name are one object: `title` from the frontmatter, `start` from the fence, and `company` — defined by both — the list, frontmatter first.",
+      "query": "docs { select employee_record, title: employee_record.title, start: employee_record.start, company: employee_record.company, f: _frontmatter.employee_record, i: _inline.employee_record where _path == \"/collisions/all.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/collisions/all.md",
+            "employee_record": {
+              "title": "engineer",
+              "company": [
+                "old corp",
+                "abc corp"
+              ],
+              "start": 2021
+            },
+            "title": "engineer",
+            "start": 2021,
+            "company": [
+              "old corp",
+              "abc corp"
+            ],
+            "f": {
+              "title": "engineer",
+              "company": "old corp"
+            },
+            "i": {
+              "company": "abc corp",
+              "start": 2021
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "name-declared-by-data-here-and-plain-there",
+      "notes": "`summary` is a data fence on one document and a plain named fence on another: each document reads its own — the parsed value here, the node there.",
+      "query": "docs { select _path, total: summary.total, kind: summary._kind, node: _fences.summary._kind, role: _fences.summary._attrs.role where type == \"mixed\" order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_1",
+            "_path": "/mixed/data.md",
+            "total": 3,
+            "node": "md:named_fence",
+            "role": "data"
+          },
+          {
+            "_id": "d_2",
+            "_path": "/mixed/plain.md",
+            "kind": "md:named_fence",
+            "node": "md:named_fence"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "name-declared-by-data-here-and-a-view-there",
+      "notes": "`leads` is a data fence on one document and a view on another: the parsed value here, the view's rows there.",
+      "query": "docs { select _path, count: leads.count, titles: leads { select title values order by title } where _path == \"/mixed/plain.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/mixed/plain.md",
+            "titles": [
+              "Ann",
+              "Bob",
+              "Cy"
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "name-declared-by-data-here-and-a-view-there-data-side",
+      "notes": "The data side of the same name.",
+      "query": "docs { select _path, count: leads.count, d: _data.leads where _path == \"/mixed/data.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_1",
+            "_path": "/mixed/data.md",
+            "count": 2,
+            "d": {
+              "count": 2
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "data-fence-and-plain-fence-of-one-name-in-one-document",
+      "notes": "A data fence and a plain named fence of one name on one document: the authored value (the data) first, then the plain fence's node; `_fences` holds both nodes.",
+      "query": "docs { select both, n: both count, k: _inline.both.k, nodes: _fences.both { role: _attrs.role, lang: _attrs.lang } where _path == \"/mixed/data.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_1",
+            "_path": "/mixed/data.md",
+            "both": [
+              {
+                "k": "v"
+              },
+              {
+                "_id": "n_13abfb72e501",
+                "_path": "/mixed/data.md"
+              }
+            ],
+            "n": 2,
+            "k": "v",
+            "nodes": [
+              {
+                "role": "data",
+                "lang": "yaml"
+              },
+              {
+                "lang": "liquid"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "cross-document-read",
+      "notes": "Across documents the value is a member of the resolved row.",
+      "query": "docs { select company: @\"/people/ann.md\".employee_record.company, team: @\"/people/bob.md\".team, node: @\"/people/ann.md\"._fences.employee_record._value where _path == \"/people/cy.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_5",
+            "_path": "/people/cy.md",
+            "company": "abc corp",
+            "team": "infra",
+            "node": "company: abc corp\nstart: 2021\nremote: true\nmanager: ~\nskills: [go, sql]\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "cross-document-whole-query",
+      "notes": "A dereferenced document's data fence value as the receiver of a whole query: an object is one record and no store row, so it is read with `values`.",
+      "query": "@\"/people/ann.md\".employee_record { select company values }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "values": [
+          "abc corp"
+        ]
+      }
+    },
+    {
+      "name": "reach-through-from-a-block",
+      "notes": "`_doc.<name>` on a block reads the document's property.",
+      "query": "blocks { select _path, company: _doc.employee_record.company, team: _doc.team where _type == \"heading\" and _doc.team == \"infra\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_22",
+            "_path": "/people/bob.md",
+            "company": "xyz ltd",
+            "team": "infra"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "filter-unnamed-key",
+      "notes": "A data fence key filters like any property — and cy.md's frontmatter `team` matches beside ann.md's fence.",
+      "query": "docs { select _path where team == \"platform\" order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md"
+          },
+          {
+            "_id": "d_5",
+            "_path": "/people/cy.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "filter-named-member",
+      "notes": "A member of a named data fence filters as a dotted nested frontmatter key does.",
+      "query": "docs { select _path where employee_record.company == \"abc corp\" order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md"
+          },
+          {
+            "_id": "d_5",
+            "_path": "/people/cy.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "filter-named-member-number",
+      "notes": "Numbers compare as numbers.",
+      "query": "docs { select _path, start: employee_record.start where employee_record.start > 2016 order by employee_record.start }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/people/bob.md",
+            "start": 2019
+          },
+          {
+            "_id": "d_0",
+            "_path": "/collisions/all.md",
+            "start": 2021
+          },
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "start": 2021
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "filter-beside-a-pushed-conjunct",
+      "notes": "Beside a pushable conjunct.",
+      "query": "docs { select _path where type == \"person\" and level >= 3 order by level desc }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/people/bob.md"
+          },
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "filter-source-handle",
+      "notes": "Through the source handles.",
+      "query": "docs { select _path where _inline.team == \"platform\" or _frontmatter.team == \"platform\" order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md"
+          },
+          {
+            "_id": "d_5",
+            "_path": "/people/cy.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "filter-data-handle",
+      "notes": "`_data.<k>` of a data fence key is the property read.",
+      "query": "docs { select _path where _data.team == \"infra\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_4",
+            "_path": "/people/bob.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "filter-list-membership",
+      "notes": "A list value from a data fence.",
+      "query": "docs { select _path where \"b\" in tags }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "filter-collision-is-a-list",
+      "notes": "A key two sources define is a list: the scalar comparison does not match it, membership does.",
+      "query": "docs { select eq: ^docs count { where team == \"fm-team\" }, has: ^docs count { where \"fence-team\" in team } where _path == \"/collisions/all.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/collisions/all.md",
+            "eq": 0,
+            "has": 1
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "filter-name-shared-with-a-plain-fence",
+      "notes": "`summary` is also a plain named fence elsewhere: the read is answered in memory and agrees.",
+      "query": "docs { select _path where summary.total == 3 }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_1",
+            "_path": "/mixed/data.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "group-by-a-data-fence-key",
+      "notes": "Grouping on a data fence key.",
+      "query": "docs { select team, n: count($rows) group by team where type == \"person\" order by team }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`where` must come before `group by` — OQX clause order is select, from, where, frontier, follow, flatten, group by, having, order by, limit, offset (at offset 50)"
+      }
+    },
+    {
+      "name": "order-by-a-data-fence-key",
+      "notes": "Ordering on a data fence key.",
+      "query": "docs { select _path, level where type == \"person\" order by level, _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "level": 3
+          },
+          {
+            "_id": "d_4",
+            "_path": "/people/bob.md",
+            "level": 5
+          },
+          {
+            "_id": "d_5",
+            "_path": "/people/cy.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "has-on-a-data-fence-name",
+      "notes": "`has(<name>)` over a named data fence.",
+      "query": "docs { select _path where has(employee_record) order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/collisions/all.md"
+          },
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md"
+          },
+          {
+            "_id": "d_4",
+            "_path": "/people/bob.md"
+          },
+          {
+            "_id": "d_5",
+            "_path": "/people/cy.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "fences-member-is-judged-as-a-node",
+      "notes": "What follows `_fences.<data fence>` is read on a node: an unknown engine name is refused as one of nodes.",
+      "query": "docs { select x: _fences.employee_record._valu where _path == \"/people/ann.md\" }",
+      "expect": {
+        "error": "filter_invalid",
+        "message_includes": "`_valu` is not an engine name of nodes (engine names: _id, _path, _doc_id, _block_id, _kind, _name, _value, _attrs, _doc, _block, _blocks, _subsections, _children); did you mean `_value`?"
+      }
+    },
+    {
+      "name": "fences-member-bare-name-is-a-node-scope",
+      "notes": "A block over `_fences.<data fence>` is a nodes scope: its parsed keys are not names there.",
+      "query": "docs { select x: _fences.employee_record { select _name, company } where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "x": {
+              "_name": "employee_record"
+            }
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no node in this repository carries a property `company`"
+        ]
+      }
+    },
+    {
+      "name": "unknown-key-is-hinted",
+      "notes": "A data fence's keys are authored properties: a name none carries is hinted as any other.",
+      "query": "docs { select tem where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `tem`; did you mean `team`?"
+        ]
+      }
+    },
+    {
+      "name": "broken-fence-name-is-no-property",
+      "notes": "A data fence that does not parse carries no property: its name alone is hinted as unknown — `_fences.<name>` is how to read it.",
+      "query": "docs { select bad_yaml where _path == \"/shapes/broken.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_6",
+            "_path": "/shapes/broken.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect",
+        "hints": [
+          "no document in this repository carries a property `bad_yaml`"
+        ]
+      }
+    },
+    {
+      "name": "manual-example-data-fence-value",
+      "notes": "The `query_syntax` manual's example: a named data fence's member, and an unnamed one's key.",
+      "query": "docs { select _path, company: employee_record.company, team where type == \"person\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md",
+            "company": "abc corp",
+            "team": "platform"
+          },
+          {
+            "_id": "d_4",
+            "_path": "/people/bob.md",
+            "company": "xyz ltd",
+            "team": "infra"
+          },
+          {
+            "_id": "d_5",
+            "_path": "/people/cy.md",
+            "company": "abc corp",
+            "team": "platform"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "manual-example-data-fence-filter",
+      "notes": "The manual's example: filtering on a data fence's values.",
+      "query": "docs { select _path where employee_record.company == \"abc corp\" and team == \"platform\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/people/ann.md"
+          },
+          {
+            "_id": "d_5",
+            "_path": "/people/cy.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "manual-example-data-fence-diagnostics",
+      "notes": "The manual's example: the data fences that contribute nothing.",
+      "query": "nodes { select _path, _name, error: _attrs.error where has(_attrs.error) }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_6b4d6ea2b775",
+            "_path": "/shapes/broken.md",
+            "_name": "bad_json",
+            "error": "does not parse as JSON"
+          },
+          {
+            "_id": "n_a3fa501f8337",
+            "_path": "/shapes/broken.md",
+            "_name": null,
+            "error": "not a mapping"
+          },
+          {
+            "_id": "n_b3564280c8a8",
+            "_path": "/shapes/broken.md",
+            "_name": "bad_yaml",
+            "error": "does not parse as YAML"
+          },
+          {
+            "_id": "n_c8b91370b067",
+            "_path": "/shapes/broken.md",
+            "_name": null,
+            "error": "not a mapping"
+          },
+          {
+            "_id": "n_d8eff6d38920",
+            "_path": "/shapes/broken.md",
+            "_name": null,
+            "error": "not a mapping"
+          },
+          {
+            "_id": "n_ef9dcb6e7227",
+            "_path": "/shapes/broken.md",
+            "_name": null,
+            "error": "does not parse as JSON"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "manual-example-unnamed-data-fences",
+      "notes": "The manual's example: every unnamed data fence.",
+      "query": "nodes { select _path, _value where _kind == \"md:data\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "n_0af92b97f702",
+            "_path": "/collisions/all.md",
+            "_value": "team: fence-team\nstatus: second\nowner: ann\nlabels: [d1]\n"
+          },
+          {
+            "_id": "n_2e1833ac87e1",
+            "_path": "/collisions/all.md",
+            "_value": "dup: 2\n"
+          },
+          {
+            "_id": "n_9ac91290c6f0",
+            "_path": "/collisions/all.md",
+            "_value": "{ \"dup\": 1 }\n"
+          },
+          {
+            "_id": "n_cb88cb19f246",
+            "_path": "/collisions/all.md",
+            "_value": "x: 2\n"
+          },
+          {
+            "_id": "n_1b4f76a1c920",
+            "_path": "/people/ann.md",
+            "_value": "{ \"team\": \"platform\", \"tags\": [\"a\", \"b\"], \"level\": 3 }\n"
+          },
+          {
+            "_id": "n_f9d8dba583ee",
+            "_path": "/people/bob.md",
+            "_value": "team: infra\nlevel: 5\n"
+          },
+          {
+            "_id": "n_62a29101ee85",
+            "_path": "/shapes/broken.md",
+            "_value": "good: true\n"
+          },
+          {
+            "_id": "n_a3fa501f8337",
+            "_path": "/shapes/broken.md",
+            "_value": "7\n"
+          },
+          {
+            "_id": "n_c8b91370b067",
+            "_path": "/shapes/broken.md",
+            "_value": ""
+          },
+          {
+            "_id": "n_d8eff6d38920",
+            "_path": "/shapes/broken.md",
+            "_value": "- a\n- b\n"
+          },
+          {
+            "_id": "n_ef9dcb6e7227",
+            "_path": "/shapes/broken.md",
+            "_value": "{ 'a': 1 }\n"
+          },
+          {
+            "_id": "n_3e002636dc5a",
+            "_path": "/shapes/nested.md",
+            "_value": "{ \"quoted\": true }\n"
+          },
+          {
+            "_id": "n_51e47325cc6d",
+            "_path": "/shapes/values.md",
+            "_value": "meta:\n  owner: alice\n  deep:\n    level: 3\n  labels: [x, y]\nflag: yes\ncount: 012\nwhen: 2026-01-01\nwindow: 1..5\n"
+          },
+          {
+            "_id": "n_ed7fc4029205",
+            "_path": "/shapes/values.md",
+            "_value": "first: 1\n---\nsecond: 2\n"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    }
+  ]
+}

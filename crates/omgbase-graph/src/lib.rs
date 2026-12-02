@@ -54,15 +54,19 @@ pub use edges::{
 };
 pub use mask::mask_code_bytes;
 pub use nodes::{
-    FenceEvaluator, NamedFence, NodeKind, NodeRow, ProjectedNode, fence_evaluator,
-    fence_pair_of_node, fence_source, named_fence, named_fence_of, node_id, node_rows,
+    FenceEvaluator, NamedFence, NodeKind, NodeRow, ProjectedNode, data_fence_node_attrs,
+    fence_evaluator, fence_pair_of_node, named_fence, named_fence_of, node_id, node_rows,
     project_nodes,
 };
+/// A code block's source (`_source`): defined beside the data fences that
+/// parse it (`omgbase-properties`), re-exported here where the fence nodes
+/// carry it as their `value`.
+pub use omgbase_properties::fence_source;
 pub use path::{canonical_path, doc_dir, resolve_relative};
 pub use uri::normalize_uri;
 
 /// The `spec/graph/VERSION` this crate implements (`major.minor`).
-pub const SPEC_VERSION: &str = "3.3";
+pub const SPEC_VERSION: &str = "3.4";
 
 /// This crate's own version (`Cargo.toml`), for the surface's `version` tool.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

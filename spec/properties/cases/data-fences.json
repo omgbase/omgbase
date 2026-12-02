@@ -1,0 +1,2070 @@
+{
+  "suite": "data-fences",
+  "cases": [
+    {
+      "name": "yaml-named-mapping-nests-under-the-name",
+      "notes": "§3.5: a named data fence is the mapping { <name>: <value> }: every key is prefixed `employee_record.`, rows are source inline anchored to the fence's block (b_1: the heading is b_0), typed as frontmatter values are.",
+      "source": "# Ann\n\n```yaml data #employee_record\ncompany: abc corp\nstart: 2021\nremote: true\nmanager: ~\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_be1dcd0df567",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "employee_record.company",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "abc corp",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_129fd8009dbb",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "employee_record.manager",
+            "card": "scalar",
+            "ord": 0,
+            "type": "null",
+            "val_text": null,
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_0b2dae397b10",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "employee_record.remote",
+            "card": "scalar",
+            "ord": 0,
+            "type": "bool",
+            "val_text": null,
+            "val_num": null,
+            "val_bool": 1,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_1d5b845419c3",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "employee_record.start",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 2021,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_1989c3f86560",
+            "block_id": null,
+            "source": "computed",
+            "key": "_title",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "Ann",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "employee_record.company": "abc corp",
+            "employee_record.start": 2021,
+            "employee_record.remote": true,
+            "employee_record.manager": null
+          },
+          "computed": {
+            "_title": "Ann"
+          }
+        },
+        "merged": {
+          "employee_record.company": "abc corp",
+          "employee_record.start": 2021,
+          "employee_record.remote": true,
+          "employee_record.manager": null,
+          "_title": "Ann"
+        }
+      }
+    },
+    {
+      "name": "json-unnamed-weaves-top-level-keys",
+      "notes": "An unnamed fence's top-level keys are the document's keys; a list of scalars is card=list rows, ord = the index.",
+      "source": "```json data\n{ \"team\": \"platform\", \"tags\": [\"a\", \"b\"], \"size\": 12, \"active\": false, \"lead\": null }\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_3fca4b0c93f9",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "active",
+            "card": "scalar",
+            "ord": 0,
+            "type": "bool",
+            "val_text": null,
+            "val_num": null,
+            "val_bool": 0,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_215cd0676a31",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "lead",
+            "card": "scalar",
+            "ord": 0,
+            "type": "null",
+            "val_text": null,
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_74dbb0b9cf15",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "size",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 12,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_edcef1d4bbc3",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "tags",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "a",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_4051c745de75",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "tags",
+            "card": "list",
+            "ord": 1,
+            "type": "string",
+            "val_text": "b",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_678905ed221d",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "team",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "platform",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "team": "platform",
+            "tags": [
+              "a",
+              "b"
+            ],
+            "size": 12,
+            "active": false,
+            "lead": null
+          },
+          "computed": {}
+        },
+        "merged": {
+          "team": "platform",
+          "tags": [
+            "a",
+            "b"
+          ],
+          "size": 12,
+          "active": false,
+          "lead": null
+        }
+      }
+    },
+    {
+      "name": "yaml-unnamed-nested-maps-and-lists",
+      "notes": "Nested mappings flatten to dotted keys; a list holding a mapping is the json escape hatch (one card=list row); empty containers emit nothing.",
+      "source": "```yaml data\nmeta:\n  owner: alice\n  deep:\n    level: 3\nitems:\n  - name: a\n  - name: b\nscores: [1, 2.5]\nnone: {}\nempty: []\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_e0da2ddd6d81",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "items",
+            "card": "list",
+            "ord": 0,
+            "type": "json",
+            "val_text": null,
+            "val_num": null,
+            "val_bool": null,
+            "val_json": [
+              {
+                "name": "a"
+              },
+              {
+                "name": "b"
+              }
+            ]
+          },
+          {
+            "prop_id": "p_de0d151efb33",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "meta.deep.level",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 3,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_759d8401c3be",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "meta.owner",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "alice",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_28fdf2dafd77",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "scores",
+            "card": "list",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 1,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_b4293e28fd62",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "scores",
+            "card": "list",
+            "ord": 1,
+            "type": "number",
+            "val_text": null,
+            "val_num": 2.5,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "meta.owner": "alice",
+            "meta.deep.level": 3,
+            "items": [
+              [
+                {
+                  "name": "a"
+                },
+                {
+                  "name": "b"
+                }
+              ]
+            ],
+            "scores": [
+              1,
+              2.5
+            ]
+          },
+          "computed": {}
+        },
+        "merged": {
+          "meta.owner": "alice",
+          "meta.deep.level": 3,
+          "items": [
+            [
+              {
+                "name": "a"
+              },
+              {
+                "name": "b"
+              }
+            ]
+          ],
+          "scores": [
+            1,
+            2.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "json-named-nested",
+      "notes": "A named JSON fence: nested objects flatten under the name.",
+      "source": "```json data #config\n{\n  \"logging\": { \"level\": \"debug\", \"sinks\": [\"file\", \"stderr\"] },\n  \"retries\": 3\n}\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_3f80a4f3f2b8",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "config.logging.level",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "debug",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_dece61fa1649",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "config.logging.sinks",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "file",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_e8ad6ca59714",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "config.logging.sinks",
+            "card": "list",
+            "ord": 1,
+            "type": "string",
+            "val_text": "stderr",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_7bb2a00733f9",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "config.retries",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 3,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "config.logging.level": "debug",
+            "config.logging.sinks": [
+              "file",
+              "stderr"
+            ],
+            "config.retries": 3
+          },
+          "computed": {}
+        },
+        "merged": {
+          "config.logging.level": "debug",
+          "config.logging.sinks": [
+            "file",
+            "stderr"
+          ],
+          "config.retries": 3
+        }
+      }
+    },
+    {
+      "name": "typing-is-the-frontmatter-typing",
+      "notes": "YAML 1.2 core schema as §4: yes is a string, 012 is twelve, a timestamp is a string, a quoted number a string; a range-shaped string carries the §2.2 side channel (frontmatter typing, not the inline field coercion).",
+      "source": "```yaml data\na: yes\nb: 012\nc: 2026-01-01\nd: \"1\"\ne: 1..5\nf: 1.0\ng: .inf\nh: True\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_28119eb39636",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "a",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "yes",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_d66e6a167d98",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "b",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 12,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_4cd3d94c14db",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "c",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "2026-01-01",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_ec13b378fefa",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "d",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "1",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_9584df8de620",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "e",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "1..5",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": {
+              "__range": true,
+              "lo": 1,
+              "hi": 5,
+              "exclusiveEnd": false
+            }
+          },
+          {
+            "prop_id": "p_852763c2fc58",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "f",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 1,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_db348debdf6e",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "g",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": "Infinity",
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_4089cb46c3ed",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "h",
+            "card": "scalar",
+            "ord": 0,
+            "type": "bool",
+            "val_text": null,
+            "val_num": null,
+            "val_bool": 1,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "a": "yes",
+            "b": 12,
+            "c": "2026-01-01",
+            "d": "1",
+            "e": "1..5",
+            "f": 1,
+            "g": "Infinity",
+            "h": true
+          },
+          "computed": {}
+        },
+        "merged": {
+          "a": "yes",
+          "b": 12,
+          "c": "2026-01-01",
+          "d": "1",
+          "e": "1..5",
+          "f": 1,
+          "g": "Infinity",
+          "h": true
+        }
+      }
+    },
+    {
+      "name": "named-scalar",
+      "notes": "A named fence whose value is a scalar is the scalar under the key <name>.",
+      "source": "```yaml data #answer\n42\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_c7ba5ff1058f",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "answer",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 42,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "answer": 42
+          },
+          "computed": {}
+        },
+        "merged": {
+          "answer": 42
+        }
+      }
+    },
+    {
+      "name": "named-string-scalar-json",
+      "notes": "A JSON string root under a name.",
+      "source": "```json data #motto\n\"keep going\"\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_7ffc5a02bcdf",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "motto",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "keep going",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "motto": "keep going"
+          },
+          "computed": {}
+        },
+        "merged": {
+          "motto": "keep going"
+        }
+      }
+    },
+    {
+      "name": "named-list",
+      "notes": "A named fence whose value is a list of scalars: card=list rows under <name>.",
+      "source": "```yaml data #colors\n- red\n- green\n- blue\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_e58422c81cfd",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "colors",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "red",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_b333081ae4cf",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "colors",
+            "card": "list",
+            "ord": 1,
+            "type": "string",
+            "val_text": "green",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_ae1f2b69d20b",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "colors",
+            "card": "list",
+            "ord": 2,
+            "type": "string",
+            "val_text": "blue",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "colors": [
+              "red",
+              "green",
+              "blue"
+            ]
+          },
+          "computed": {}
+        },
+        "merged": {
+          "colors": [
+            "red",
+            "green",
+            "blue"
+          ]
+        }
+      }
+    },
+    {
+      "name": "named-list-of-mappings-is-the-json-escape-hatch",
+      "notes": "A named list holding mappings: one card=list json row under <name> (§2.3).",
+      "source": "```json data #people\n[{ \"name\": \"ann\" }, { \"name\": \"bob\" }]\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_eea09c706e89",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "people",
+            "card": "list",
+            "ord": 0,
+            "type": "json",
+            "val_text": null,
+            "val_num": null,
+            "val_bool": null,
+            "val_json": [
+              {
+                "name": "ann"
+              },
+              {
+                "name": "bob"
+              }
+            ]
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "people": [
+              [
+                {
+                  "name": "ann"
+                },
+                {
+                  "name": "bob"
+                }
+              ]
+            ]
+          },
+          "computed": {}
+        },
+        "merged": {
+          "people": [
+            [
+              {
+                "name": "ann"
+              },
+              {
+                "name": "bob"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "named-empty-mapping-has-no-rows",
+      "notes": "An empty mapping emits no rows (§2.3), so a named fence holding {} contributes nothing — as `a: {}` in frontmatter does.",
+      "source": "```json data #nothing\n{}\n```\n\n```yaml data #also\n{}\n```\n",
+      "expect": {
+        "rows": [],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {}
+        },
+        "merged": {}
+      }
+    },
+    {
+      "name": "named-empty-yaml-fence-is-null",
+      "notes": "An empty YAML fence is the null document: a named one is the null scalar under <name>, as `x:` in frontmatter is.",
+      "source": "```yaml data #placeholder\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_97c3d0d3db8b",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "placeholder",
+            "card": "scalar",
+            "ord": 0,
+            "type": "null",
+            "val_text": null,
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "placeholder": null
+          },
+          "computed": {}
+        },
+        "merged": {
+          "placeholder": null
+        }
+      }
+    },
+    {
+      "name": "named-empty-json-fence-has-no-rows",
+      "notes": "An empty JSON text does not parse: no rows.",
+      "source": "```json data #placeholder\n```\n",
+      "expect": {
+        "rows": [],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {}
+        },
+        "merged": {}
+      }
+    },
+    {
+      "name": "unnamed-list-has-no-rows",
+      "notes": "Decision: an unnamed fence whose value is not a mapping contributes nothing.",
+      "source": "```yaml data\n- a\n- b\n```\n\n```json data\n[1, 2]\n```\n",
+      "expect": {
+        "rows": [],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {}
+        },
+        "merged": {}
+      }
+    },
+    {
+      "name": "unnamed-scalar-has-no-rows",
+      "notes": "An unnamed scalar contributes nothing.",
+      "source": "```yaml data\njust text\n```\n\n```json data\n7\n```\n",
+      "expect": {
+        "rows": [],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {}
+        },
+        "merged": {}
+      }
+    },
+    {
+      "name": "unnamed-empty-fence-has-no-rows",
+      "notes": "An unnamed empty fence: YAML null is not a mapping, empty JSON does not parse.",
+      "source": "```yaml data\n```\n\n```json data\n```\n",
+      "expect": {
+        "rows": [],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {}
+        },
+        "merged": {}
+      }
+    },
+    {
+      "name": "malformed-yaml-has-no-rows",
+      "notes": "Any YAML error is a failed parse (§3.4): no rows from that fence, named or not; the fence after it is unaffected.",
+      "source": "```yaml data #broken\na: [1, 2\nb: 3\n```\n\n```yaml data\nk: 1\nk: 2\n```\n\n```yaml data\nok: true\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_8f2c1618ca43",
+            "block_id": "b_2",
+            "source": "inline",
+            "key": "ok",
+            "card": "scalar",
+            "ord": 0,
+            "type": "bool",
+            "val_text": null,
+            "val_num": null,
+            "val_bool": 1,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "ok": true
+          },
+          "computed": {}
+        },
+        "merged": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "name": "malformed-json-has-no-rows",
+      "notes": "Strict JSON: a trailing comma, a comment and single quotes are errors.",
+      "source": "```json data #broken\n{ \"a\": 1, }\n```\n\n```json data\n{ 'a': 1 }\n```\n\n```json data\n{ \"ok\": true } // done\n```\n",
+      "expect": {
+        "rows": [],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {}
+        },
+        "merged": {}
+      }
+    },
+    {
+      "name": "yaml-multi-document-stream-first-only",
+      "notes": "The contents are a YAML stream; the first document is taken and the rest ignored (§3.4).",
+      "source": "```yaml data\nfirst: 1\n---\nsecond: 2\n```\n\n```yaml data #rec\n---\na: 1\n...\n---\nb: 2\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_569d20adc946",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "first",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 1,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_757995f746fe",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "rec.a",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 1,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "first": 1,
+            "rec.a": 1
+          },
+          "computed": {}
+        },
+        "merged": {
+          "first": 1,
+          "rec.a": 1
+        }
+      }
+    },
+    {
+      "name": "json-duplicate-key-last-wins",
+      "notes": "JSON repeated keys keep the last value (§8).",
+      "source": "```json data\n{ \"a\": 1, \"b\": 2, \"a\": 3 }\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_28119eb39636",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "a",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 3,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_d66e6a167d98",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "b",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 2,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "a": 3,
+            "b": 2
+          },
+          "computed": {}
+        },
+        "merged": {
+          "a": 3,
+          "b": 2
+        }
+      }
+    },
+    {
+      "name": "near-misses-are-not-data-fences",
+      "notes": "Only the language word yaml or json with the role word data, exactly: no role, yml, another case of the role or the language, another language, a doubled space, a second role, a role-less unnamed fence, and an unnamed `data` with something after it contribute nothing.",
+      "source": "```yaml #x\na: 1\n```\n\n```yml data #x\nb: 1\n```\n\n```yaml Data #x\nc: 1\n```\n\n```toml data #x\nd = 1\n```\n\n```yaml data  #x\ne: 1\n```\n\n```yaml data extra #x\nf: 1\n```\n\n```YAML data #x\ng: 1\n```\n\n```yaml\nh: 1\n```\n\n```json\n{ \"i\": 1 }\n```\n\n```yaml data extra\nj: 1\n```\n\n```data\nk: 1\n```\n\n```yaml view #x\nl: 1\n```\n",
+      "expect": {
+        "rows": [],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {},
+          "computed": {}
+        },
+        "merged": {}
+      }
+    },
+    {
+      "name": "whitespace-after-the-language-word",
+      "notes": "The run of spaces and tabs between the language word and the rest is the format layer's split (spec/format §3), so these are data fences; a tilde fence is one too.",
+      "source": "```yaml   data\na: 1\n```\n\n```json\tdata #r\n{ \"b\": 2 }\n```\n\n~~~yaml data\nc: 3\n~~~\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_28119eb39636",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "a",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 1,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_4cd3d94c14db",
+            "block_id": "b_2",
+            "source": "inline",
+            "key": "c",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 3,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_3963fa16115c",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "r.b",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 2,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "a": 1,
+            "r.b": 2,
+            "c": 3
+          },
+          "computed": {}
+        },
+        "merged": {
+          "a": 1,
+          "r.b": 2,
+          "c": 3
+        }
+      }
+    },
+    {
+      "name": "in-a-list-item",
+      "notes": "The text parsed is the block's _source: a fence in a list item keeps the item's continuation indentation on its lines, which YAML reads as a uniformly indented mapping. The rows anchor to the fence block.",
+      "source": "- item\n\n  ```yaml data #rec\n  company: abc corp\n  nested:\n    k: v\n  ```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_01b6ca408409",
+            "block_id": "b_3",
+            "source": "inline",
+            "key": "rec.company",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "abc corp",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_6c25ae6b4e40",
+            "block_id": "b_3",
+            "source": "inline",
+            "key": "rec.nested.k",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "v",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_a9b8ab259719",
+            "block_id": null,
+            "source": "computed",
+            "key": "_tags",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "rec",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "rec.company": "abc corp",
+            "rec.nested.k": "v"
+          },
+          "computed": {
+            "_tags": [
+              "rec"
+            ]
+          }
+        },
+        "merged": {
+          "rec.company": "abc corp",
+          "rec.nested.k": "v",
+          "_tags": [
+            "rec"
+          ]
+        }
+      }
+    },
+    {
+      "name": "in-a-blockquote",
+      "notes": "A fence inside a blockquote has the markers removed from its contents.",
+      "source": "> ```yaml data\n> team: platform\n> meta:\n>   owner: alice\n> ```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_759d8401c3be",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "meta.owner",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "alice",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_678905ed221d",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "team",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "platform",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "team": "platform",
+            "meta.owner": "alice"
+          },
+          "computed": {}
+        },
+        "merged": {
+          "team": "platform",
+          "meta.owner": "alice"
+        }
+      }
+    },
+    {
+      "name": "hyphenated-name",
+      "notes": "A name with a hyphen is declared like any other; its keys are `my-record.<k>`.",
+      "source": "```yaml data #my-record\ncompany: abc corp\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_258d04f408c1",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "my-record.company",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "abc corp",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "my-record.company": "abc corp"
+          },
+          "computed": {}
+        },
+        "merged": {
+          "my-record.company": "abc corp"
+        }
+      }
+    },
+    {
+      "name": "order-field-before-and-after-a-fence",
+      "notes": "§3.5 order: fields and data fences are one sequence in block pre-order. The key `status` has three entries — the field before the fence, the fence's, the field after — so three card=list rows, ord 0, 1, 2 in document order.",
+      "source": "status:: first\n\n```yaml data\nstatus: second\n```\n\nstatus:: third\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_2adef4702395",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "status",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "first",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_dbd6b90304b6",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "status",
+            "card": "list",
+            "ord": 1,
+            "type": "string",
+            "val_text": "second",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_dc1e154bcf45",
+            "block_id": "b_2",
+            "source": "inline",
+            "key": "status",
+            "card": "list",
+            "ord": 2,
+            "type": "string",
+            "val_text": "third",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "status": [
+              "first",
+              "second",
+              "third"
+            ]
+          },
+          "computed": {}
+        },
+        "merged": {
+          "status": [
+            "first",
+            "second",
+            "third"
+          ]
+        }
+      }
+    },
+    {
+      "name": "order-fence-list-between-fields",
+      "notes": "A fence's list contributes one entry per element at the fence's position: ord 0 the field, 1 and 2 the fence's elements, 3 the later field.",
+      "source": "tag:: a\n\n```json data\n{ \"tag\": [\"b\", \"c\"] }\n```\n\ntag:: d\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_87eebff4c4df",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "tag",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "a",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_b9e7e65f67eb",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "tag",
+            "card": "list",
+            "ord": 1,
+            "type": "string",
+            "val_text": "b",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_ebaf1100b7bc",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "tag",
+            "card": "list",
+            "ord": 2,
+            "type": "string",
+            "val_text": "c",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_399b650b2231",
+            "block_id": "b_2",
+            "source": "inline",
+            "key": "tag",
+            "card": "list",
+            "ord": 3,
+            "type": "string",
+            "val_text": "d",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "tag": [
+              "a",
+              "b",
+              "c",
+              "d"
+            ]
+          },
+          "computed": {}
+        },
+        "merged": {
+          "tag": [
+            "a",
+            "b",
+            "c",
+            "d"
+          ]
+        }
+      }
+    },
+    {
+      "name": "lone-fence-list-of-one-is-a-list",
+      "notes": "card is the authored shape: a one-element list from a single fence stays card=list (as in frontmatter), a lone scalar is card=scalar.",
+      "source": "```yaml data\none: [x]\nlone: x\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_acedaaccba19",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "lone",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "x",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_414d0558ea72",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "one",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "x",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "one": [
+              "x"
+            ],
+            "lone": "x"
+          },
+          "computed": {}
+        },
+        "merged": {
+          "one": [
+            "x"
+          ],
+          "lone": "x"
+        }
+      }
+    },
+    {
+      "name": "two-unnamed-fences-one-key",
+      "notes": "Two unnamed fences defining one key: two entries, card=list, in document order.",
+      "source": "```yaml data\nteam: platform\n```\n\n```json data\n{ \"team\": \"infra\" }\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_678905ed221d",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "team",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "platform",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_bc3bb486fde9",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "team",
+            "card": "list",
+            "ord": 1,
+            "type": "string",
+            "val_text": "infra",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "team": [
+              "platform",
+              "infra"
+            ]
+          },
+          "computed": {}
+        },
+        "merged": {
+          "team": [
+            "platform",
+            "infra"
+          ]
+        }
+      }
+    },
+    {
+      "name": "named-fence-and-unnamed-top-level-key",
+      "notes": "A named fence `x` (a scalar) and an unnamed fence defining a top-level `x`: one key, two entries.",
+      "source": "```yaml data #x\n1\n```\n\n```yaml data\nx: 2\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_cc5bc63e5cd0",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "x",
+            "card": "list",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 1,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_df386e2573b6",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "x",
+            "card": "list",
+            "ord": 1,
+            "type": "number",
+            "val_text": null,
+            "val_num": 2,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "x": [
+              1,
+              2
+            ]
+          },
+          "computed": {}
+        },
+        "merged": {
+          "x": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "name": "named-mapping-and-unnamed-nested-mapping",
+      "notes": "A named fence `x` with a mapping and an unnamed fence with a nested `x` mapping both yield `x.<k>` keys: different sub-keys sit side by side, the same sub-key is two entries.",
+      "source": "```yaml data #x\na: 1\nb: 2\n```\n\n```yaml data\nx:\n  b: 3\n  c: 4\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_cdb4b209bcec",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "x.a",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 1,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_ab311bfdcf37",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "x.b",
+            "card": "list",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 2,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_2383e7682739",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "x.b",
+            "card": "list",
+            "ord": 1,
+            "type": "number",
+            "val_text": null,
+            "val_num": 3,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_ebd6590486be",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "x.c",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 4,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "x.a": 1,
+            "x.b": [
+              2,
+              3
+            ],
+            "x.c": 4
+          },
+          "computed": {}
+        },
+        "merged": {
+          "x.a": 1,
+          "x.b": [
+            2,
+            3
+          ],
+          "x.c": 4
+        }
+      }
+    },
+    {
+      "name": "frontmatter-and-data-fence",
+      "notes": "The sources stay apart in the rows: a frontmatter row and an inline row for `team`, each card=scalar (§8 'card is per source'); the merged shape is the two-element list, frontmatter first.",
+      "source": "---\nteam: platform\nlayer: canon\n---\n\n```yaml data\nteam: infra\nextra: 1\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_24791d1022f9",
+            "block_id": null,
+            "source": "frontmatter",
+            "key": "layer",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "canon",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_55808191cad6",
+            "block_id": null,
+            "source": "frontmatter",
+            "key": "team",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "platform",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_60558565552d",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "extra",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 1,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_678905ed221d",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "team",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "infra",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {
+            "team": "platform",
+            "layer": "canon"
+          },
+          "inline": {
+            "team": "infra",
+            "extra": 1
+          },
+          "computed": {}
+        },
+        "merged": {
+          "team": [
+            "platform",
+            "infra"
+          ],
+          "extra": 1,
+          "layer": "canon"
+        }
+      }
+    },
+    {
+      "name": "frontmatter-nested-map-and-named-fence",
+      "notes": "A frontmatter nested map and a named data fence of the same name: `employee_record.title` from frontmatter, `.company` from both, `.start` from the fence — one dotted key space.",
+      "source": "---\nemployee_record:\n  title: engineer\n  company: old corp\n---\n\n```yaml data #employee_record\ncompany: abc corp\nstart: 2021\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_29b9cb97fbc3",
+            "block_id": null,
+            "source": "frontmatter",
+            "key": "employee_record.company",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "old corp",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_e2ca3e0bdd9a",
+            "block_id": null,
+            "source": "frontmatter",
+            "key": "employee_record.title",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "engineer",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_be1dcd0df567",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "employee_record.company",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "abc corp",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_1d5b845419c3",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "employee_record.start",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 2021,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {
+            "employee_record.title": "engineer",
+            "employee_record.company": "old corp"
+          },
+          "inline": {
+            "employee_record.company": "abc corp",
+            "employee_record.start": 2021
+          },
+          "computed": {}
+        },
+        "merged": {
+          "employee_record.company": [
+            "old corp",
+            "abc corp"
+          ],
+          "employee_record.start": 2021,
+          "employee_record.title": "engineer"
+        }
+      }
+    },
+    {
+      "name": "inline-field-and-data-fence",
+      "notes": "An inline field and a data fence defining one key, fence first.",
+      "source": "```json data\n{ \"owner\": \"ann\" }\n```\n\nowner:: bob\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_3a9a401e663c",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "owner",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "ann",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_b349154e29ca",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "owner",
+            "card": "list",
+            "ord": 1,
+            "type": "string",
+            "val_text": "bob",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "owner": [
+              "ann",
+              "bob"
+            ]
+          },
+          "computed": {}
+        },
+        "merged": {
+          "owner": [
+            "ann",
+            "bob"
+          ]
+        }
+      }
+    },
+    {
+      "name": "dotted-key-collision-inside-one-fence",
+      "notes": "An authored `meta.owner` beside `meta: {owner: …}` in ONE fence is two entries of the key `meta.owner` — a list, in parser order (where frontmatter's two rows collide on prop_id and the later wins, §8).",
+      "source": "```yaml data\nmeta.owner: a\nmeta:\n  owner: b\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_759d8401c3be",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "meta.owner",
+            "card": "list",
+            "ord": 0,
+            "type": "string",
+            "val_text": "a",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_4951f02802d6",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "meta.owner",
+            "card": "list",
+            "ord": 1,
+            "type": "string",
+            "val_text": "b",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "meta.owner": [
+              "a",
+              "b"
+            ]
+          },
+          "computed": {}
+        },
+        "merged": {
+          "meta.owner": [
+            "a",
+            "b"
+          ]
+        }
+      }
+    },
+    {
+      "name": "hashtag-and-field-text-inside-a-data-fence",
+      "notes": "A data fence is a code_fence block: its text is not scanned for `key:: value` fields nor for #tags.",
+      "source": "# T\n\n```yaml data\nnote: \"see #topic\"\nline: \"k:: v\"\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_62f0bc50d365",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "line",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "k:: v",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_dc95dc6c4f6c",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "note",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "see #topic",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_1989c3f86560",
+            "block_id": null,
+            "source": "computed",
+            "key": "_title",
+            "card": "scalar",
+            "ord": 0,
+            "type": "string",
+            "val_text": "T",
+            "val_num": null,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "note": "see #topic",
+            "line": "k:: v"
+          },
+          "computed": {
+            "_title": "T"
+          }
+        },
+        "merged": {
+          "note": "see #topic",
+          "line": "k:: v",
+          "_title": "T"
+        }
+      }
+    },
+    {
+      "name": "unterminated-fence",
+      "notes": "An unclosed fence runs to the end of the document; its contents parse as usual.",
+      "source": "```yaml data #rec\na: 1\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_757995f746fe",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "rec.a",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 1,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "rec.a": 1
+          },
+          "computed": {}
+        },
+        "merged": {
+          "rec.a": 1
+        }
+      }
+    },
+    {
+      "name": "crlf",
+      "notes": "CRLF line endings are YAML and JSON whitespace.",
+      "source": "```yaml data\r\na: 1\r\nb:\r\n  c: 2\r\n```\r\n\r\n```json data #j\r\n{ \"k\": [1,\r\n 2] }\r\n```\r\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_28119eb39636",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "a",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 1,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_252a7f0f792e",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "b.c",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 2,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_acbb4adb1fb9",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "j.k",
+            "card": "list",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 1,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_9e3656406a95",
+            "block_id": "b_1",
+            "source": "inline",
+            "key": "j.k",
+            "card": "list",
+            "ord": 1,
+            "type": "number",
+            "val_text": null,
+            "val_num": 2,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "a": 1,
+            "b.c": 2,
+            "j.k": [
+              1,
+              2
+            ]
+          },
+          "computed": {}
+        },
+        "merged": {
+          "a": 1,
+          "b.c": 2,
+          "j.k": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "name": "anchors-resolve-merge-keys-do-not",
+      "notes": "The YAML contract of §4 applies unchanged.",
+      "source": "```yaml data\nbase: &b 1\ncopy: *b\n```\n",
+      "expect": {
+        "rows": [
+          {
+            "prop_id": "p_f1d958d4bbd2",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "base",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 1,
+            "val_bool": null,
+            "val_json": null
+          },
+          {
+            "prop_id": "p_fc8db0598a51",
+            "block_id": "b_0",
+            "source": "inline",
+            "key": "copy",
+            "card": "scalar",
+            "ord": 0,
+            "type": "number",
+            "val_text": null,
+            "val_num": 1,
+            "val_bool": null,
+            "val_json": null
+          }
+        ],
+        "grouped": {
+          "frontmatter": {},
+          "inline": {
+            "base": 1,
+            "copy": 1
+          },
+          "computed": {}
+        },
+        "merged": {
+          "base": 1,
+          "copy": 1
+        }
+      }
+    }
+  ]
+}

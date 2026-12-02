@@ -83,6 +83,39 @@ describe("rebuild-index — named-fence nodes from stored blocks (spec/graph §2
   });
 });
 
+describe("rebuild-index — data-fence nodes from stored blocks (spec/graph §2.4, 3.4)", () => {
+  const DATA = "# Data\n\n```yaml data #rec\ncompany: abc corp\n```\n\n```json data\n{ \"team\": \"platform\" }\n```\n\n```yaml data #broken\na: [1\n```\n\n> ```yaml data\n> - not\n> - a mapping\n> ```\n";
+  const dataNodes = (): { kind: string; name: string | null; attrs: string }[] =>
+    store.db.prepare("SELECT node_id, repo_id, doc_id, block_id, kind, name, value, span_start, span_end, attrs FROM nodes WHERE kind IN ('md:named_fence', 'md:data') ORDER BY node_id").all() as { kind: string; name: string | null; attrs: string }[];
+
+  it("re-derives md:data and the named data fences, with their diagnostics, and repairs a stale one", () => {
+    writeFileSync(join(dir, "d.md"), DATA);
+    processCheckpoint(store, repoId, dir, [{ path: "d.md" }]);
+    const before = dataNodes();
+    expect(before.map((n) => [n.kind, n.name, JSON.parse(n.attrs)]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))).toEqual([
+      ["md:data", null, { lang: "json", role: "data" }],
+      ["md:data", null, { lang: "yaml", role: "data", error: "not a mapping" }],
+      ["md:named_fence", "broken", { lang: "yaml", role: "data", error: "does not parse as YAML" }],
+      ["md:named_fence", "rec", { lang: "yaml", role: "data" }],
+    ]);
+    const properties = store.db.prepare("SELECT * FROM properties ORDER BY prop_id").all();
+    // the state an engine before graph 3.4 left: no md:data node, no diagnostic
+    for (const r of store.db.prepare("SELECT rowid, name, value FROM nodes WHERE kind = 'md:data'").all() as { rowid: number; name: string | null; value: string | null }[]) {
+      store.db.prepare("INSERT INTO nodes_fts(nodes_fts, rowid, name, value) VALUES('delete', ?, ?, ?)").run(r.rowid, r.name ?? "", r.value ?? "");
+    }
+    store.db.prepare("DELETE FROM nodes WHERE kind = 'md:data'").run();
+    store.db.prepare("UPDATE nodes SET attrs = '{\"lang\":\"yaml\",\"role\":\"data\"}' WHERE kind = 'md:named_fence'").run();
+    rebuildIndex(store, "all");
+    expect(dataNodes()).toEqual(before);
+    // the rebuild re-derives nodes only: properties are the ingest's
+    expect(store.db.prepare("SELECT * FROM properties ORDER BY prop_id").all()).toEqual(properties);
+    // equal nodes are left as they are
+    const rowids = store.db.prepare("SELECT rowid FROM nodes ORDER BY rowid").all();
+    rebuildIndex(store, "all");
+    expect(store.db.prepare("SELECT rowid FROM nodes ORDER BY rowid").all()).toEqual(rowids);
+  });
+});
+
 describe("rebuild-index — drop-and-rebuild equivalence (02 §6, invariant #8)", () => {
   it("sections rebuild byte-identically", () => {
     seed();

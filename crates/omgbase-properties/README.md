@@ -3,8 +3,11 @@
 **The omgbase document properties — Rust implementation.**
 
 A document's properties are the typed, indexed rows the engine derives from
-three sources — the YAML frontmatter fence, inline `key:: value` fields in the
-body, and engine-computed `_`-keyed values (`_title`, `_tags`) — and stores in
+three sources — the YAML frontmatter fence, what is authored inline in the
+body (`key:: value` fields and data fences: `yaml data` / `json data` code
+fences, whose parsed contents are flattened and typed as a frontmatter
+mapping is), and engine-computed `_`-keyed values (`_title`, `_tags`) — and
+stores in
 the `properties` table so that filters, projections and `docs_read` see one
 uniform surface. This crate is a pure library: a block tree (with ids) in,
 property rows and the two read shapes out. No SQLite; `omgbase-store` calls it

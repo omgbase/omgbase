@@ -3,7 +3,8 @@
 // fixtures (spec/graph `named-fences.json`, spec/surface `named-fences.json`)
 // are the contract both engines run; these pin the functions they go through.
 import { describe, it, expect } from "vitest";
-import { NAMED_FENCE_KIND, VIEW_KIND, fenceEvaluator, fenceNodeAttrs, fenceNodeKind, fenceOfNode, fenceSource, namedFence, viewName } from "./views.js";
+import { DATA_KIND, NAMED_FENCE_KIND, VIEW_KIND, dataFence, fenceEvaluator, fenceNodeAttrs, fenceNodeKind, fenceOfNode, fenceSource, namedFence, viewName } from "./views.js";
+import { DATA_ERROR_JSON, DATA_ERROR_NOT_A_MAPPING, DATA_ERROR_YAML, dataFenceValue } from "../core/data-fences.js";
 
 describe("namedFence — the complete info shape", () => {
   it("reads `<language> #<name>` and `<language> <role> #<name>`", () => {
@@ -29,6 +30,43 @@ describe("the dispatch on (language, role)", () => {
     for (const [lang, role] of [["oqx", null], ["oqx", "View"], ["oqx", "example"], ["sql", "view"], ["liquid", "template"], ["liquid", null]] as const) {
       expect(fenceEvaluator(lang, role), `${lang} ${role}`).toBeNull();
     }
+  });
+
+  it("has two data entries: `yaml data` and `json data` (spec/graph 3.4)", () => {
+    expect(fenceEvaluator("yaml", "data")).toBe("data");
+    expect(fenceEvaluator("json", "data")).toBe("data");
+    for (const [lang, role] of [["yaml", null], ["yml", "data"], ["YAML", "data"], ["yaml", "Data"], ["toml", "data"], ["yaml", "view"], ["oqx", "data"]] as const) {
+      expect(fenceEvaluator(lang, role), `${lang} ${role}`).toBeNull();
+    }
+    // a named data fence is a named fence: its node kind is md:named_fence
+    expect(fenceNodeKind(namedFence({ lang: "yaml", info: "data #rec" })!)).toBe(NAMED_FENCE_KIND);
+    expect(DATA_KIND).toBe("md:data");
+  });
+
+  it("recognizes a data fence, named or not, and nothing near it", () => {
+    expect(dataFence({ lang: "yaml", info: "data" })).toEqual({ lang: "yaml", name: null });
+    expect(dataFence({ lang: "json", info: "data #my-record" })).toEqual({ lang: "json", name: "my-record" });
+    for (const attrs of [
+      { lang: "yaml" }, { lang: "yaml", info: "#x" }, { lang: "yml", info: "data #x" }, { lang: "yaml", info: "Data #x" },
+      { lang: "toml", info: "data #x" }, { lang: "toml", info: "data" }, { lang: "yaml", info: "data  #x" },
+      { lang: "yaml", info: "data extra #x" }, { lang: "yaml", info: "data extra" }, { info: "data" }, { lang: "yaml", info: "view #x" },
+    ]) {
+      expect(dataFence(attrs), JSON.stringify(attrs)).toBeNull();
+    }
+  });
+
+  it("parses a data fence's contents strictly and names what went wrong", () => {
+    expect(dataFenceValue({ lang: "yaml", name: "rec" }, "a: 1\n")).toEqual({ mapping: { rec: { a: 1 } } });
+    expect(dataFenceValue({ lang: "yaml", name: "rec" }, "42\n")).toEqual({ mapping: { rec: 42 } });
+    expect(dataFenceValue({ lang: "yaml", name: "rec" }, "")).toEqual({ mapping: { rec: null } });
+    expect(dataFenceValue({ lang: "yaml", name: "rec" }, "a: [1\n")).toEqual({ error: DATA_ERROR_YAML });
+    expect(dataFenceValue({ lang: "yaml", name: null }, "a: 1\n---\nb: 2\n")).toEqual({ mapping: { a: 1 } });
+    expect(dataFenceValue({ lang: "yaml", name: null }, "- a\n")).toEqual({ error: DATA_ERROR_NOT_A_MAPPING });
+    expect(dataFenceValue({ lang: "yaml", name: null }, "")).toEqual({ error: DATA_ERROR_NOT_A_MAPPING });
+    expect(dataFenceValue({ lang: "json", name: null }, '{ "a": 1, }')).toEqual({ error: DATA_ERROR_JSON });
+    expect(dataFenceValue({ lang: "json", name: null }, "")).toEqual({ error: DATA_ERROR_JSON });
+    expect(dataFenceValue({ lang: "json", name: null }, "7")).toEqual({ error: DATA_ERROR_NOT_A_MAPPING });
+    expect(dataFenceValue({ lang: "json", name: "n" }, "7")).toEqual({ mapping: { n: 7 } });
   });
 
   it("decides the declaring node kind, its attrs and the view name", () => {

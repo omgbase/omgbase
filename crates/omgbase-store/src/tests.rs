@@ -1722,6 +1722,119 @@ fn rebuild_index_re_derives_named_fence_nodes_from_stored_blocks() {
     assert_eq!(rows(&store, FENCES).len(), 2);
 }
 
+/// `spec/graph` §2.4 (3.4): `md:data` and the named data fences are fence
+/// nodes like the others — re-derived from the stored blocks with their
+/// diagnostics; the rebuild touches no property row.
+#[test]
+fn rebuild_index_re_derives_data_fence_nodes_from_stored_blocks() {
+    let (mut store, repo) = fixture_store();
+    observe(
+        &mut store,
+        &repo,
+        "d.md",
+        "# Data\n\n```yaml data #rec\ncompany: abc corp\n```\n\n```json data\n{ \"team\": \"platform\" }\n```\n\n```yaml data #broken\na: [1\n```\n\n> ```yaml data\n> - not\n> - a mapping\n> ```\n",
+        T0,
+    );
+    let rows = |store: &Store, sql: &str| -> Vec<Vec<String>> {
+        let mut stmt = store.conn().prepare(sql).unwrap();
+        let n = stmt.column_count();
+        stmt.query_map([], |r| {
+            (0..n)
+                .map(|i| {
+                    r.get::<_, rusqlite::types::Value>(i)
+                        .map(|v| format!("{v:?}"))
+                })
+                .collect()
+        })
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect()
+    };
+    const NODES: &str = "SELECT node_id, repo_id, doc_id, block_id, kind, name, value, span_start, span_end, attrs FROM nodes WHERE kind IN ('md:named_fence', 'md:data') ORDER BY node_id";
+    const PROPS: &str = "SELECT * FROM properties ORDER BY prop_id";
+    let before = rows(&store, NODES);
+    assert_eq!(before.len(), 4);
+    let attrs: Vec<(String, Option<String>, serde_json::Value)> = {
+        let conn = store.conn();
+        let mut stmt = conn
+            .prepare("SELECT kind, name, attrs FROM nodes WHERE kind IN ('md:named_fence', 'md:data') ORDER BY kind, name, attrs")
+            .unwrap();
+        stmt.query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                serde_json::from_str(&r.get::<_, String>(2)?).unwrap(),
+            ))
+        })
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect()
+    };
+    assert_eq!(
+        attrs,
+        vec![
+            (
+                "md:data".to_owned(),
+                None,
+                serde_json::json!({ "lang": "json", "role": "data" })
+            ),
+            (
+                "md:data".to_owned(),
+                None,
+                serde_json::json!({ "lang": "yaml", "role": "data", "error": "not a mapping" })
+            ),
+            (
+                "md:named_fence".to_owned(),
+                Some("broken".to_owned()),
+                serde_json::json!({ "lang": "yaml", "role": "data", "error": "does not parse as YAML" })
+            ),
+            (
+                "md:named_fence".to_owned(),
+                Some("rec".to_owned()),
+                serde_json::json!({ "lang": "yaml", "role": "data" })
+            ),
+        ]
+    );
+    let properties = rows(&store, PROPS);
+    assert!(!properties.is_empty());
+    // The state an engine before graph 3.4 left: no md:data node, no diagnostic.
+    let stale: Vec<(i64, String, String)> = {
+        let conn = store.conn();
+        let mut stmt = conn
+            .prepare("SELECT rowid, coalesce(name, ''), coalesce(value, '') FROM nodes WHERE kind = 'md:data'")
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect()
+    };
+    for (rowid, name, value) in stale {
+        store
+            .conn()
+            .execute(
+                "INSERT INTO nodes_fts(nodes_fts, rowid, name, value) VALUES('delete', ?1, ?2, ?3)",
+                rusqlite::params![rowid, name, value],
+            )
+            .unwrap();
+    }
+    store
+        .conn()
+        .execute_batch(
+            "DELETE FROM nodes WHERE kind = 'md:data';
+             UPDATE nodes SET attrs = '{\"lang\":\"yaml\",\"role\":\"data\"}' WHERE kind = 'md:named_fence'",
+        )
+        .unwrap();
+    store.rebuild_index(RebuildTarget::All).unwrap();
+    assert_eq!(rows(&store, NODES), before);
+    assert_eq!(rows(&store, PROPS), properties);
+    let rowids = rows(&store, "SELECT rowid FROM nodes ORDER BY rowid");
+    store.rebuild_index(RebuildTarget::All).unwrap();
+    assert_eq!(
+        rows(&store, "SELECT rowid FROM nodes ORDER BY rowid"),
+        rowids
+    );
+}
+
 #[test]
 fn gc_is_off_by_default_and_finds_nothing_unreachable_when_on() {
     let (mut store, repo) = fixture_store();

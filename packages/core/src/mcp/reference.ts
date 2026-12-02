@@ -175,8 +175,9 @@ everywhere: a hit's \`_id\` is docs_read's \`_id\` and the \`_id\` argument of b
   document declares as a named fence (a view included).
 
 docs:
-  - bare identifier  = a document PROPERTY (frontmatter + inline \`key:: value\`,
-                       unioned; nested via dots: meta.owner). YAML/JSON docs
+  - bare identifier  = a document PROPERTY (frontmatter + inline \`key:: value\`
+                       fields and data fences, unioned; nested via dots:
+                       meta.owner). YAML/JSON docs
                        expose the parsed object's keys the same way. Nothing is
                        reserved: \`title\`, \`tags\`, \`path\`, \`id\` are your keys. A
                        key no identifier spells (\`my-key\`, \`from\`) is read with
@@ -184,7 +185,8 @@ docs:
   - source handles   = _data.<k> (the document's data: frontmatter, then inline,
                        then the named fences called <k> — exactly the read of
                        the bare key) / _frontmatter.<k> / _inline.<k> (one
-                       authored source); the whole bag as a collection via
+                       authored source; _inline is the body's \`key:: value\`
+                       fields and data fences); the whole bag as a collection via
                        entries(_data) / entries(_frontmatter) /
                        entries(_inline) (see entries()). entries(_data) and a
                        projected _data list authored keys AND named-fence names
@@ -227,6 +229,36 @@ docs:
                        leaves the fence unnamed. nodes { _kind ==
                        "md:named_fence" } lists every named fence that is not
                        a view.
+  - data fences      = a code fence whose info string is \`yaml data\`,
+                       \`json data\`, \`yaml data #<name>\` or \`json data #<name>\`
+                       holds authored DATA, and its contents are PROPERTIES
+                       of the document, parsed when the document is written
+                       (strict YAML, the first document of the stream, or
+                       strict JSON; typed as frontmatter is). A NAMED data
+                       fence nests under its name: a fence
+                       \`yaml data #employee_record\` holding
+                       \`company: abc corp\` makes \`employee_record.company\`
+                       "abc corp" and \`employee_record\` the object (a scalar
+                       or a list is that value). An UNNAMED one weaves its
+                       top-level keys into the document: a \`json data\` fence
+                       holding {"team": "platform"} makes \`team\` "platform";
+                       contents that are not a mapping contribute nothing.
+                       They are ordinary properties — they filter, order,
+                       group and push down as frontmatter keys do, read
+                       through \`_inline\` (and \`_data\`, and the bare name),
+                       and merge with other values of the same key by the
+                       property rule: frontmatter first, then inline fields
+                       and data fences in document order. Only \`yaml\` or
+                       \`json\` with the role \`data\` is one: \`yaml #config\` is a
+                       plain named fence. A named data fence is still a named
+                       fence (\`_fences.employee_record._value\` is its text),
+                       but its bare name is the DATA, never the node. An
+                       unnamed one is a node of kind md:data. A data fence
+                       that contributes nothing says why in \`_attrs.error\` on
+                       its node — "does not parse as YAML", "does not parse
+                       as JSON", "not a mapping" — and its text stays
+                       readable. Edit one by editing its block;
+                       _frontmatter.<key> effects never touch it.
   - views            = a code fence whose info string is \`oqx view #<name>\` DECLARES
                        a view on its document: there the bare \`<name>\` reads as
                        the result of running the fence's body — an OQX query over
@@ -312,11 +344,13 @@ nodes:
                        first_ordinal; \`_attrs.<k>\` is the same read).
   - attributes       = _id, _path, _doc_id, _block_id (null for a block-less
                        node), _kind (md:task / md:link / md:section / md:view /
-                       md:named_fence / yaml:…),
+                       md:named_fence / md:data / yaml:…),
                        _name, _value, _attrs. A fence node (md:view,
-                       md:named_fence) carries _name, _value (the fence's
+                       md:named_fence, md:data) carries _name (none on
+                       md:data, an unnamed data fence), _value (the fence's
                        contents — its block's _source), _attrs.lang and
-                       _attrs.role.
+                       _attrs.role; a data fence that contributes no
+                       properties also _attrs.error.
   - reach-through    = _doc.<key> / _doc._id / _doc._path, _block._type /
                        _block._text / _block._id / _block._path.
   - relations        = _blocks, _children, _subsections (a section node's; the
@@ -710,6 +744,10 @@ text()/where prune the candidate set; only order by reweights.
   docs { select f: entries(_fences) { name: $key, lang: $it._attrs.lang } where _path == "/sales/sales-package-one.md" }
   docs { select src: _fences.leads._value where _path == "/sales/sales-package-one.md" }
   @"/sales/sales-package-one.md"._fences.packages { select _name, _value }
+  docs { select _path, company: employee_record.company, team where type == "person" }
+  docs { select _path where employee_record.company == "abc corp" and team == "platform" }
+  nodes { select _path, _name, error: _attrs.error where has(_attrs.error) }
+  nodes { select _path, _value where _kind == "md:data" }
   @"/sales/sales-package-one.md".leads { select _title where customer_status == "former" }
   docs { select name, who: @customer._title where type == "person" }
   docs { select name, employers: @jobs { @employer._title values } where type == "person" }

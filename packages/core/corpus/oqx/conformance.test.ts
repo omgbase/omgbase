@@ -12,6 +12,8 @@ import { ensureRepo } from "../../src/core/attach.js";
 import { processCheckpoint } from "../../src/sync/checkpoint.js";
 import { ingestFile } from "../../src/core/ingest.js";
 import { oqxRun } from "../../src/oqx/run.js";
+import { SQLiteQueryPlanner } from "../../src/oqx-js/planner.js";
+import { parse } from "@omgbase/oqx";
 import "../../src/format/index.js";
 
 const DIR = fileURLToPath(new URL("./fixtures/alchemy/", import.meta.url));
@@ -340,6 +342,91 @@ describe("OQX differential conformance — planned == in-memory", () => {
       // the string key reads the same member as the bare name (oqx 0.32) and is no more a property probe than it is
       expect(oqxRun(ns, nsRepo, 'docs { select _path where $it["card"] == "plain" }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/notes/plain.md"]);
       expect(oqxRun(ns, nsRepo, 'blocks { select _path, _name where _type == "code_fence" and _name == "card" order by _path }', { limit: 10 }).hits.map((h) => h._path)).toEqual(["/mixed.md", "/package.md"]);
+    });
+  });
+
+  // spec/surface §1.6 "Data fences" (6.16): a `yaml data` / `json data`
+  // fence's contents are `inline` property rows, written at ingest — so a
+  // query on them is an ordinary property query. A name ONLY data fences
+  // declare does not make the planner stand aside (the properties table
+  // answers it); a name a data fence declares in one document and a view or a
+  // plain named fence declares in another still does.
+  describe("data fences (spec/surface §1.6)", () => {
+    let fs: Store, fsRepo: string;
+    const fence = (info: string, body: string): string => "```" + info + "\n" + body + "\n```\n";
+    beforeAll(() => {
+      fs = new Store({ path: ":memory:" });
+      fsRepo = ensureRepo(fs, "data", null);
+      ingestFile(fs, fsRepo, "people/ann.md", "---\ntype: person\n---\n# Ann\n\n" + fence("yaml data #employee_record", "company: abc corp\nstart: 2021") + "\n" + fence("json data", '{ "team": "platform", "tags": ["a", "b"] }'));
+      ingestFile(fs, fsRepo, "people/bob.md", "---\ntype: person\nteam: platform\n---\n# Bob\n\n" + fence("json data #employee_record", '{ "company": "xyz ltd", "start": 2019 }'));
+      // `summary` is a data fence here and a plain named fence in /plain.md;
+      // `leads` a data fence here and a view in /plain.md.
+      ingestFile(fs, fsRepo, "mixed.md", "---\ntype: mixed\n---\n# Mixed\n\n" + fence("yaml data #summary", "total: 3") + "\n" + fence("yaml data #leads", "count: 2"));
+      ingestFile(fs, fsRepo, "plain.md", "---\ntype: mixed\n---\n# Plain\n\n" + fence("liquid #summary", "{{ total }}") + "\n" + fence("oqx view #leads", 'docs { where type == "person" }'));
+    });
+    afterAll(() => fs.close());
+    const DATA_QUERIES = [
+      'docs { select _path where team == "platform" order by _path }',
+      'docs { select _path where type == "person" and team == "platform" order by _path }',
+      'docs { select _path where employee_record.company == "abc corp" }',
+      'docs { select _path where type == "person" and employee_record.start > 2020 }',
+      'docs { select _path, c: employee_record.company, e: employee_record, t: team where type == "person" order by _path }',
+      'docs { select _path where _inline.team == "platform" }',
+      'docs { select _path where _data.team == "platform" order by _path }',
+      'docs { select _path where "a" in tags }',
+      'docs { select _path where has(employee_record) order by _path }',
+      'docs { select _path, d: _data, i: _inline where type == "person" order by _path }',
+      'docs { select _path, n: _fences.employee_record._kind where type == "person" order by _path }',
+      'docs { select _path where summary.total == 3 }',
+      'docs { select _path, k: summary._kind, t: summary.total where type == "mixed" order by _path }',
+      'docs { select _path, n: leads count, c: leads.count where type == "mixed" order by _path }',
+      'docs { select _path where type != "nope" order by employee_record.start, _path }',
+      'blocks { select _path where _type == "heading" and _doc.team == "platform" order by _path }',
+      'nodes { select _path, _name where _kind == "md:data" order by _path }',
+      'nodes { select _path, _name where _attrs.role == "data" order by _path, _name }',
+    ];
+    for (const q of DATA_QUERIES) {
+      it(q, () => {
+        const planned = oqxRun(fs, fsRepo, q, { limit: 100 });
+        const memory = oqxRun(fs, fsRepo, q, { limit: 100, plan: false });
+        expect(planned).toEqual(memory);
+      });
+    }
+    it("a data fence's values are answered as properties", () => {
+      const paths = (q: string): unknown[] => oqxRun(fs, fsRepo, q, { limit: 10 }).hits.map((h) => h._path);
+      expect(paths('docs { select _path where team == "platform" order by _path }')).toEqual(["/people/ann.md", "/people/bob.md"]);
+      expect(paths('docs { select _path where employee_record.company == "abc corp" }')).toEqual(["/people/ann.md"]);
+      expect(paths('docs { select _path where summary.total == 3 }')).toEqual(["/mixed.md"]);
+    });
+    it("a name only data fences declare is planned; a name a view or a plain fence also declares is declined", () => {
+      const planner = new SQLiteQueryPlanner(fs, fsRepo);
+      const planned = (q: string): boolean => planner.plan(parse(q), []) !== null;
+      // the baseline: a property filter is planned
+      expect(planned('docs { where type == "person" }')).toBe(true);
+      // `team` comes from an unnamed data fence (no name at all); `employee_record` is declared by data fences alone
+      expect(planned('docs { where team == "platform" }')).toBe(true);
+      expect(planned('docs { where type == "person" and employee_record.company == "abc corp" }')).toBe(true);
+      expect(planned('docs { select e: employee_record where type == "person" }')).toBe(true);
+      expect(planned('docs { select d: _data where type == "person" }')).toBe(false); // the whole `_data` still holds the repository's other fences
+      // `summary` is ALSO a plain named fence, `leads` ALSO a view: declined whole
+      expect(planned('docs { where type == "mixed" and summary.total == 3 }')).toBe(false);
+      expect(planned('docs { select n: leads where type == "mixed" }')).toBe(false);
+      // the fences handle is never planned
+      expect(planned('docs { select n: _fences.employee_record where type == "person" }')).toBe(false);
+    });
+    it("a repository whose only fences are data fences plans the whole `_data` too", () => {
+      const only = new Store({ path: ":memory:" });
+      try {
+        const repo = ensureRepo(only, "only", null);
+        ingestFile(only, repo, "a.md", "---\ntype: person\n---\n# A\n\n" + fence("yaml data #rec", "k: v") + "\n" + fence("json data", '{ "team": "platform" }'));
+        const planner = new SQLiteQueryPlanner(only, repo);
+        expect(planner.plan(parse('docs { select d: _data where type == "person" }'), [])).not.toBeNull();
+        const q = 'docs { select d: _data, r: rec, t: team where type == "person" }';
+        expect(oqxRun(only, repo, q, { limit: 10 })).toEqual(oqxRun(only, repo, q, { limit: 10, plan: false }));
+        expect(oqxRun(only, repo, q, { limit: 10 }).hits[0]).toMatchObject({ d: { rec: { k: "v" }, team: "platform", type: "person" }, r: { k: "v" }, t: "platform" });
+      } finally {
+        only.close();
+      }
     });
   });
 

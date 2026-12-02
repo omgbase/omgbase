@@ -10,6 +10,8 @@ use omgbase_format::text::is_js_whitespace;
 use regex::Regex;
 
 use crate::DocBlock;
+use crate::data_fence::{data_fence, data_fence_mapping, fence_source};
+use crate::frontmatter::flatten_frontmatter;
 use crate::row::{Card, FlatRow, Typed};
 
 /// Bracketed form: `[key:: value]` / `(key:: value)`. The reference's
@@ -245,6 +247,14 @@ pub fn own_text(block: &DocBlock<'_>) -> String {
 }
 
 fn scan_block(block: &DocBlock<'_>, out: &mut Vec<Occurrence>) {
+    scan_own(block, out);
+    for child in &block.children {
+        scan_block(child, out);
+    }
+}
+
+/// The fields of one block's own text (§3.2), children not visited.
+fn scan_own(block: &DocBlock<'_>, out: &mut Vec<Occurrence>) {
     if block.kind != BlockKind::CodeFence {
         let scan = mask_code(&own_text(block));
         for m in BRACKETED.captures_iter(&scan) {
@@ -264,9 +274,6 @@ fn scan_block(block: &DocBlock<'_>, out: &mut Vec<Occurrence>) {
                 });
             }
         }
-    }
-    for child in &block.children {
-        scan_block(child, out);
     }
 }
 
@@ -405,9 +412,107 @@ pub fn typed_inline_value(raw: &str) -> Typed {
     Typed::string(v)
 }
 
-/// §3.2 card and ord: a key with one occurrence is a scalar row; several
-/// are list rows in occurrence order. Returns `(block_id, row)` pairs in
-/// occurrence order.
+/// One entry of the document's inline sequence (§3.2, §3.5): a `key:: value`
+/// field, or one flattened row of a data fence, at its place in block
+/// pre-order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InlineEntry {
+    /// The authoring block: the field's innermost block, or the data fence.
+    pub block_id: String,
+    pub key: String,
+    /// Whether the entry is scalar-shaped: every field is; a data fence's
+    /// row is unless it is an element of a list (§2.3 `card = list`).
+    pub scalar: bool,
+    pub typed: Typed,
+}
+
+fn scan_entries(block: &DocBlock<'_>, quote_depth: usize, out: &mut Vec<InlineEntry>) {
+    if block.kind == BlockKind::CodeFence {
+        // §3.5: a data fence's contents — the block's `_source` — flattened
+        // as a frontmatter mapping is; a fence that does not parse, and an
+        // unnamed fence that is not a mapping, contribute nothing.
+        if let Some(fence) = data_fence(block.attrs)
+            && let Ok(mapping) = data_fence_mapping(&fence, &fence_source(block.raw, quote_depth))
+        {
+            for flat in flatten_frontmatter(&mapping) {
+                out.push(InlineEntry {
+                    block_id: block.block_id.to_owned(),
+                    key: flat.key,
+                    scalar: flat.card == Card::Scalar,
+                    typed: flat.typed,
+                });
+            }
+        }
+    } else {
+        let mut fields = Vec::new();
+        scan_own(block, &mut fields);
+        for o in fields {
+            out.push(InlineEntry {
+                block_id: o.block_id,
+                typed: typed_inline_value(&o.value),
+                key: o.key,
+                scalar: true,
+            });
+        }
+    }
+    let inner = quote_depth + usize::from(block.kind == BlockKind::Blockquote);
+    for child in &block.children {
+        scan_entries(child, inner, out);
+    }
+}
+
+/// §3.2 + §3.5: the document's inline sequence — every `key:: value` field
+/// and every data fence's flattened rows — over the body blocks in
+/// pre-order. Within a block: its bracketed fields, then its line-form
+/// fields; a data fence's rows in flattening order (§2.3).
+#[must_use]
+pub fn inline_entries(blocks: &[DocBlock<'_>]) -> Vec<InlineEntry> {
+    let mut out = Vec::new();
+    for b in blocks {
+        scan_entries(b, 0, &mut out);
+    }
+    out
+}
+
+/// §3.2 / §3.5 card and ord, over the inline sequence: a key with exactly
+/// one entry, scalar-shaped, is a `scalar` row; otherwise every entry of the
+/// key is a `list` row, `ord` running 0, 1, … in sequence order. Returns
+/// `(block_id, row)` pairs in sequence order.
+#[must_use]
+pub fn inline_entry_rows(entries: &[InlineEntry]) -> Vec<(String, FlatRow)> {
+    let mut counts: HashMap<&str, u32> = HashMap::new();
+    for e in entries {
+        *counts.entry(e.key.as_str()).or_insert(0) += 1;
+    }
+    let mut next_ord: HashMap<&str, u32> = HashMap::new();
+    entries
+        .iter()
+        .map(|e| {
+            let ord = next_ord.entry(e.key.as_str()).or_insert(0);
+            let this = *ord;
+            *ord += 1;
+            let card = if e.scalar && counts[e.key.as_str()] == 1 {
+                Card::Scalar
+            } else {
+                Card::List
+            };
+            (
+                e.block_id.clone(),
+                FlatRow {
+                    key: e.key.clone(),
+                    card,
+                    ord: this,
+                    typed: e.typed.clone(),
+                },
+            )
+        })
+        .collect()
+}
+
+/// §3.2 card and ord over the fields alone: a key with one occurrence is a
+/// scalar row; several are list rows in occurrence order. Returns
+/// `(block_id, row)` pairs in occurrence order. (A document's rows come from
+/// [`inline_entries`], which interleaves the data fences of §3.5.)
 #[must_use]
 pub fn inline_rows(occurrences: &[Occurrence]) -> Vec<(String, FlatRow)> {
     let mut counts: HashMap<&str, u32> = HashMap::new();

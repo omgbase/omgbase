@@ -69,8 +69,9 @@ pub(crate) struct ViewValue {
 /// What one query run shares about views.
 #[derive(Default)]
 pub(crate) struct ViewRuntime {
-    /// The names any live document of the repository declares as a named
-    /// fence — views and every other named fence; `None` until first asked.
+    /// The names a named fence of the repository's live documents answers
+    /// at read time — a view's value, an inert fence's node; a name only
+    /// data fences declare is not among them. `None` until first asked.
     pub(crate) names: RefCell<Option<Rc<HashSet<String>>>>,
     /// The views being evaluated, outermost first.
     pub(crate) stack: RefCell<Vec<ViewFrame>>,
@@ -114,25 +115,68 @@ pub fn view_error_message(label: &str, inner: &str) -> String {
     format!("view {label}: {inner}")
 }
 
-/// The names any live document of `repo_id` declares as a named fence — a
-/// view's or any other named fence's (`spec/graph` §2.1: the `md:view` and
-/// `md:named_fence` nodes) — one statement, served by `idx_nodes_kind`.
-pub fn declared_fence_names(conn: &Connection, repo_id: &str) -> rusqlite::Result<HashSet<String>> {
+/// The declared fence names of a repository, two ways (§1 "Named fences").
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FenceNames {
+    /// Every name a named fence declares — what `_fences` knows.
+    pub all: HashSet<String>,
+    /// The names at least one fence answers AT READ TIME — a view's value,
+    /// an inert fence's node. A name only DATA fences declare is not here:
+    /// its value is property rows (`spec/properties` §3.5), so the bare name
+    /// is an ordinary property read the planner and the store indexes serve.
+    pub contributing: HashSet<String>,
+}
+
+/// Whether a declaring node — its `kind` and its `attrs` JSON text — is a
+/// data fence by the one (language, role) dispatch
+/// ([`omgbase_graph::fence_evaluator`]).
+#[must_use]
+pub fn is_data_fence_node(kind: &str, attrs: Option<&str>) -> bool {
+    let attrs: serde_json::Value = attrs
+        .and_then(|a| serde_json::from_str(a).ok())
+        .unwrap_or(serde_json::Value::Null);
+    let (lang, role) = omgbase_graph::fence_pair_of_node(kind, &attrs);
+    omgbase_graph::fence_evaluator(lang, role) == Some(omgbase_graph::FenceEvaluator::Data)
+}
+
+/// Both sets of [`FenceNames`] for `repo_id`: one statement over the
+/// `md:view` and `md:named_fence` nodes of live documents (`spec/graph`
+/// §2.1), served by `idx_nodes_kind` — one row per distinct (name, kind,
+/// attrs), each judged by the dispatch.
+pub fn declared_fence_sets(conn: &Connection, repo_id: &str) -> rusqlite::Result<FenceNames> {
     let mut stmt = conn.prepare_cached(
-        "SELECT DISTINCT n.name AS name FROM nodes n JOIN docs d ON d.doc_id = n.doc_id \
+        "SELECT DISTINCT n.name AS name, n.kind AS kind, n.attrs AS attrs FROM nodes n JOIN docs d ON d.doc_id = n.doc_id \
          WHERE n.repo_id = ?1 AND d.deleted_at IS NULL AND n.kind IN (?2, ?3)",
     )?;
     let rows = stmt.query_map(
         rusqlite::params![repo_id, VIEW_KIND, NAMED_FENCE_KIND],
-        |r| r.get::<_, Option<String>>(0),
+        |r| {
+            Ok((
+                r.get::<_, Option<String>>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?,
+            ))
+        },
     )?;
-    let mut out = HashSet::new();
-    for name in rows {
-        if let Some(name) = name? {
-            out.insert(name);
+    let mut out = FenceNames::default();
+    for row in rows {
+        let (Some(name), kind, attrs) = row? else {
+            continue;
+        };
+        if !is_data_fence_node(&kind, attrs.as_deref()) {
+            out.contributing.insert(name.clone());
         }
+        out.all.insert(name);
     }
     Ok(out)
+}
+
+/// The names of `repo_id` a named fence answers at read time — a view's
+/// value, an inert fence's node ([`FenceNames::contributing`]): the names the
+/// planner and the store index stand aside for. A name only data fences
+/// declare is not among them.
+pub fn declared_fence_names(conn: &Connection, repo_id: &str) -> rusqlite::Result<HashSet<String>> {
+    Ok(declared_fence_sets(conn, repo_id)?.contributing)
 }
 
 struct ReadsView<'n> {

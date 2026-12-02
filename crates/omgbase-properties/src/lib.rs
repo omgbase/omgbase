@@ -2,7 +2,8 @@
 //!
 //! The omgbase document properties, Rust implementation: the typed, indexed
 //! rows a Markdown document yields from its YAML frontmatter, its inline
-//! `key:: value` fields and the engine-computed `$`-intrinsics — and, since
+//! `key:: value` fields and data fences (`yaml data`, `json data`; §3.5,
+//! since 2.1) and the engine-computed `_title`/`_tags` — and, since
 //! 1.2, the rows a YAML or JSON document yields from its whole top-level
 //! mapping (§3.4, [`document_properties`]) — plus the two read shapes built
 //! from them. The contract is `spec/properties/README.md`
@@ -40,6 +41,7 @@
 #![forbid(unsafe_code)]
 
 pub mod computed;
+pub mod data_fence;
 pub mod frontmatter;
 pub mod inline;
 pub mod row;
@@ -55,10 +57,14 @@ use omgbase_format::hash::{hex, sha256};
 use omgbase_format::{Attrs, Block, BlockKind};
 
 pub use computed::{compute_markdown, flatten_computed};
+pub use data_fence::{
+    DATA_ERROR_JSON, DATA_ERROR_NOT_A_MAPPING, DATA_ERROR_YAML, DATA_ROLE, DataFence, DataLang,
+    data_fence, data_fence_contents, data_fence_mapping, data_fence_of, fence_source,
+};
 pub use frontmatter::{flatten_frontmatter, frontmatter_rows, frontmatter_yaml};
 pub use inline::{
-    Occurrence, inline_occurrences, inline_rows, js_number, line_field, mask_code, own_text,
-    typed_inline_value,
+    InlineEntry, Occurrence, inline_entries, inline_entry_rows, inline_occurrences, inline_rows,
+    js_number, line_field, mask_code, own_text, typed_inline_value,
 };
 pub use row::{Card, FlatRow, PropertyRow, Source, Typed, ValueType};
 pub use shapes::{decode, grouped, merged, shape};
@@ -68,7 +74,7 @@ pub use whole::{document_mapping, document_properties};
 pub use yaml::{parse_document, parse_first_document, parse_frontmatter, resolve_plain};
 
 /// The `spec/properties/VERSION` this crate implements (`major.minor`).
-pub const SPEC_VERSION: &str = "2.0";
+pub const SPEC_VERSION: &str = "2.1";
 
 /// This crate's own version (`Cargo.toml`), for the surface's `version` tool.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -166,7 +172,8 @@ pub(crate) fn attribute(
 }
 
 /// The document's property rows (§1) in the reference's write order —
-/// inline (occurrence order), then frontmatter, then computed — **with**
+/// inline (the fields and the data fences in sequence order, §3.2 and §3.5),
+/// then frontmatter, then computed — **with**
 /// `prop_id` collisions already resolved last-wins (§1, §6: the store's
 /// `INSERT OR REPLACE`), so every `prop_id` is unique.
 ///
@@ -179,7 +186,7 @@ pub fn doc_properties(
     body: &[DocBlock<'_>],
 ) -> Vec<PropertyRow> {
     let mut rows: Vec<PropertyRow> = Vec::new();
-    for (block_id, flat) in inline_rows(&inline_occurrences(body)) {
+    for (block_id, flat) in inline_entry_rows(&inline_entries(body)) {
         rows.push(attribute(doc_id, Source::Inline, Some(&block_id), flat));
     }
     if let Some(fm) = frontmatter.filter(|b| b.kind == BlockKind::Frontmatter) {

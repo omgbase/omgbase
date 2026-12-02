@@ -38,6 +38,9 @@ const PROSE = /\. |; |[.:;]$/;
 /** An example that reads a named fence (spec/surface §1.6): run by the `named-fences` suite. */
 const NAMED_FENCE_EXAMPLE = /_fences\b|\b_source\b|\bpackages\._value\b|md:named_fence/;
 
+/** An example that reads a data fence (spec/surface §1.6 "Data fences"): run by the `data-fences` suite. */
+const DATA_FENCE_EXAMPLE = /\bemployee_record\b|md:data|_attrs\.error\b/;
+
 /** `true` when `q` has a ` from ` at brace depth 0 (outside string literals). */
 export function hasTopLevelFrom(q: string): boolean {
   let depth = 0;
@@ -128,6 +131,18 @@ describe("query_syntax (reference.ts)", () => {
     const named = queries.filter((q) => q.section === "Examples" && NAMED_FENCE_EXAMPLE.test(q.query));
     expect(named.length).toBeGreaterThanOrEqual(4);
     for (const { line, query } of named) expect(run.has(query), `line ${line}: ${query} is not a named-fences.json case`).toBe(true);
+  });
+
+  // spec/surface §1.6 "Data fences" (6.16): the data-fence examples — every
+  // example that reads `employee_record`, the `md:data` kind or
+  // `_attrs.error` — are over the `data-fences` suite's corpus: each is the
+  // `query` of a case of spec/surface/cases/data-fences.json.
+  it("every data-fence example of the manual is a case the data-fences suite runs", () => {
+    const suite = JSON.parse(readFileSync(fileURLToPath(new URL("../../../../spec/surface/cases/data-fences.json", import.meta.url)), "utf8")) as { cases: { query: string }[] };
+    const run = new Set(suite.cases.map((c) => c.query));
+    const data = queries.filter((q) => q.section === "Examples" && DATA_FENCE_EXAMPLE.test(q.query));
+    expect(data.length).toBeGreaterThanOrEqual(4);
+    for (const { line, query } of data) expect(run.has(query), `line ${line}: ${query} is not a data-fences.json case`).toBe(true);
   });
 
   it("every extracted example parses", () => {

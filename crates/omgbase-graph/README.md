@@ -60,7 +60,13 @@ node (`view_name`). Both kinds carry the same things: `name` is the fence's
 name, `attrs` hold its language and role (`NamedFence::node_attrs`), and
 `value` is the fence's contents — `fence_source`, which cuts a code block's
 authored body from its `raw` with every line ending kept, the same string
-the query surface serves as a block's `_source`.
+the query surface serves as a block's `_source` (`fence_source` is defined
+in `omgbase-properties`, which parses it for data fences, and re-exported
+here). A **data fence** — `yaml data` / `json data`, the two other pairs
+`fence_evaluator` knows (`FenceEvaluator::Data`) — contributes property rows
+instead of a read-time value: a named one keeps its `md:named_fence` node,
+an unnamed one projects `md:data`, and either carries `attrs.error`
+(`data_fence_node_attrs`) when its contents contribute no properties.
 The `md:inline_field` line form is `omgbase_properties::line_field`, so nodes
 and property rows agree on what a field is.
 The regular expressions are the reference's, with JavaScript's `\s` and

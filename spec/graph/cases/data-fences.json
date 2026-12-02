@@ -1,0 +1,587 @@
+{
+  "suite": "data-fences",
+  "cases": [
+    {
+      "name": "named-data-fence-is-a-named-fence",
+      "notes": "`yaml data #<name>` / `json data #<name>`: a named fence like any other — one `md:named_fence` node, `attrs.lang`, `attrs.role` = `data`, `value` the contents — and no second node. Contents that parse carry no `attrs.error`.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "# T\n\n```yaml data #employee_record\ncompany: abc corp\nstart: 2021\n```\n\n```json data #config\n{ \"retries\": 3 }\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "T",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 2
+            }
+          },
+          {
+            "node_id": "n_170636bb01f1",
+            "doc_id": "d_0",
+            "block_id": "b_2",
+            "kind": "md:named_fence",
+            "name": "config",
+            "value": "{ \"retries\": 3 }\n",
+            "span_start": 0,
+            "span_end": 41,
+            "attrs": {
+              "lang": "json",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_dc3ff97c1dbc",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "employee_record",
+            "value": "company: abc corp\nstart: 2021\n",
+            "span_start": 0,
+            "span_end": 63,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "unnamed-data-fence-projects-md-data",
+      "notes": "`yaml data` / `json data`: no name, so no named fence; one `md:data` node on the fence's block, `name` null, `attrs` = `{ lang, role: \"data\" }`, `value` the contents, the span the whole block. Two unnamed data fences are two nodes, each on its own block.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```yaml data\nteam: platform\n```\n\n```json data\n{ \"tags\": [\"a\", \"b\"] }\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_70eb87c676c5",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:data",
+            "name": null,
+            "value": "{ \"tags\": [\"a\", \"b\"] }\n",
+            "span_start": 0,
+            "span_end": 39,
+            "attrs": {
+              "lang": "json",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_9ff52d9454ea",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:data",
+            "name": null,
+            "value": "team: platform\n",
+            "span_start": 0,
+            "span_end": 31,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "contents-that-do-not-parse-carry-an-error",
+      "notes": "`attrs.error` is the diagnostic: `does not parse as YAML`, `does not parse as JSON`. The node keeps `value`, the text as written.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```yaml data #broken\na: [1, 2\nb: 3\n```\n\n```json data #trailing\n{ \"a\": 1, }\n```\n\n```yaml data\nk: 1\nk: 2\n```\n\n```json data\n{ 'a': 1 }\n```\n\n```json data #empty\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_0af92b97f702",
+            "doc_id": "d_0",
+            "block_id": "b_2",
+            "kind": "md:data",
+            "name": null,
+            "value": "k: 1\nk: 2\n",
+            "span_start": 0,
+            "span_end": 26,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data",
+              "error": "does not parse as YAML"
+            }
+          },
+          {
+            "node_id": "n_30ddf53c030a",
+            "doc_id": "d_0",
+            "block_id": "b_3",
+            "kind": "md:data",
+            "name": null,
+            "value": "{ 'a': 1 }\n",
+            "span_start": 0,
+            "span_end": 27,
+            "attrs": {
+              "lang": "json",
+              "role": "data",
+              "error": "does not parse as JSON"
+            }
+          },
+          {
+            "node_id": "n_3a5934e5d2eb",
+            "doc_id": "d_0",
+            "block_id": "b_4",
+            "kind": "md:named_fence",
+            "name": "empty",
+            "value": "",
+            "span_start": 0,
+            "span_end": 23,
+            "attrs": {
+              "lang": "json",
+              "role": "data",
+              "error": "does not parse as JSON"
+            }
+          },
+          {
+            "node_id": "n_dc3ff97c1dbc",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "trailing",
+            "value": "{ \"a\": 1, }\n",
+            "span_start": 0,
+            "span_end": 38,
+            "attrs": {
+              "lang": "json",
+              "role": "data",
+              "error": "does not parse as JSON"
+            }
+          },
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "broken",
+            "value": "a: [1, 2\nb: 3\n",
+            "span_start": 0,
+            "span_end": 38,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data",
+              "error": "does not parse as YAML"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "unnamed-contents-that-are-not-a-mapping",
+      "notes": "An unnamed data fence whose contents parse to something that is not a mapping — a list, a scalar, the null of an empty YAML fence — carries `attrs.error` = `not a mapping`. A NAMED fence with the same contents has no error: a scalar or a list is its value.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```yaml data\n- a\n- b\n```\n\n```json data\n7\n```\n\n```yaml data\n```\n\n```yaml data #list\n- a\n- b\n```\n\n```yaml data #nothing\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_0af92b97f702",
+            "doc_id": "d_0",
+            "block_id": "b_2",
+            "kind": "md:data",
+            "name": null,
+            "value": "",
+            "span_start": 0,
+            "span_end": 16,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data",
+              "error": "not a mapping"
+            }
+          },
+          {
+            "node_id": "n_3a5934e5d2eb",
+            "doc_id": "d_0",
+            "block_id": "b_4",
+            "kind": "md:named_fence",
+            "name": "nothing",
+            "value": "",
+            "span_start": 0,
+            "span_end": 25,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_70eb87c676c5",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:data",
+            "name": null,
+            "value": "7\n",
+            "span_start": 0,
+            "span_end": 18,
+            "attrs": {
+              "lang": "json",
+              "role": "data",
+              "error": "not a mapping"
+            }
+          },
+          {
+            "node_id": "n_9ff52d9454ea",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:data",
+            "name": null,
+            "value": "- a\n- b\n",
+            "span_start": 0,
+            "span_end": 24,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data",
+              "error": "not a mapping"
+            }
+          },
+          {
+            "node_id": "n_e14d449c6384",
+            "doc_id": "d_0",
+            "block_id": "b_3",
+            "kind": "md:named_fence",
+            "name": "list",
+            "value": "- a\n- b\n",
+            "span_start": 0,
+            "span_end": 30,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "near-misses-are-not-data-fences",
+      "notes": "Only (`yaml`, `data`) and (`json`, `data`) are data fences. `yaml #x`, `yml data #x`, `yaml Data #x`, `toml data #x`, `YAML data #x` and `yaml view #x` are inert named fences (no `attrs.error`, whatever their contents); `yaml data  #x` (two spaces), `yaml data extra #x`, `yaml data extra`, a plain `yaml`, a plain `json` and `data` alone project nothing.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```yaml #x\na: [1\n```\n\n```yml data #x\nb: [1\n```\n\n```yaml Data #x\nc: [1\n```\n\n```toml data #x\nd = 1\n```\n\n```YAML data #x\ng: [1\n```\n\n```yaml view #x\nl: 1\n```\n\n```yaml data  #x\ne: 1\n```\n\n```yaml data extra #x\nf: 1\n```\n\n```yaml data extra\nj: 1\n```\n\n```yaml\nh: 1\n```\n\n```json\n{ \"i\": 1 }\n```\n\n```data\nk: 1\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_045e953a9f03",
+            "doc_id": "d_0",
+            "block_id": "b_5",
+            "kind": "md:named_fence",
+            "name": "x",
+            "value": "l: 1\n",
+            "span_start": 0,
+            "span_end": 24,
+            "attrs": {
+              "lang": "yaml",
+              "role": "view"
+            }
+          },
+          {
+            "node_id": "n_170636bb01f1",
+            "doc_id": "d_0",
+            "block_id": "b_2",
+            "kind": "md:named_fence",
+            "name": "x",
+            "value": "c: [1\n",
+            "span_start": 0,
+            "span_end": 25,
+            "attrs": {
+              "lang": "yaml",
+              "role": "Data"
+            }
+          },
+          {
+            "node_id": "n_3a5934e5d2eb",
+            "doc_id": "d_0",
+            "block_id": "b_4",
+            "kind": "md:named_fence",
+            "name": "x",
+            "value": "g: [1\n",
+            "span_start": 0,
+            "span_end": 25,
+            "attrs": {
+              "lang": "YAML",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_dc3ff97c1dbc",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "x",
+            "value": "b: [1\n",
+            "span_start": 0,
+            "span_end": 24,
+            "attrs": {
+              "lang": "yml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_e14d449c6384",
+            "doc_id": "d_0",
+            "block_id": "b_3",
+            "kind": "md:named_fence",
+            "name": "x",
+            "value": "d = 1\n",
+            "span_start": 0,
+            "span_end": 25,
+            "attrs": {
+              "lang": "toml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "x",
+            "value": "a: [1\n",
+            "span_start": 0,
+            "span_end": 20,
+            "attrs": {
+              "lang": "yaml"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "in-a-list-item-and-a-blockquote",
+      "notes": "The contents are the block's `_source`: a fence in a list item keeps its continuation indentation (and still parses), one in a blockquote loses the markers.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "- item\n\n  ```yaml data\n  company: abc corp\n  ```\n\n> ```json data #quoted\n> { \"k\": 1 }\n> ```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_045e953a9f03",
+            "doc_id": "d_0",
+            "block_id": "b_5",
+            "kind": "md:named_fence",
+            "name": "quoted",
+            "value": "{ \"k\": 1 }\n",
+            "span_start": 0,
+            "span_end": 39,
+            "attrs": {
+              "lang": "json",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_30ddf53c030a",
+            "doc_id": "d_0",
+            "block_id": "b_3",
+            "kind": "md:data",
+            "name": null,
+            "value": "  company: abc corp\n",
+            "span_start": 0,
+            "span_end": 38,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "values-are-not-scanned-for-links",
+      "notes": "A data fence is a `code_fence`: nothing inside it projects a link, a wikilink, an anchor or an inline field node, and its values assert no edges (a frontmatter relation does; a data fence's does not).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```yaml data\nowner: \"[[ann]]\"\nsee: \"[doc](b.md)\"\nline: \"k:: v\"\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_9ff52d9454ea",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:data",
+            "name": null,
+            "value": "owner: \"[[ann]]\"\nsee: \"[doc](b.md)\"\nline: \"k:: v\"\n",
+            "span_start": 0,
+            "span_end": 66,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "fixed-renamed-and-unroled-on-edit",
+      "notes": "Nodes follow the document: a malformed fence, then fixed (the error goes), then given a name (`md:data` becomes `md:named_fence`), then stripped of its role (an inert named fence).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```yaml data\na: [1\n```\n"
+              }
+            ]
+          }
+        },
+        {
+          "observe": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```yaml data\na: [1]\n```\n"
+              }
+            ]
+          }
+        },
+        {
+          "observe": {
+            "ts": "2026-09-26T10:02:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```yaml data #rec\na: [1]\n```\n"
+              }
+            ]
+          }
+        },
+        {
+          "observe": {
+            "ts": "2026-09-26T10:03:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```yaml #rec\na: [1]\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_dc3ff97c1dbc",
+            "doc_id": "d_0",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "rec",
+            "value": "a: [1]\n",
+            "span_start": 0,
+            "span_end": 23,
+            "attrs": {
+              "lang": "yaml"
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    }
+  ]
+}

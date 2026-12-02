@@ -14,6 +14,8 @@ import { rebuildSections } from "./store/sections.js";
 import { writeDocNodes, projectSectionNodes, toByteSpans } from "./store/nodes.js";
 import { flattenFrontmatter, flattenComputed, writeDocProperties, type PropertyRow } from "./store/properties.js";
 import { maintainEdges, adoptPhantoms } from "./store/edges.js";
+import { DATA_KIND, NAMED_FENCE_KIND, fenceEvaluator } from "./fences.js";
+import { dataFenceValue } from "./data-fences.js";
 import { parse as parseYaml } from "yaml";
 import type { RawBlock, BlockTree } from "./parse/types.js";
 import type { Database } from "better-sqlite3";
@@ -496,20 +498,45 @@ export function ingestInto(
     // key cardinality (a frontmatter+inline collision) is decided at query
     // time by the single-value gate on scalar comparisons (see compile.ts),
     // not here — each source stays honest to its own authored shape.
-    const inlineFields = withIds.filter((n) => n.kind === "md:inline_field" && n.name);
+    //
+    // Data fences (spec/properties §3.5) are the second producer of inline
+    // rows: a `yaml data` / `json data` fence's contents, flattened as a
+    // frontmatter mapping is (a named fence as `{ <name>: <value> }`), anchored
+    // to the fence's block. Fields and fences are ONE sequence of entries in
+    // projection order (block pre-order — the fence's node sits at its block's
+    // position), and `card`/`ord` are decided per key over that sequence: a
+    // key with exactly one entry, scalar-shaped, is `scalar`; otherwise every
+    // entry of the key is a `list` row, `ord` running 0, 1, … in order.
+    type InlineEntry = { blockId: string | null; key: string; scalar: boolean } & Pick<PropertyRow, "valText" | "valNum" | "valBool" | "valJson" | "type">;
+    const entries: InlineEntry[] = [];
+    for (const n of withIds) {
+      if (n.kind === "md:inline_field" && n.name) {
+        entries.push({ blockId: n.blockId || null, key: n.name, scalar: true, ...typedInlineValue(n.value) });
+        continue;
+      }
+      if (n.kind !== DATA_KIND && n.kind !== NAMED_FENCE_KIND) continue;
+      const attrs = n.attrs ?? {};
+      const lang = attrs.lang, role = attrs.role;
+      if (typeof lang !== "string" || typeof role !== "string" || fenceEvaluator(lang, role) !== "data") continue;
+      const data = dataFenceValue({ lang: lang as "yaml" | "json", name: n.kind === DATA_KIND ? null : n.name ?? null }, n.value ?? "");
+      if (data.mapping === undefined) continue;
+      for (const r of flattenFrontmatter(data.mapping)) {
+        entries.push({ blockId: n.blockId || null, key: r.key, scalar: r.card === "scalar", valText: r.valText, valNum: r.valNum, valBool: r.valBool, valJson: r.valJson, type: r.type });
+      }
+    }
     const inlineCounts = new Map<string, number>();
-    for (const n of inlineFields) inlineCounts.set(n.name!, (inlineCounts.get(n.name!) ?? 0) + 1);
+    for (const e of entries) inlineCounts.set(e.key, (inlineCounts.get(e.key) ?? 0) + 1);
     const inlineOrd = new Map<string, number>();
-    for (const n of inlineFields) {
-      const ord = inlineOrd.get(n.name!) ?? 0;
-      inlineOrd.set(n.name!, ord + 1);
+    for (const e of entries) {
+      const ord = inlineOrd.get(e.key) ?? 0;
+      inlineOrd.set(e.key, ord + 1);
       propertyRows.push({
         source: "inline",
-        blockId: n.blockId || null,
-        key: n.name!,
-        card: (inlineCounts.get(n.name!) ?? 0) > 1 ? "list" : "scalar",
+        blockId: e.blockId,
+        key: e.key,
+        card: e.scalar && (inlineCounts.get(e.key) ?? 0) === 1 ? "scalar" : "list",
         ord,
-        ...typedInlineValue(n.value),
+        valText: e.valText, valNum: e.valNum, valBool: e.valBool, valJson: e.valJson, type: e.type,
       });
     }
   } else if (sectionNodes.length > 0) {

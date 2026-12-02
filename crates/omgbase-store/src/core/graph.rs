@@ -126,18 +126,19 @@ type FenceNodeRow = (
     Option<String>,
 );
 
-/// Re-derive a document's NAMED-FENCE nodes — `md:view` and `md:named_fence`
-/// (`spec/graph` §2.4) — from its stored blocks. Those two kinds are a pure
+/// Re-derive a document's FENCE nodes — `md:view`, `md:named_fence` and
+/// `md:data` (`spec/graph` §2.4) — from its stored blocks. Those kinds are a pure
 /// function of a `code_fence` block's own row (`attrs` names the fence, `raw`
 /// holds its contents and the span, the `blockquote` ancestors the markers to
 /// drop), so a document ingested before the kinds existed — or before their
 /// `value` and `attrs` took today's shape — gains today's nodes without being
 /// edited: `rebuild_index` runs this for every live document
 /// (§7). A document whose nodes already equal the derivation is left
-/// untouched; otherwise the rows of the two kinds (and their FTS entries) are
+/// untouched; otherwise the rows of these kinds (and their FTS entries) are
 /// replaced. Every other kind is the ingest's alone.
 pub fn rebuild_fence_nodes(conn: &Connection, doc_id: &str) -> Result<()> {
-    use omgbase_graph::{fence_source, named_fence_of, node_id};
+    use omgbase_graph::{NodeKind, data_fence_node_attrs, fence_source, named_fence_of, node_id};
+    use omgbase_properties::data_fence_of;
 
     let repo_id: Option<String> = conn
         .query_row(
@@ -171,11 +172,14 @@ pub fn rebuild_fence_nodes(conn: &Connection, doc_id: &str) -> Result<()> {
         ) else {
             continue;
         };
-        let Some(fence) = named_fence_of(lang, info) else {
-            continue;
+        let fence = named_fence_of(lang, info);
+        let data = data_fence_of(lang, info);
+        let kind = match (&fence, &data) {
+            (Some(fence), _) => fence.node_kind(),
+            (None, Some(_)) => NodeKind::Data,
+            (None, None) => continue,
         };
         let raw = raw.unwrap_or_default();
-        let kind = fence.node_kind();
         let ancestors: Vec<&str> = ancestor_path
             .as_deref()
             .unwrap_or("")
@@ -194,13 +198,18 @@ pub fn rebuild_fence_nodes(conn: &Connection, doc_id: &str) -> Result<()> {
                 .unwrap_or(false);
             quote_depth += usize::from(quoted);
         }
-        let value = Some(fence_source(&raw, quote_depth));
-        let node_attrs = fence.node_attrs();
+        let source = fence_source(&raw, quote_depth);
+        let node_attrs = match (&data, &fence) {
+            (Some(d), _) => data_fence_node_attrs(d, &source),
+            (None, Some(fence)) => fence.node_attrs(),
+            (None, None) => continue,
+        };
+        let value = Some(source);
         want.push((
             node_id(doc_id, &block_id, kind.as_str(), 0),
             Some(block_id),
             kind.as_str().to_owned(),
-            Some(fence.name.to_owned()),
+            fence.map(|f| f.name.to_owned()),
             value,
             Some(0),
             Some(i64::try_from(raw.len()).unwrap_or(i64::MAX)),
@@ -210,7 +219,7 @@ pub fn rebuild_fence_nodes(conn: &Connection, doc_id: &str) -> Result<()> {
     let have: Vec<(i64, FenceNodeRow)> = {
         let mut stmt = conn.prepare_cached(
             "SELECT rowid, node_id, block_id, kind, name, value, span_start, span_end, attrs FROM nodes \
-             WHERE doc_id = ?1 AND kind IN ('md:view', 'md:named_fence')",
+             WHERE doc_id = ?1 AND kind IN ('md:view', 'md:named_fence', 'md:data')",
         )?;
         let it = stmt.query_map(params![doc_id], |r| {
             Ok((

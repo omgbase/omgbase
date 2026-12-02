@@ -1888,8 +1888,8 @@ live leaf of every live doc (`spec/search` §1.1; FTS5's `'rebuild'` would
 index the whole content table, containers included); `doc_edges` is the graph
 component's. A rebuilt deterministic table equals the maintained one row for
 row (§8 I8). The whole rebuild (`all`, not a single family) also runs the
-graph component's re-derivation of each live document's **named-fence
-nodes** (`spec/graph` §2.4: the `md:view` and `md:named_fence`
+graph component's re-derivation of each live document's **fence
+nodes** (`spec/graph` §2.4: the `md:view`, `md:named_fence` and `md:data`
 rows of `nodes`, with their `nodes_fts` entries, from the document's stored
 `code_fence` blocks): rows that already equal the derivation are left as
 they are, so on a current database the step writes nothing, and a document

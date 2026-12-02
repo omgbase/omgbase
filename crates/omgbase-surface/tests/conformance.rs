@@ -1071,6 +1071,204 @@ fn planned_equals_in_memory_over_named_fences() {
     );
 }
 
+// ---- data fences (spec/surface §1.6, 6.16) ---------------------------------------------------
+
+/// A repository whose documents hold data fences: two people with a named
+/// `employee_record` (YAML and JSON) and an unnamed fence or a frontmatter
+/// key for `team`; `/mixed.md` declares `summary` and `leads` as data fences
+/// where `/plain.md` declares `summary` as a plain named fence and `leads`
+/// as a view.
+fn data_fences_store() -> (Store, String) {
+    let mut store = Store::open_in_memory_with_capabilities(
+        Box::new(SequentialMinter::new()),
+        omgbase_store::Capabilities::standard_from_env().expect("OMGBASE_CAPABILITIES"),
+    )
+    .expect("store");
+    let repo = store.create_repo("data").expect("repo");
+    let ann = format!(
+        "---\ntype: person\n---\n# Ann\n\n{}\n{}",
+        info_fence(
+            "yaml data #employee_record",
+            "company: abc corp\nstart: 2021"
+        ),
+        info_fence(
+            "json data",
+            "{ \"team\": \"platform\", \"tags\": [\"a\", \"b\"] }"
+        ),
+    );
+    let bob = format!(
+        "---\ntype: person\nteam: platform\n---\n# Bob\n\n{}",
+        info_fence(
+            "json data #employee_record",
+            "{ \"company\": \"xyz ltd\", \"start\": 2019 }"
+        ),
+    );
+    let mixed = format!(
+        "---\ntype: mixed\n---\n# Mixed\n\n{}\n{}",
+        info_fence("yaml data #summary", "total: 3"),
+        info_fence("yaml data #leads", "count: 2"),
+    );
+    let plain = format!(
+        "---\ntype: mixed\n---\n# Plain\n\n{}\n{}",
+        info_fence("liquid #summary", "{{ total }}"),
+        info_fence("oqx view #leads", "docs { where type == \"person\" }"),
+    );
+    let docs: [(&str, &str); 4] = [
+        ("mixed.md", &mixed),
+        ("people/ann.md", &ann),
+        ("people/bob.md", &bob),
+        ("plain.md", &plain),
+    ];
+    let items: Vec<BatchItem> = docs
+        .iter()
+        .map(|(p, s)| BatchItem::observed(p, s))
+        .collect();
+    store
+        .observe_batch(&repo, &items, CORPUS_TS, &Config::default())
+        .expect("data fences corpus observed");
+    (store, repo)
+}
+
+/// A data fence's contents are `inline` property rows written at ingest, so
+/// a query on them is an ordinary property query: planned must equal
+/// in-memory, and the answers come from the properties. Port of the
+/// reference's "data fences" block.
+#[test]
+fn planned_equals_in_memory_over_data_fences() {
+    let (store, repo) = data_fences_store();
+    let queries = [
+        "docs { select _path where team == \"platform\" order by _path }",
+        "docs { select _path where type == \"person\" and team == \"platform\" order by _path }",
+        "docs { select _path where employee_record.company == \"abc corp\" }",
+        "docs { select _path where type == \"person\" and employee_record.start > 2020 }",
+        "docs { select _path, c: employee_record.company, e: employee_record, t: team where type == \"person\" order by _path }",
+        "docs { select _path where _inline.team == \"platform\" }",
+        "docs { select _path where _data.team == \"platform\" order by _path }",
+        "docs { select _path where \"a\" in tags }",
+        "docs { select _path where has(employee_record) order by _path }",
+        "docs { select _path, d: _data, i: _inline where type == \"person\" order by _path }",
+        "docs { select _path, n: _fences.employee_record._kind where type == \"person\" order by _path }",
+        "docs { select _path where summary.total == 3 }",
+        "docs { select _path, k: summary._kind, t: summary.total where type == \"mixed\" order by _path }",
+        "docs { select _path, n: leads count, c: leads.count where type == \"mixed\" order by _path }",
+        "docs { select _path where type != \"nope\" order by employee_record.start, _path }",
+        "blocks { select _path where _type == \"heading\" and _doc.team == \"platform\" order by _path }",
+        "nodes { select _path, _name where _kind == \"md:data\" order by _path }",
+        "nodes { select _path, _name where _attrs.role == \"data\" order by _path, _name }",
+    ];
+    let mut failures = Vec::new();
+    for q in queries {
+        let planned = run(&store, &repo, q, 100, None, false);
+        let memory = run(&store, &repo, q, 100, None, true);
+        let agree = match (&planned, &memory) {
+            (Ok(p), Ok(m)) => p == m,
+            (Err(p), Err(m)) => p.code == m.code && p.message == m.message,
+            _ => false,
+        };
+        if !agree {
+            failures.push(format!(
+                "{q}\n    planned:   {}\n    in-memory: {}",
+                describe(&planned),
+                describe(&memory)
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} conformance failure(s):\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+
+    let paths = |q: &str| -> Vec<String> {
+        let res = run(&store, &repo, q, 10, None, false).expect("runs");
+        res.to_json()["hits"]
+            .as_array()
+            .expect("hits")
+            .iter()
+            .map(|h| h["_path"].as_str().expect("_path").to_owned())
+            .collect()
+    };
+    assert_eq!(
+        paths("docs { select _path where team == \"platform\" order by _path }"),
+        ["/people/ann.md", "/people/bob.md"]
+    );
+    assert_eq!(
+        paths("docs { select _path where employee_record.company == \"abc corp\" }"),
+        ["/people/ann.md"]
+    );
+    assert_eq!(
+        paths("docs { select _path where summary.total == 3 }"),
+        ["/mixed.md"]
+    );
+}
+
+/// A name ONLY data fences declare does not make the planner stand aside —
+/// the properties table answers it; a name a data fence declares in one
+/// document and a view or a plain named fence declares in another still
+/// does, and so do the `_fences` handle and (in a repository that declares
+/// any other named fence) the whole `_data`.
+#[test]
+fn the_planner_plans_a_name_only_data_fences_declare() {
+    let (store, repo) = data_fences_store();
+    let planner = omgbase_surface::SqlitePlanner::new(store.conn(), &repo);
+    let plan = |q: &str| {
+        let parsed = rewrite_query(&oqx::parse_string(q).expect("parses"), 0);
+        planner.try_plan(&parsed, &[]).expect("no store error")
+    };
+    assert!(plan("docs { where type == \"person\" }").is_some());
+    assert!(plan("docs { where team == \"platform\" }").is_some());
+    assert!(
+        plan("docs { where type == \"person\" and employee_record.company == \"abc corp\" }")
+            .is_some()
+    );
+    assert!(plan("docs { select e: employee_record where type == \"person\" }").is_some());
+    assert!(plan("docs { select d: _data where type == \"person\" }").is_none());
+    assert!(plan("docs { where type == \"mixed\" and summary.total == 3 }").is_none());
+    assert!(plan("docs { select n: leads where type == \"mixed\" }").is_none());
+    assert!(plan("docs { select n: _fences.employee_record where type == \"person\" }").is_none());
+
+    // A repository whose only fences are data fences plans the whole `_data` too.
+    let mut only = Store::open_in_memory_with_capabilities(
+        Box::new(SequentialMinter::new()),
+        omgbase_store::Capabilities::standard_from_env().expect("OMGBASE_CAPABILITIES"),
+    )
+    .expect("store");
+    let only_repo = only.create_repo("only").expect("repo");
+    let doc = format!(
+        "---\ntype: person\n---\n# A\n\n{}\n{}",
+        info_fence("yaml data #rec", "k: v"),
+        info_fence("json data", "{ \"team\": \"platform\" }"),
+    );
+    only.observe_batch(
+        &only_repo,
+        &[BatchItem::observed("a.md", &doc)],
+        CORPUS_TS,
+        &Config::default(),
+    )
+    .expect("observed");
+    let planner = omgbase_surface::SqlitePlanner::new(only.conn(), &only_repo);
+    let parsed = rewrite_query(
+        &oqx::parse_string("docs { select d: _data where type == \"person\" }").expect("parses"),
+        0,
+    );
+    assert!(
+        planner
+            .try_plan(&parsed, &[])
+            .expect("no store error")
+            .is_some()
+    );
+    let q = "docs { select d: _data, r: rec, t: team where type == \"person\" }";
+    let planned = run(&only, &only_repo, q, 10, None, false).expect("runs");
+    let memory = run(&only, &only_repo, q, 10, None, true).expect("runs");
+    assert_eq!(planned, memory);
+    let hit = &planned.to_json()["hits"][0];
+    assert_eq!(hit["r"]["k"], "v");
+    assert_eq!(hit["t"], "platform");
+    assert_eq!(hit["d"]["rec"]["k"], "v");
+    assert_eq!(hit["d"]["team"], "platform");
+}
+
 /// `spec/graph` §2.4: a repository indexed before graph 3.3 holds fence nodes
 /// of the old shape until `rebuild-index` or the next ingest of each
 /// document — a view's `value` is its body with lines joined by `\n` and no

@@ -23,7 +23,7 @@ import { translatePredicate, type Target, type TranslateCtx } from "./sql/transl
 import { ALIAS, COLS, FROM, ORDER, guards } from "./sql/scan.js";
 import { REACH_THROUGH, ROOTS, TARGETS, isTargetRelationOf } from "./root-row.js";
 import { FENCE_KINDS } from "../graph/views.js";
-import { fenceNamesSql, readsViewName } from "./views.js";
+import { fenceNameSets, fenceNamesSql, readsViewName, type FenceNames } from "./views.js";
 
 // The root collection a query scans, if it is a bare `docs|blocks|nodes|links`
 // source at the root scope (else null — not a pushable shape; a nested `^docs`
@@ -192,16 +192,18 @@ export class SQLiteQueryPlanner implements QueryPlanner {
 
   // The declared fence names are the run's (`ctxOpts.views`, shared with the
   // context); a planner made without a run reads them itself, once.
-  private names: ReadonlySet<string> | null = null;
+  private names: FenceNames | null = null;
   private readsView(query: Query): boolean {
     const shared = this.ctxOpts.views;
     let names = shared ? shared.names : this.names;
     if (names === null) {
       const g = guards("nodes", this.repoId);
-      names = new Set((this.store.db.prepare(fenceNamesSql(FROM.nodes, g.sql)).all(...g.params, ...FENCE_KINDS) as { name: string }[]).map((r) => r.name));
+      names = fenceNameSets(this.store.db.prepare(fenceNamesSql(FROM.nodes, g.sql)).all(...g.params, ...FENCE_KINDS) as { name: string; kind: string; attrs: string | null }[]);
       if (shared) shared.names = names;
       else this.names = names;
     }
-    return readsViewName(query, names);
+    // A name only data fences declare is a property (§1.6 "Data fences"): the
+    // planner stands aside for the names a fence answers at read time alone.
+    return readsViewName(query, names.contributing);
   }
 }

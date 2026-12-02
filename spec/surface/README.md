@@ -175,10 +175,20 @@ The differential (every corpus-backed query case run planned and in-memory)
 proves each decline: `query-errors::planned-*` and the `planned-*` cases of
 `query-blocks.json` / `query-docs.json` pin the shapes above.
 
-**Named fences (6.9 views, 6.12 every named fence; §1.6).** A bare name some
-document declares as a named fence is answered by that fence — a view's
-query result, any other fence's node — merged with the authored values,
-never by the `properties` table alone; and a view read may raise. So a query
+**Named fences (6.9 views, 6.12 every named fence, 6.16 data fences; §1.6).**
+A bare name some document declares as a named fence is answered by that
+fence — a view's query result, any other fence's node — merged with the
+authored values, never by the `properties` table alone; and a view read may
+raise. **A data fence is the exception** (6.16): it answers nothing at read
+time — its contents are `properties` rows — so the **declared fence names**
+of this rule are the names **at least one fence that is not a data fence**
+declares. A name only data fences declare (`employee_record` on documents
+that each hold a `yaml data #employee_record`) is an ordinary property name:
+it is planned, pushed down and indexed like any other
+(`data-fences::filter-named-member`, `::filter-unnamed-key`); a name a data
+fence declares in one document and a view or a plain named fence declares in
+another is a declared fence name and declines
+(`data-fences::filter-name-shared-with-a-plain-fence`). So a query
 that reads **any declared fence name, or the `_views` or `_fences` handle,
 anywhere** (a bare name, a `^` name or a member, at any depth, whatever row
 it is read from) is declined **whole**, and the store index (`index_for`)
@@ -194,12 +204,13 @@ bare name does (`named-fences::data-read-of-a-fence-name-beside-a-pushable-conju
 still the property read; and **the whole `_data`** — every `_data` that is
 not the receiver of a `.name` or a string key: `entries(_data)`, a projected
 `_data`, `_data != null`, a block over it — holds every named fence of its
-document, so in a repository that declares any named fence a query that
-reads it anywhere is declined whole too. No index is offered for a path
+document, so in a repository that declares any named fence (one that is not
+a data fence) a query that reads it anywhere is declined whole too. No index is offered for a path
 through `_data` (a two-segment path never has one). The set of declared
 names is read once per run (one statement over the `md:view` and
-`md:named_fence` nodes of live documents, `idx_nodes_kind`), shared by the
-planner and the context. The rule is conservative — a block attribute that
+`md:named_fence` nodes of live documents, `idx_nodes_kind`, each
+declaration judged by the (language, role) dispatch of `spec/graph` §2.1),
+shared by the planner and the context. The rule is conservative — a block attribute that
 happens to share a fence's name declines too — and never wrong; `views.json`
 and `named-fences.json` run every case planned and in memory.
 The block attributes `_name` and `_source` are never translated: a conjunct
@@ -349,7 +360,10 @@ A document has three *source handles*, all engine names: `_data` — **the
 document's data, whatever produced it**: the authored values (frontmatter +
 inline by the property rule below) merged with the document's **named
 fences** (§1.6) — and `_frontmatter` and `_inline` (one authored source
-each). **`_data.<k>` reads exactly what the bare `<k>` reads, for every
+each). **`_inline` is everything authored as data in the body**: the `key::
+value` fields and (6.16) the contents of the document's **data fences** —
+`yaml data` / `json data` code fences, named or not (§1.6 "Data fences";
+`spec/properties` §3.5) — in document order. **`_data.<k>` reads exactly what the bare `<k>` reads, for every
 name, with no exception**: the authored values first (frontmatter, then
 inline), then each fence named `<k>` in document order — a view contributes
 its value, any other named fence its node — one contribution alone being
@@ -358,10 +372,11 @@ So **`_data.<k>` ≡ `<k>`**. A fourth handle, **`_views`** (6.9), reads the
 values of the views the document declares and nothing authored, and a
 fifth, **`_fences`** (6.15), its named fences as nodes, views included,
 evaluating nothing (§1.6). So the handles on a docs row are: `_frontmatter`
-and `_inline` (authored, one source each); `_views` (evaluated view
-values); `_fences` (fence nodes by name, never evaluated); `_data` and the
+and `_inline` (authored, one source each — a data fence's values are under
+`_inline`); `_views` (evaluated view values); `_fences` (fence nodes by
+name, never evaluated — a named data fence's node included); `_data` and the
 bare names (everything merged: authored values, view values, the nodes of
-the fences that are not views). The source handles are the one way to an authored key
+the fences that are neither views nor data fences). The source handles are the one way to an authored key
 that itself begins with `_` (`_data._x` reads the author's `_x:` key, which the
 bare `_x` would judge as an engine name, §1.5) and the spelling that says
 "the document's data" out loud where a reader might wonder (`_data.title`);
@@ -485,7 +500,9 @@ receiver of a block (`_data { type }`) — is the whole bag, and reading it
 **produces every view the document declares**, where it is read: a view that
 does not parse or raises makes that read raise, naming the view (§1.6
 "Errors"), and a document that declares no view costs what it did. A named
-fence that is not a view is in the bag as its node and evaluates nothing. A
+fence that is not a view is in the bag as its node and evaluates nothing —
+except a data fence (6.16), which is in the bag as the properties it
+authored and adds no key of its own. A
 `yaml` / `json` document has no fences, so its `_data` is its document value,
 unchanged. `_frontmatter` and `_inline` never produce a view.
 `_views` is the fourth handle and `_fences` the fifth (§1.6). Any
@@ -1288,7 +1305,7 @@ truths, the closed-kind errors, the loud engine-name error, `hints` on every
 result shape; the 5.0 case `unknown-engine-name-is-loud`); the moved cases of
 4.6 are listed in §9.
 
-### 1.6 Named fences and views (6.9 views, 6.12 named fences, 6.15 fences as nodes)
+### 1.6 Named fences and views (6.9 views, 6.12 named fences, 6.15 fences as nodes, 6.16 data fences)
 
 A fenced code block whose info string is `<language> #<name>` or
 `<language> <role> #<name>` is a **named fence**: an addressable part of its
@@ -1302,7 +1319,10 @@ cannot be named. The declaration is a projected node (`spec/graph` §2.1):
 `md:view` for a view, `md:named_fence` for every other named fence. **Only
 the pair `oqx view` evaluates** (a view, below): every other named fence — a
 role or none, `view` on another language included — is inert, and reading it
-runs nothing.
+runs nothing. Two pairs are **data fences** (6.16, below) — `yaml data` and
+`json data`: their contents are the document's properties, written when the
+document is ingested, so they too run nothing when read, and their name
+reads as the data rather than as the node.
 
 ````markdown
 # Sales package one
@@ -1373,8 +1393,10 @@ follow:
   declaring fences' pre-order rank), **each contributing by its role**: a
   **view** contributes its evaluated value — a list of rows is spliced in
   flat, any other value (a `count`, an `exists`, a `first`) is one element —
-  and **every other named fence contributes its node** (the `md:named_fence`
-  node row), one element;
+  a **data fence contributes nothing here** (6.16: its parsed value is
+  already among the authored values, as `inline` properties), and **every
+  other named fence contributes its node** (the `md:named_fence` node row),
+  one element;
 - **one contribution alone is that value itself**, not a one-element list: a
   name only one ordinary fence defines reads as **the node**, a name only
   one view defines as the view's value; two or more contributions are **one
@@ -1481,6 +1503,172 @@ node's names under `_fences`), the planner and index rules (planned =
 in-memory on every case) — and by `reads::named-fences` (the serialization
 of a node in value position, a revision, a renamed fence, a moved document,
 an un-named fence, a deleted document).
+
+#### Data fences (6.16)
+
+A fence in the **`data` role** holds authored structured data in YAML or
+JSON, and **its contents are properties of the document**: a visible way to
+author properties, as frontmatter and inline fields are. (A view is derived
+by running a query against the repository; a data fence is the data
+itself.) The role is explicit — the language word exactly `yaml` or `json`
+and the role word exactly `data`:
+
+````markdown
+```yaml data #employee_record
+company: abc corp
+start: 2021
+```
+
+```json data
+{ "team": "platform", "tags": ["a", "b"] }
+```
+````
+
+```
+docs { select _path, company: employee_record.company, team where type == "person" }
+docs { select _path where employee_record.company == "abc corp" and team == "platform" }
+nodes { select _path, _name, error: _attrs.error where has(_attrs.error) }
+nodes { select _path, _value where _kind == "md:data" }
+```
+
+- **A named data fence nests under its name** (`yaml data #<name>`, `json
+  data #<name>`): its parsed value is the value of the property `<name>`.
+  `employee_record` is the object, `employee_record.company` is `"abc
+  corp"`, `$it.employee_record.company` and `_data.employee_record.company`
+  the same (`data-fences::named-fence-nests-under-its-name`,
+  `::it-reads-the-same`). A value that is a scalar or a list is the scalar
+  or the list (`::named-scalar-and-list`).
+- **An unnamed data fence weaves its top-level keys into the document**
+  (`yaml data`, `json data`): `team` is `"platform"`, `_data.team` the same
+  (`data-fences::unnamed-fence-weaves-its-top-level-keys`). An unnamed fence
+  whose contents are not a mapping contributes nothing.
+- **Nothing else is a data fence.** `yaml #config` is an inert named fence
+  (its name reads as its node); so are `yml data #x`, `yaml Data #x` and
+  `toml data #x`; `yaml data  #x` (two spaces), `yaml data extra #x` and a
+  plain `yaml` fence are unnamed fences and nothing at all
+  (`data-fences::near-misses-are-not-data`, `::near-misses-carry-no-error`).
+
+**The values are properties** (`spec/properties` §3.5 is the rule): parsed
+when the document is ingested — strict YAML (the first document of the
+stream, YAML 1.2 core schema) or strict JSON over the fence's `_source` —
+typed and flattened exactly as frontmatter values are, and stored as
+**`inline`** property rows anchored to the fence's block. Nothing is
+evaluated when a query runs. So everything a property does, a data fence's
+value does:
+
+- it **reads through `_inline`** — `_inline.employee_record`,
+  `_inline.team`, `entries(_inline)` — never through `_frontmatter`, and it
+  is in `_data` and under the bare name by the property rule
+  (`data-fences::inline-handle-holds-the-data-fences`,
+  `::frontmatter-handle-holds-none`, `::data-handle-is-the-merged-bag`,
+  `::data-entries`, `::inline-entries`);
+- it **filters, orders and groups like any property, planned and pushed
+  down** (§1 "Named fences": a name only data fences declare is no declared
+  fence name) — `where team == "platform"`, `where employee_record.company
+  == "abc corp"`, `order by level` (`data-fences::filter-*`,
+  `::group-by-a-data-fence-key`, `::order-by-a-data-fence-key`);
+- it **merges by the property rule** with every other value of its key:
+  frontmatter first, then the inline values in document order — `key::
+  value` fields and data fences interleaved by the position of their blocks.
+  A key that frontmatter and a data fence both define is the list of both
+  (`data-fences::collision-frontmatter-and-data-fence`,
+  `::collision-lists-concatenate`); a field before a fence, the fence, and a
+  field after it read in that order
+  (`::collision-inline-fields-around-a-fence`); two unnamed fences defining
+  one key, and a named fence `x` beside an unnamed fence's top-level `x`,
+  are both values (`::collision-two-unnamed-fences`,
+  `::collision-named-fence-and-top-level-key`); a frontmatter nested map and
+  a named data fence of the same name are **one object** — the sub-keys of
+  both, and a sub-key both define the list of both, frontmatter first
+  (`::collision-frontmatter-map-and-named-fence`);
+- it is read **across documents** as a member of the resolved row
+  (`@"/people/ann.md".employee_record.company`;
+  `data-fences::cross-document-read`) and through the reach-throughs
+  (`_doc.team`); a name with a hyphen is read with the string key —
+  `$it["my-record"].company`, `_data["my-record"]`, `_inline["my-record"]`
+  (`::hyphenated-name-by-string-key`);
+- the **names pass** (§1.5) knows its keys as authored properties and needs
+  no special case: a key no document carries is hinted as any other
+  (`data-fences::unknown-key-is-hinted`).
+
+**The nodes** (`spec/graph` §2.1):
+
+- A **named** data fence is a named fence. It keeps its `md:named_fence`
+  node — `_name`, `_attrs.lang`, `_attrs.role` `"data"`, `_value` its text,
+  `_block` the fence — and it is in **`_fences`**: `_fences.employee_record`
+  is the node, `_fences.employee_record._value` the text as written. But in
+  the dispatch that decides what a fence contributes to the bare name and to
+  `_data`, the pairs (`yaml`, `data`) and (`json`, `data`) contribute
+  **nothing**, because the properties already carry the value. So
+  **`employee_record` is the parsed value, `_fences.employee_record` is the
+  node, and the two never mix**: the bare name is one object, not a list
+  holding the node; `entries(_data)` lists the name once
+  (`data-fences::fences-handle-holds-the-named-fence-node`,
+  `::value-and-node-never-mix`, `::node-reaches-its-block`). What follows
+  `_fences.<name>` is judged as a node's names
+  (`::fences-member-is-judged-as-a-node`,
+  `::fences-member-bare-name-is-a-node-scope`). It is no view: `_views` does
+  not hold it (`::views-handle-holds-none`).
+- An **unnamed** data fence has no name, so it is not in `_fences`. Its node
+  is of the kind **`md:data`** — no `_name`, `_attrs.lang`, `_attrs.role`
+  `"data"`, `_value` its text, `_block` the fence — so `nodes { _kind ==
+  "md:data" }` lists every unnamed data fence
+  (`data-fences::discovery-unnamed-data-fences`).
+- **A named data fence is found as data without knowing its name** by its
+  role and language on the node it already has — `nodes { _kind ==
+  "md:named_fence" and _attrs.role == "data" and _attrs.lang in ("yaml",
+  "json") }`; there is no second node for it. (The role alone would also
+  list an inert `toml data #x`.) Both conditions over both kinds list every
+  data fence (`data-fences::discovery-named-data-fences`,
+  `::discovery-every-data-fence`).
+- A name a data fence declares on one document may be a view or a plain
+  named fence on another: each document reads its own — the parsed value
+  here, the node or the view's value there
+  (`data-fences::name-declared-by-data-here-and-plain-there`,
+  `::name-declared-by-data-here-and-a-view-there`). A data fence and a plain
+  named fence of one name **in one document** read by the collision rule:
+  the authored value (the data) first, then the plain fence's node
+  (`::data-fence-and-plain-fence-of-one-name-in-one-document`).
+
+**The diagnostic.** A data fence that contributes no properties says why on
+its node, as **`_attrs.error`**: `"does not parse as YAML"`, `"does not
+parse as JSON"`, or — an unnamed fence whose contents are a list, a scalar
+or empty — `"not a mapping"`. `nodes { where has(_attrs.error) }` (or `where
+_attrs.error`) finds them all; the attribute is absent on a fence that
+contributes. The fence's text stays readable through the node (`_value`)
+and the block (`_source`, `_raw`), and its name — having no property — is
+hinted as an unknown name when read bare, where `_fences.<name>` reads it
+(`data-fences::broken-fences-contribute-nothing`,
+`::broken-fence-text-stays-readable`, `::diagnostics-by-attrs-error`,
+`::diagnostics-where-attrs-error`, `::diagnostics-by-message`,
+`::broken-fence-name-is-no-property`). This attribute is the diagnostic:
+`omg doctor` checks store invariants and reports nothing about a fence's
+contents.
+
+**Writes.** A data fence is edited as its block is (`set markdown`, an
+`insert`, a `remove`); the properties are re-derived in the commit that
+writes the block, so a query on the fence's keys sees them at once. The
+frontmatter effects — `set` / `unset` `_frontmatter.<key>` — write the
+frontmatter fence and never a data fence: setting a key a data fence also
+defines makes the key the list of both, and leaves the fence's bytes as
+they were. A document ingested by an engine before 6.16 gains its data
+fences' properties the next time it is ingested; `rebuild-index` re-derives
+the nodes (`md:data`, `_attrs.error`), not the properties (`spec/graph`
+§2.4). A `yaml` or `json` document has no fences and is unaffected.
+
+Pinned by `data-fences.json` (§6) — YAML and JSON, named and unnamed; nested
+maps, lists, scalars, numbers, booleans, null and a range; a named scalar, a
+named list, a named list of mappings, an empty mapping, an empty fence; an
+unnamed list, scalar and empty fence; malformed YAML and JSON with their
+`_attrs.error`; a multi-document stream; every near-miss info string; a
+fence in a list item and in a blockquote; a hyphenated name through the
+string key; every collision; `_inline`, `_frontmatter`, `_data`, the bare
+name, `_fences` and `_views` each showing its own; the cross-document read;
+the filters, an order and a grouping, planned = in-memory on every case; the
+names rules — and by `reads::data-fences` (an `apply` that inserts a data
+fence and a query on its key in the next call, an edit, an edit into text
+that does not parse, the frontmatter effects beside a data fence, a role
+dropped on the file side, the block removed).
 
 #### Views
 
@@ -2756,6 +2944,15 @@ necessary.
   colliding with an authored key — are read through the string key on the
   handles, on the row and across documents (§1.8).
   `reads::named-fences` is the script half.
+- **`data-fences.json`** (6.16; §1.6 "Data fences"): a query suite over
+  **its own corpus**, as `views.json` is (three people — two holding a named
+  `employee_record` data fence, one in YAML and one in JSON, and an unnamed
+  fence, the third authoring the same keys in frontmatter; a document of
+  value shapes; one of fences that contribute nothing; one of near-miss info
+  strings; one of fences in a list item and a blockquote and a hyphenated
+  name; one of collisions; and two documents that declare the same names as
+  a data fence in one and a plain named fence or a view in the other). Every
+  case runs planned and in memory. `reads::data-fences` is the script half.
 - **`deref.json`** (6.10, §1.7): a query suite over **its own corpus**, as
   `views.json` is (two companies — one with headings, a repeated heading,
   anchors and a view — two jobs, four people whose `customer` and `jobs`
@@ -3664,6 +3861,32 @@ both and runs both harnesses.
 
 ## Decisions
 
+- 2026-12-01, surface 6.16 (`spec/properties` 2.1, `spec/graph` 3.4): **data
+  fences** (§1.6). A fence in the `data` role — `yaml data` / `json data`,
+  named or not — holds authored data, and its contents are the document's
+  properties: a named fence nests under its name, an unnamed one weaves its
+  top-level keys into the document, an unnamed fence that is not a mapping
+  contributes nothing. The values are produced at ingest through the
+  properties pipeline and read through `_inline` — no new source handle, no
+  store change, nothing evaluated at read time — so they filter, order,
+  group, push down and index as every property does. In the fence dispatch
+  the two pairs contribute nothing to the bare name and `_data`; a named data
+  fence stays a named fence (in `_fences`, as its `md:named_fence` node), and
+  an unnamed one is an `md:data` node. A fence that contributes nothing
+  carries `_attrs.error`. **The declared fence names** the planner and the
+  store index stand aside for are now the names a fence that is not a data
+  fence declares: a name only data fences declare is planned. **One read
+  rule was made to say what it already said**: the values of one key are
+  read frontmatter first, then inline, each in `ord` order, and a nested
+  object rebuilt from dotted keys values each leaf by that same rule (one
+  scalar row the scalar, otherwise the list). Both engines ordered the rows
+  of a key by `ord` alone, so a frontmatter value and an inline value of one
+  key came out in storage order (inline first), and a nested leaf with
+  several rows read as its last row (`meta: { tags: [a, b] }` read
+  `meta.tags` as `"b"`); no fixture pinned either, and
+  `data-fences::collision-*` and `::nested-maps-and-typing` pin the rule
+  now. No existing fixture moved. Fixtures: `data-fences.json` (67 cases,
+  its own corpus), `reads::data-fences`. Additive: a minor.
 - 2026-12-01, surface 6.14 (`spec/oqx` 0.34): **a `$key` a block assigns
   stays with the record** (§1.1, §1.6, §1.8). The language's identity rule
   gained a step between the host's identity and the structural value: a

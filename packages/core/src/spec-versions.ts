@@ -15,12 +15,12 @@ export const SPEC_VERSIONS = {
   format: "0.2",
   reconcile: "2.3",
   store: "18.0",
-  properties: "2.0",
-  graph: "3.3",
+  properties: "2.1",
+  graph: "3.4",
   search: "3.0",
   mutate: "4.5",
   sync: "4.6",
-  surface: "6.15",
+  surface: "6.16",
   cli: "5.7",
 } as const;
 
