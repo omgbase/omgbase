@@ -1645,6 +1645,32 @@ hinted as an unknown name when read bare, where `_fences.<name>` reads it
 `omg doctor` checks store invariants and reports nothing about a fence's
 contents.
 
+**References are links (6.17).** A value a data fence contributes that is
+a reference — a string that is exactly `[[…]]` or that starts with `/`, the
+frontmatter value rule (`spec/graph` §3.1) — is a link, exactly as the same
+value in frontmatter is. It is a row of the `links` root and of the
+document's `_out_links`, the fence block's `_out_links` and the target's
+`_in_links`, and `follow` crosses it. The row's `_field` and `_predicate`
+are the **property key** the value is read by (`project.lead` under a named
+fence, dotted for a nested mapping, the list's key for an element of a
+list), its `_provenance` is `"inline_field"` and its `_block_id` is the
+fence's block — where a frontmatter link's `_provenance` is `"frontmatter"`
+and its `_block_id` null. A dangling target is a link with no `_dst_path`;
+a fence that contributes no properties asserts no link
+(`data-fence-links::links-root-lists-the-fence-edges`,
+`::links-filtered-by-field`, `::links-by-provenance-beside-frontmatter`,
+`::out-links-of-the-document`, `::in-links-of-the-target`,
+`::out-links-of-the-fence-block`, `::follow-out-links-from-the-fence`,
+`::a-broken-fence-asserts-no-link`). **`refs(<key>)` over a data-fence
+property** is `refs` over any property (§1.3): a path value, or a list of
+them, resolves to its documents, as the frontmatter property of the same
+shape does; a `[[…]]` value is not a path and resolves to nothing — in a
+fence as in frontmatter — and is followed through its link
+(`data-fence-links::refs-over-a-path-value`, `::refs-over-a-list`,
+`::refs-over-a-wikilink-value-resolves-nothing`,
+`::refs-over-a-dangling-value`). A move of the target rewrites the value in
+the fence (`spec/mutate` §6).
+
 **Writes.** A data fence is edited as its block is (`set markdown`, an
 `insert`, a `remove`); the properties are re-derived in the commit that
 writes the block, so a query on the fence's keys sees them at once. The
@@ -2953,6 +2979,13 @@ necessary.
   name; one of collisions; and two documents that declare the same names as
   a data fence in one and a plain named fence or a view in the other). Every
   case runs planned and in memory. `reads::data-fences` is the script half.
+- **`data-fence-links.json`** (6.17; §1.6 "References are links"): a query
+  suite over **its own corpus**, as `views.json` is (two people; a plan
+  whose named YAML fence and unnamed JSON fence hold references — a
+  wikilink, root paths, a list, a nested key, a dangling path; a plan
+  authoring the same keys in frontmatter; a plan whose fence does not
+  parse). Its cases read the links (`links`, `_out_links`, `_in_links`,
+  `follow`) and `refs(<key>)` beside the frontmatter twin.
 - **`deref.json`** (6.10, §1.7): a query suite over **its own corpus**, as
   `views.json` is (two companies — one with headings, a repeated heading,
   anchors and a view — two jobs, four people whose `customer` and `jobs`
@@ -3861,6 +3894,18 @@ both and runs both harnesses.
 
 ## Decisions
 
+- 2026-12-02, surface 6.17 (`spec/graph` 3.5, `spec/mutate` 4.6): **a
+  reference in a data fence is a link** (§1.6). The graph layer asserts an
+  edge for every data-fence value that is a reference by the frontmatter
+  value rule, on the fence's block, under the property key, with the
+  `inline_field` provenance. Nothing in the query binding changed: the row
+  is an `edges` row like any other, so `links`, `_out_links`, `_in_links`,
+  `follow` and `has_edge` see it, and `refs(<key>)` reads the property as
+  it reads any. `docs_move` rewrites the value in the fence. The `version`
+  tool's `specs` moved with the three versions, and the `query_syntax`
+  manual gained the sentence. Fixtures: `data-fence-links.json` (12 cases,
+  its own corpus); `reads::query-syntax` and `examples::ladders` moved with
+  the manual text. Additive: a minor.
 - 2026-12-01, surface 6.16 (`spec/properties` 2.1, `spec/graph` 3.4): **data
   fences** (§1.6). A fence in the `data` role — `yaml data` / `json data`,
   named or not — holds authored data, and its contents are the document's

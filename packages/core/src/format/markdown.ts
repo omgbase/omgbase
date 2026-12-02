@@ -4,7 +4,7 @@ import { AdapterCapability, type FormatAdapter, type AdapterEdge, type Projected
 import type { BlockTree, RawBlock } from "../core/parse/types.js";
 import { parseTree, assertFullCoverage } from "../core/parse/tree.js";
 import { render } from "../core/parse/render.js";
-import { extractFromBlock, extractFromFrontmatter, ownText, scanText, INLINE_FIELD_BRACKETED, INLINE_FIELD_LINE, type ExtractedEdge } from "../graph/extract.js";
+import { extractFromBlock, extractFromDataFence, extractFromFrontmatter, ownText, scanText, INLINE_FIELD_BRACKETED, INLINE_FIELD_LINE, type ExtractedEdge } from "../graph/extract.js";
 import { DATA_KIND, dataFence, fenceNodeAttrs, fenceNodeKind, fenceSource, namedFence } from "../graph/views.js";
 import { dataFenceValue } from "../core/data-fences.js";
 
@@ -59,15 +59,20 @@ export const markdownAdapter: FormatAdapter = {
     // on), mirroring projectNodes; a block-grain edge without it is useless, so
     // fall back to "" only for the pre-identity callers. extractFromBlock
     // returns [] for link-free blocks, so no per-block gate is needed.
-    const walk = (list: RawBlock[]): void => {
+    //
+    // A data fence (spec/graph §3.1, 3.5) is the one `code_fence` that asserts
+    // edges: the values it contributes as properties are relations by the
+    // frontmatter value rule, on the fence's own block.
+    const walk = (list: RawBlock[], quoteDepth: number): void => {
       for (const block of list) {
-        for (const e of extractFromBlock(block.blockId ?? "", block.type, ownText(block))) {
-          edges.push(toAdapterEdge(e));
-        }
-        if (block.children.length > 0) walk(block.children);
+        const found = block.type === "code_fence"
+          ? extractFromDataFence(block.blockId ?? "", block.attrs, block.raw, quoteDepth)
+          : extractFromBlock(block.blockId ?? "", block.type, ownText(block));
+        for (const e of found) edges.push(toAdapterEdge(e));
+        if (block.children.length > 0) walk(block.children, block.type === "blockquote" ? quoteDepth + 1 : quoteDepth);
       }
     };
-    walk(blocks);
+    walk(blocks, 0);
     if (metadata) {
       for (const e of extractFromFrontmatter(metadata)) edges.push(toAdapterEdge(e));
     }

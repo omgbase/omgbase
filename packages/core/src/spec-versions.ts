@@ -16,11 +16,11 @@ export const SPEC_VERSIONS = {
   reconcile: "2.3",
   store: "18.0",
   properties: "2.1",
-  graph: "3.4",
+  graph: "3.5",
   search: "3.0",
-  mutate: "4.5",
+  mutate: "4.6",
   sync: "4.6",
-  surface: "6.16",
+  surface: "6.17",
   cli: "5.7",
 } as const;
 

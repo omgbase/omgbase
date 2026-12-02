@@ -7,7 +7,10 @@ use std::fmt;
 use std::sync::LazyLock;
 
 use omgbase_format::BlockKind;
-use omgbase_properties::{DocBlock, Mapping, Value, own_text};
+use omgbase_properties::{
+    DataFence, DocBlock, Mapping, Value, ValueType, data_fence, data_fence_mapping, fence_source,
+    flatten_frontmatter, own_text,
+};
 use regex::Regex;
 
 use crate::mask::mask_code_bytes;
@@ -314,11 +317,7 @@ pub fn extract_frontmatter_edges(fm: &Mapping) -> Vec<EdgeDescriptor> {
         let Value::String(s) = value else {
             return;
         };
-        let dest = if let Some(w) = WHOLE_WIKILINK.captures(s) {
-            w.get(1).expect("group").as_str()
-        } else if s.starts_with('/') {
-            s.as_str()
-        } else {
+        let Some(dest) = relation_dest(s) else {
             return;
         };
         let c = classify(dest);
@@ -345,22 +344,117 @@ pub fn extract_frontmatter_edges(fm: &Mapping) -> Vec<EdgeDescriptor> {
     edges
 }
 
+/// §3.1, the value rule of a relation held by a property — frontmatter and
+/// data fences alike: a string that is exactly `[[…]]` names its inner text,
+/// a string that starts with `/` names itself; anything else is no relation.
+#[must_use]
+pub fn relation_dest(value: &str) -> Option<&str> {
+    if let Some(w) = WHOLE_WIKILINK.captures(value) {
+        Some(w.get(1).expect("group").as_str())
+    } else if value.starts_with('/') {
+        Some(value)
+    } else {
+        None
+    }
+}
+
+/// One relation a data fence asserts (§3.1): the property key that holds
+/// it, the string value as the parser produced it, the destination it names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DataFenceRelation {
+    pub key: String,
+    pub value: String,
+    pub dest: String,
+}
+
+/// §3.1: the relations of a data fence — its property rows (`spec/properties`
+/// §3.5: the fence's mapping flattened, so a named fence's keys carry the
+/// `<name>.` prefix, a nested mapping's are dotted and a list's elements
+/// share the list's key), in row order, each `string` row whose value names
+/// a destination by [`relation_dest`]. A fence that does not parse and an
+/// unnamed fence that is not a mapping have no rows, hence no relations.
+/// `raw` is the fence block's raw, `quote_depth` its `blockquote` ancestors.
+#[must_use]
+pub fn data_fence_relations(
+    fence: &DataFence<'_>,
+    raw: &str,
+    quote_depth: usize,
+) -> Vec<DataFenceRelation> {
+    let Ok(mapping) = data_fence_mapping(fence, &fence_source(raw, quote_depth)) else {
+        return Vec::new();
+    };
+    flatten_frontmatter(&mapping)
+        .into_iter()
+        .filter(|row| row.typed.ty == ValueType::String)
+        .filter_map(|row| {
+            let value = row.typed.val_text?;
+            let dest = relation_dest(&value)?.to_owned();
+            Some(DataFenceRelation {
+                key: row.key,
+                value,
+                dest,
+            })
+        })
+        .collect()
+}
+
+/// §3.1: the edges a data fence block asserts — one per relation,
+/// `src_block` the fence's block, `src_field = predicate` = the property key
+/// (case preserved), `provenance = inline_field`: a relation authored in the
+/// body, as an inline field's is.
+#[must_use]
+pub fn extract_data_fence_edges(
+    block_id: &str,
+    fence: &DataFence<'_>,
+    raw: &str,
+    quote_depth: usize,
+) -> Vec<EdgeDescriptor> {
+    data_fence_relations(fence, raw, quote_depth)
+        .into_iter()
+        .map(|r| {
+            let c = classify(&r.dest);
+            EdgeDescriptor {
+                src_block: Some(block_id.to_owned()),
+                src_field: Some(r.key.clone()),
+                predicate: r.key,
+                dst_kind: c.dst_kind,
+                target: c.target,
+                anchor: c.anchor,
+                provenance: Provenance::InlineField,
+            }
+        })
+        .collect()
+}
+
 /// §3.1 extraction order for a document: every block in pre-order (each
 /// block's steps 1–4 over its own text, so a link in a list item is the
-/// item's edge only — 1.1), then the frontmatter entries.
+/// item's edge only — 1.1; a data fence's relations, 3.5), then the
+/// frontmatter entries.
 #[must_use]
 pub fn extract_doc_edges(
     blocks: &[DocBlock<'_>],
     frontmatter: Option<&Mapping>,
 ) -> Vec<EdgeDescriptor> {
-    fn walk(blocks: &[DocBlock<'_>], out: &mut Vec<EdgeDescriptor>) {
+    fn walk(blocks: &[DocBlock<'_>], quote_depth: usize, out: &mut Vec<EdgeDescriptor>) {
         for b in blocks {
-            out.extend(extract_block_edges(b.block_id, b.kind, &own_text(b)));
-            walk(&b.children, out);
+            if b.kind == BlockKind::CodeFence {
+                if let Some(fence) = data_fence(b.attrs) {
+                    out.extend(extract_data_fence_edges(
+                        b.block_id,
+                        &fence,
+                        b.raw,
+                        quote_depth,
+                    ));
+                }
+            } else {
+                out.extend(extract_block_edges(b.block_id, b.kind, &own_text(b)));
+            }
+            let inner = quote_depth + usize::from(b.kind == BlockKind::Blockquote);
+            walk(&b.children, inner, out);
         }
     }
     let mut out = Vec::new();
-    walk(blocks, &mut out);
+    walk(blocks, 0, &mut out);
     if let Some(fm) = frontmatter {
         out.extend(extract_frontmatter_edges(fm));
     }

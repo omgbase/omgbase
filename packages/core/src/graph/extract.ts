@@ -17,6 +17,10 @@
 // block that contains it), never also to the list; and the inline-field line
 // form admits a list marker and a task checkbox (`- key:: v`, `- [ ] due:: x`).
 
+import { dataFenceValue } from "../core/data-fences.js";
+import { dataFence, fenceSource } from "../core/fences.js";
+import { flattenFrontmatter } from "../core/store/properties.js";
+
 export const EXTRACTION_VERSION = "x2";
 
 export type DstKind = "document" | "block" | "external";
@@ -287,16 +291,23 @@ export function extractFromBlock(blockId: string, blockType: string, rawInput: s
 
 // --- frontmatter relation fields --------------------------------------------
 
+/** The destination a property value names, when it is a relation (spec/graph
+ *  §3.1): a string that is exactly `[[…]]` names its inner text, a string that
+ *  starts with `/` names itself; anything else is no relation. The ONE value
+ *  rule of frontmatter relations and data-fence relations. */
+export function relationDest(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const wl = /^\[\[([^\]]+)\]\]$/.exec(value);
+  if (wl) return wl[1]!;
+  return value.startsWith("/") ? value : null;
+}
+
 // Repo-path or wikilink values under a frontmatter key → doc-grain edges.
 export function extractFromFrontmatter(fm: Record<string, unknown>): ExtractedEdge[] {
   const edges: ExtractedEdge[] = [];
   const consider = (key: string, value: unknown): void => {
-    if (typeof value !== "string") return;
-    let dest: string | null = null;
-    const wl = /^\[\[([^\]]+)\]\]$/.exec(value);
-    if (wl) dest = wl[1]!;
-    else if (value.startsWith("/")) dest = value;
-    if (!dest) return;
+    const dest = relationDest(value);
+    if (dest === null) return;
     const c = classifyTarget(dest);
     edges.push({ srcBlock: null, srcField: key, predicate: key, dstKind: c.dstKind, target: c.target, anchor: c.anchor, provenance: "frontmatter" });
   };
@@ -305,4 +316,50 @@ export function extractFromFrontmatter(fm: Record<string, unknown>): ExtractedEd
     else consider(key, value);
   }
   return edges;
+}
+
+// --- data-fence relations (spec/graph §3.1, 3.5) ------------------------------
+
+/** One relation a data fence asserts: the property key that holds it, the
+ *  string value as the parser produced it, and the destination it names. */
+export interface DataFenceRelation {
+  key: string;
+  value: string;
+  dest: string;
+}
+
+/**
+ * The relations of a data fence (spec/graph §3.1): its property rows
+ * (spec/properties §3.5 — the fence's mapping flattened, so a named fence's
+ * keys carry the `<name>.` prefix, a nested mapping's are dotted and a list's
+ * elements share the list's key), in row order, each `string` row whose value
+ * names a destination by the frontmatter value rule. A block that is not a
+ * data fence, a fence that does not parse and an unnamed fence that is not a
+ * mapping have no rows, hence no relations. `quoteDepth` is the number of
+ * `blockquote` ancestors of the block (the fence's contents drop their
+ * markers).
+ */
+export function dataFenceRelations(attrs: Record<string, unknown>, raw: string, quoteDepth: number): DataFenceRelation[] {
+  const fence = dataFence(attrs);
+  if (fence === null) return [];
+  const data = dataFenceValue(fence, fenceSource(raw, quoteDepth));
+  if (data.mapping === undefined) return [];
+  const out: DataFenceRelation[] = [];
+  for (const r of flattenFrontmatter(data.mapping)) {
+    if (r.type !== "string" || r.valText === null) continue;
+    const dest = relationDest(r.valText);
+    if (dest !== null) out.push({ key: r.key, value: r.valText, dest });
+  }
+  return out;
+}
+
+/** The edges a data fence block asserts (spec/graph §3.1): one per relation,
+ *  `src_block` the fence's block, `src_field = predicate` = the property key
+ *  (case preserved), `provenance = inline_field` — a relation authored in the
+ *  body, as an inline field's is. */
+export function extractFromDataFence(blockId: string, attrs: Record<string, unknown>, raw: string, quoteDepth: number): ExtractedEdge[] {
+  return dataFenceRelations(attrs, raw, quoteDepth).map((r) => {
+    const c = classifyTarget(r.dest);
+    return { srcBlock: blockId, srcField: r.key, predicate: r.key, dstKind: c.dstKind, target: c.target, anchor: c.anchor, provenance: "inline_field" as const };
+  });
 }

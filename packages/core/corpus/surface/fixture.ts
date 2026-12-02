@@ -217,9 +217,10 @@ export function carriesCorpus(kind: CaseKind): boolean {
  * addresses name (§1.7); `key-lookup` (6.11) — documents with hyphenated keys
  * and view names (§1.8); `named-fences` (6.12) — the documents whose fences
  * its cases read (§1.6); `data-fences` (6.16) — the documents whose data
- * fences its cases read (§1.6 "Data fences"). */
+ * fences its cases read (§1.6 "Data fences"); `data-fence-links` (6.17) —
+ * the documents whose data fences hold references. */
 export function ownsCorpus(suite: string): boolean {
-  return suite === "views" || suite === "deref" || suite === "key-lookup" || suite === "named-fences" || suite === "data-fences";
+  return suite === "views" || suite === "deref" || suite === "key-lookup" || suite === "named-fences" || suite === "data-fences" || suite === "data-fence-links";
 }
 
 export const CASE_KEYS: Record<CaseKind, readonly string[]> = {

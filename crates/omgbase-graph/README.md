@@ -6,7 +6,8 @@ The graph layer projects semantic **nodes** out of a Markdown document's
 blocks (links, wikilinks, tasks, anchors, inline fields; the store adds
 sections) and extracts the authored **edges** between documents (Markdown
 links and images, wikilinks, autolinks and bare URLs, `key:: [[relation]]`
-inline fields, frontmatter relations). This crate is the part that is a pure
+inline fields, frontmatter relations, the references a data fence's values
+hold). This crate is the part that is a pure
 function of a revision's blocks and frontmatter: projected nodes with byte
 spans and `node_id`s, edge descriptors, WHATWG URI normalization and relative
 path resolution. Resolving targets to node ids, minting, the edge validity
@@ -66,7 +67,11 @@ here). A **data fence** — `yaml data` / `json data`, the two other pairs
 `fence_evaluator` knows (`FenceEvaluator::Data`) — contributes property rows
 instead of a read-time value: a named one keeps its `md:named_fence` node,
 an unnamed one projects `md:data`, and either carries `attrs.error`
-(`data_fence_node_attrs`) when its contents contribute no properties.
+(`data_fence_node_attrs`) when its contents contribute no properties. The
+values a data fence contributes are relations by the frontmatter value rule
+(`relation_dest`): `data_fence_relations` lists them and
+`extract_data_fence_edges` turns each into an edge descriptor on the fence's
+block, its field the property key, its provenance `inline_field`.
 The `md:inline_field` line form is `omgbase_properties::line_field`, so nodes
 and property rows agree on what a field is.
 The regular expressions are the reference's, with JavaScript's `\s` and

@@ -533,6 +533,34 @@ roles they are.
   rewritten — `docs_set_meta` them) and, when the rewrite ran, `retargeted
   { blocks, docs }` (empty lists when only frontmatter relations linked in;
   `null` when it was opted out or nothing linked in).
+
+  **A data fence that links in (4.6).** A `code_fence` is never scanned for
+  links, but a data fence's values assert edges on the fence's block
+  (`spec/graph` §3.1), so a data fence is an inbound source like any block:
+  the inbound scan reports one link per relation of the fence whose
+  destination resolves to the old path — `_block_id` the fence, `target`
+  and `_anchor` as the value writes them, `_field` the property key — and
+  the retarget **rewrites the value where the fence's text holds it**, as
+  it rewrites an inline field's. For each such relation the replacement is
+  the destination rewrite of every other link (an absolute path stays
+  absolute, a `./`/`../` form is recomputed, a bare path stays bare, the
+  fragment is kept), with `[[…]]` kept around a wikilink value; then, in
+  the block's `raw` **after its first line**, every occurrence of the value
+  *as the parser produced it* that is **preceded** by a line ending, a
+  space, a tab, `"`, `'`, `[` or `,` and **followed** by the end of the
+  raw, a line ending, a space, a tab, `"`, `'`, `,`, `]` or `}` is replaced
+  (occurrences taken left to right, the longer first where two start
+  together, one that overlaps an earlier one dropped — `/a.md` inside
+  `[[/a.md]]`). The rewrite is one `update { markdown, expect }` of the
+  fence, as for any block. The match is on the text, so the same string
+  standing as a word inside another scalar or a comment is rewritten with
+  it, and a value the text spells differently from its parsed form — a
+  JSON `"\/a.md"`, a folded scalar — is not found and keeps naming the old
+  path. **A data fence with a `blockquote` ancestor is not rewritten**: its
+  raw carries the quote markers of its continuation lines; its links are
+  listed in `dangling` (`docs::move-retargets-data-fence-values`,
+  `::move-leave-inbound-lists-data-fence-links`). `links_repair` /
+  `links_retarget` (§5) are unchanged: they visit no `code_fence`.
 - **`docs_delete { doc }`**: `doc_missing`; one transaction: `api` commit
   (`reason: "delete <path>"`), FTS rows dropped, the doc's `blocks` rows
   DELETED and the doc tombstoned (`spec/store` §5.6 step 3 — 17.3, D2 step
@@ -1944,6 +1972,19 @@ bytes stay), `::unset-fm-keeps-comments-and-fences`.
 
 ## Decisions
 
+- 2026-12-02, mutate 4.6: **a move rewrites a reference held by a data
+  fence.** A data fence's values assert edges on the fence's block
+  (`spec/graph` 3.5), so `docs_move` sees them as inbound links and, with
+  the default `retarget_inbound`, rewrites each value where the fence's
+  text holds it literally as a scalar (§6) — the same thing that happens to
+  the same path in an inline field. The rewrite is textual, driven by the
+  parsed relations: it keeps the author's quoting, comments and layout,
+  which re-serializing the YAML or JSON would not, at the price that a
+  value spelled with an escape is not found and stays behind. A data fence
+  inside a blockquote is not rewritten and its links are reported in
+  `dangling`. Fixtures: `docs::move-retargets-data-fence-values`,
+  `::move-leave-inbound-lists-data-fence-links`; no existing fixture moved.
+  A change to what a document operation does: a minor.
 - 2026-11-19, mutate 4.5: **the write vocabulary teaches itself.** An agent
   holding only the tools made five wrong calls in a row on routine writes — a
   `set content` on a new path, `content` for a `create`'s `markdown`, `after`

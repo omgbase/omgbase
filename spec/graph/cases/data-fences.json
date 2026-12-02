@@ -476,16 +476,20 @@
       }
     },
     {
-      "name": "values-are-not-scanned-for-links",
-      "notes": "A data fence is a `code_fence`: nothing inside it projects a link, a wikilink, an anchor or an inline field node, and its values assert no edges (a frontmatter relation does; a data fence's does not).",
+      "name": "yaml-values-are-relations",
+      "notes": "3.5: every value a data fence contributes as a property is a relation by the frontmatter value rule — a string that is exactly `[[…]]` (the inner text) or starts with `/` (as is). The edge is the fence block's (`src_block`), `src_field = predicate` = the property key, `provenance = inline_field`. A Markdown link in a string, an inline-field line, a URL and a plain word are not relations, exactly as in frontmatter; nothing inside the fence projects a link, wikilink, anchor or field node.",
       "steps": [
         {
           "observe": {
             "ts": "2026-09-26T10:00:00.000Z",
             "items": [
               {
+                "path": "people/ann.md",
+                "source": "# Ann\n"
+              },
+              {
                 "path": "a.md",
-                "source": "```yaml data\nowner: \"[[ann]]\"\nsee: \"[doc](b.md)\"\nline: \"k:: v\"\n```\n"
+                "source": "```yaml data\nowner: \"[[people/ann.md]]\"\nhome: /people/ann.md\nsee: \"[doc](people/ann.md)\"\nline: \"k:: [[people/ann.md]]\"\nsite: https://example.com/x\nnote: plain\n```\n"
               }
             ]
           }
@@ -494,17 +498,1589 @@
       "expect": {
         "nodes": [
           {
-            "node_id": "n_9ff52d9454ea",
-            "doc_id": "d_0",
-            "block_id": "b_0",
+            "node_id": "n_8d1e0d32b82b",
+            "doc_id": "d_1",
+            "block_id": "b_1",
             "kind": "md:data",
             "name": null,
-            "value": "owner: \"[[ann]]\"\nsee: \"[doc](b.md)\"\nline: \"k:: v\"\n",
+            "value": "owner: \"[[people/ann.md]]\"\nhome: /people/ann.md\nsee: \"[doc](people/ann.md)\"\nline: \"k:: [[people/ann.md]]\"\nsite: https://example.com/x\nnote: plain\n",
             "span_start": 0,
-            "span_end": 66,
+            "span_end": 162,
             "attrs": {
               "lang": "yaml",
               "role": "data"
+            }
+          },
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "Ann",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 0
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [
+          {
+            "edge_id": "e_0",
+            "src_doc": "d_1",
+            "src_block": "b_1",
+            "src_field": "owner",
+            "predicate": "owner",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_1",
+            "src_doc": "d_1",
+            "src_block": "b_1",
+            "src_field": "home",
+            "predicate": "home",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          }
+        ],
+        "doc_edges": [
+          {
+            "src_doc": "d_1",
+            "predicate": "home",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_1"
+            ]
+          },
+          {
+            "src_doc": "d_1",
+            "predicate": "owner",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "json-values-are-relations",
+      "notes": "A `json data` fence is scanned the same way: a wikilink string, a root path with a `#heading` anchor (kept on the edge) and a `^ref` (`dst_kind` forced to `document`, §3.2); a number and a plain string assert nothing.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "people/ann.md",
+                "source": "# Ann\n"
+              },
+              {
+                "path": "a.md",
+                "source": "```json data\n{ \"owner\": \"[[people/ann.md]]\", \"bio\": \"/people/ann.md#Bio\", \"ref\": \"[[people/ann.md^r1]]\", \"n\": 3, \"note\": \"plain\" }\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_8d1e0d32b82b",
+            "doc_id": "d_1",
+            "block_id": "b_1",
+            "kind": "md:data",
+            "name": null,
+            "value": "{ \"owner\": \"[[people/ann.md]]\", \"bio\": \"/people/ann.md#Bio\", \"ref\": \"[[people/ann.md^r1]]\", \"n\": 3, \"note\": \"plain\" }\n",
+            "span_start": 0,
+            "span_end": 134,
+            "attrs": {
+              "lang": "json",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "Ann",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 0
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [
+          {
+            "edge_id": "e_0",
+            "src_doc": "d_1",
+            "src_block": "b_1",
+            "src_field": "owner",
+            "predicate": "owner",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_1",
+            "src_doc": "d_1",
+            "src_block": "b_1",
+            "src_field": "bio",
+            "predicate": "bio",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": "Bio",
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_2",
+            "src_doc": "d_1",
+            "src_block": "b_1",
+            "src_field": "ref",
+            "predicate": "ref",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": "r1",
+            "provenance": "inline_field",
+            "via_node": null
+          }
+        ],
+        "doc_edges": [
+          {
+            "src_doc": "d_1",
+            "predicate": "bio",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_1"
+            ]
+          },
+          {
+            "src_doc": "d_1",
+            "predicate": "owner",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_1"
+            ]
+          },
+          {
+            "src_doc": "d_1",
+            "predicate": "ref",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "named-fence-keys-carry-the-name",
+      "notes": "A named fence's rows sit under its name (`spec/properties` §3.5), and the edge's field is the row's key: `project.lead` for a mapping, the bare name for a scalar (`json data #mentor` holding one string) and for a list.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "people/ann.md",
+                "source": "# Ann\n"
+              },
+              {
+                "path": "a.md",
+                "source": "```yaml data #project\nlead: \"[[people/ann.md]]\"\nstatus: open\n```\n\n```json data #mentor\n\"[[people/ann.md]]\"\n```\n\n```yaml data #watchers\n- \"[[people/ann.md]]\"\n- /people/bo.md\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_6ab9834432ef",
+            "doc_id": "d_1",
+            "block_id": "b_2",
+            "kind": "md:named_fence",
+            "name": "mentor",
+            "value": "\"[[people/ann.md]]\"\n",
+            "span_start": 0,
+            "span_end": 44,
+            "attrs": {
+              "lang": "json",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_88c98c9931dd",
+            "doc_id": "d_1",
+            "block_id": "b_3",
+            "kind": "md:named_fence",
+            "name": "watchers",
+            "value": "- \"[[people/ann.md]]\"\n- /people/bo.md\n",
+            "span_start": 0,
+            "span_end": 64,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_d80885c1088c",
+            "doc_id": "d_1",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "project",
+            "value": "lead: \"[[people/ann.md]]\"\nstatus: open\n",
+            "span_start": 0,
+            "span_end": 64,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "Ann",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 0
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [
+          {
+            "edge_id": "e_0",
+            "src_doc": "d_1",
+            "src_block": "b_1",
+            "src_field": "project.lead",
+            "predicate": "project.lead",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_1",
+            "src_doc": "d_1",
+            "src_block": "b_2",
+            "src_field": "mentor",
+            "predicate": "mentor",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_2",
+            "src_doc": "d_1",
+            "src_block": "b_3",
+            "src_field": "watchers",
+            "predicate": "watchers",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_3",
+            "src_doc": "d_1",
+            "src_block": "b_3",
+            "src_field": "watchers",
+            "predicate": "watchers",
+            "dst_kind": "document",
+            "dst_node": "phantom:people/bo.md",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          }
+        ],
+        "doc_edges": [
+          {
+            "src_doc": "d_1",
+            "predicate": "mentor",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_2"
+            ]
+          },
+          {
+            "src_doc": "d_1",
+            "predicate": "project.lead",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_1"
+            ]
+          },
+          {
+            "src_doc": "d_1",
+            "predicate": "watchers",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_3"
+            ]
+          },
+          {
+            "src_doc": "d_1",
+            "predicate": "watchers",
+            "dst_node": "phantom:people/bo.md",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_3"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "nested-keys-are-dotted",
+      "notes": "Nested mappings flatten to dotted keys at any depth, in a named and an unnamed fence, YAML and JSON: the edge's field is the dotted key (`team.lead`, `team.deep.er`, `org.unit.head`). Frontmatter relations stay top-level only (§3.1); a data fence's follow its rows.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "people/ann.md",
+                "source": "# Ann\n"
+              },
+              {
+                "path": "a.md",
+                "source": "```yaml data\nteam:\n  lead: \"[[people/ann.md]]\"\n  deep:\n    er: /people/ann.md\n  size: 3\n```\n\n```json data #org\n{ \"unit\": { \"head\": \"[[people/ann.md]]\", \"name\": \"core\" } }\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_6ab9834432ef",
+            "doc_id": "d_1",
+            "block_id": "b_2",
+            "kind": "md:named_fence",
+            "name": "org",
+            "value": "{ \"unit\": { \"head\": \"[[people/ann.md]]\", \"name\": \"core\" } }\n",
+            "span_start": 0,
+            "span_end": 81,
+            "attrs": {
+              "lang": "json",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_8d1e0d32b82b",
+            "doc_id": "d_1",
+            "block_id": "b_1",
+            "kind": "md:data",
+            "name": null,
+            "value": "team:\n  lead: \"[[people/ann.md]]\"\n  deep:\n    er: /people/ann.md\n  size: 3\n",
+            "span_start": 0,
+            "span_end": 91,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "Ann",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 0
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [
+          {
+            "edge_id": "e_0",
+            "src_doc": "d_1",
+            "src_block": "b_1",
+            "src_field": "team.lead",
+            "predicate": "team.lead",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_1",
+            "src_doc": "d_1",
+            "src_block": "b_1",
+            "src_field": "team.deep.er",
+            "predicate": "team.deep.er",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_2",
+            "src_doc": "d_1",
+            "src_block": "b_2",
+            "src_field": "org.unit.head",
+            "predicate": "org.unit.head",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          }
+        ],
+        "doc_edges": [
+          {
+            "src_doc": "d_1",
+            "predicate": "org.unit.head",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_2"
+            ]
+          },
+          {
+            "src_doc": "d_1",
+            "predicate": "team.deep.er",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_1"
+            ]
+          },
+          {
+            "src_doc": "d_1",
+            "predicate": "team.lead",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "list-elements-share-the-key",
+      "notes": "A list of scalars is one row per element under the list's key, so each element that is a reference is an edge under that key (no index in the field); elements that are not references assert nothing. A list holding a mapping or a list is the one `json` row (`spec/properties` §2.3) — not a string, so no edge, whatever it holds. An unquoted `[[ann]]` in YAML is a nested sequence, hence such a row.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "people/ann.md",
+                "source": "# Ann\n"
+              },
+              {
+                "path": "a.md",
+                "source": "```yaml data\nreviewers: [\"[[people/ann.md]]\", /people/bo.md, plain, 3]\npeople:\n  - name: \"[[people/ann.md]]\"\nbare: [[people/ann.md]]\n```\n\n```json data\n{ \"meta\": { \"cc\": [\"/people/cy.md\", \"[[people/ann.md]]\"] } }\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_0e9573e7233d",
+            "doc_id": "d_1",
+            "block_id": "b_2",
+            "kind": "md:data",
+            "name": null,
+            "value": "{ \"meta\": { \"cc\": [\"/people/cy.md\", \"[[people/ann.md]]\"] } }\n",
+            "span_start": 0,
+            "span_end": 77,
+            "attrs": {
+              "lang": "json",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_8d1e0d32b82b",
+            "doc_id": "d_1",
+            "block_id": "b_1",
+            "kind": "md:data",
+            "name": null,
+            "value": "reviewers: [\"[[people/ann.md]]\", /people/bo.md, plain, 3]\npeople:\n  - name: \"[[people/ann.md]]\"\nbare: [[people/ann.md]]\n",
+            "span_start": 0,
+            "span_end": 136,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "Ann",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 0
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [
+          {
+            "edge_id": "e_0",
+            "src_doc": "d_1",
+            "src_block": "b_1",
+            "src_field": "reviewers",
+            "predicate": "reviewers",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_1",
+            "src_doc": "d_1",
+            "src_block": "b_1",
+            "src_field": "reviewers",
+            "predicate": "reviewers",
+            "dst_kind": "document",
+            "dst_node": "phantom:people/bo.md",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_2",
+            "src_doc": "d_1",
+            "src_block": "b_2",
+            "src_field": "meta.cc",
+            "predicate": "meta.cc",
+            "dst_kind": "document",
+            "dst_node": "phantom:people/cy.md",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_3",
+            "src_doc": "d_1",
+            "src_block": "b_2",
+            "src_field": "meta.cc",
+            "predicate": "meta.cc",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          }
+        ],
+        "doc_edges": [
+          {
+            "src_doc": "d_1",
+            "predicate": "meta.cc",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_2"
+            ]
+          },
+          {
+            "src_doc": "d_1",
+            "predicate": "meta.cc",
+            "dst_node": "phantom:people/cy.md",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_2"
+            ]
+          },
+          {
+            "src_doc": "d_1",
+            "predicate": "reviewers",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_1"
+            ]
+          },
+          {
+            "src_doc": "d_1",
+            "predicate": "reviewers",
+            "dst_node": "phantom:people/bo.md",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate-values-are-one-edge",
+      "notes": "Two values of one key naming one destination in one fence are one edge (the open-edge key, §3.3); the same value under another key, or in another fence, is its own edge.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "people/ann.md",
+                "source": "# Ann\n"
+              },
+              {
+                "path": "a.md",
+                "source": "```yaml data\ncc: [\"[[people/ann.md]]\", \"[[people/ann.md]]\", /people/ann.md]\nto: \"[[people/ann.md]]\"\n```\n\n```yaml data\ncc: \"[[people/ann.md]]\"\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_0e9573e7233d",
+            "doc_id": "d_1",
+            "block_id": "b_2",
+            "kind": "md:data",
+            "name": null,
+            "value": "cc: \"[[people/ann.md]]\"\n",
+            "span_start": 0,
+            "span_end": 40,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_8d1e0d32b82b",
+            "doc_id": "d_1",
+            "block_id": "b_1",
+            "kind": "md:data",
+            "name": null,
+            "value": "cc: [\"[[people/ann.md]]\", \"[[people/ann.md]]\", /people/ann.md]\nto: \"[[people/ann.md]]\"\n",
+            "span_start": 0,
+            "span_end": 103,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "Ann",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 0
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [
+          {
+            "edge_id": "e_0",
+            "src_doc": "d_1",
+            "src_block": "b_1",
+            "src_field": "cc",
+            "predicate": "cc",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_1",
+            "src_doc": "d_1",
+            "src_block": "b_1",
+            "src_field": "to",
+            "predicate": "to",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_2",
+            "src_doc": "d_1",
+            "src_block": "b_2",
+            "src_field": "cc",
+            "predicate": "cc",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          }
+        ],
+        "doc_edges": [
+          {
+            "src_doc": "d_1",
+            "predicate": "cc",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 2,
+            "samples": [
+              "b_1",
+              "b_2"
+            ]
+          },
+          {
+            "src_doc": "d_1",
+            "predicate": "to",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "dangling-target-is-a-phantom-then-adopted",
+      "notes": "A reference to a path with no live document resolves to `phantom:<path>` (§3.2; a `./` wikilink against the document's directory); when the document appears the edge is adopted in place and keeps its id (§3.5), and the other stays a phantom.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```yaml data #task\nowner: \"[[people/ann.md]]\"\nplace: \"[[./rooms/r1.md]]\"\n```\n"
+              }
+            ]
+          }
+        },
+        {
+          "observe": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "items": [
+              {
+                "path": "people/ann.md",
+                "source": "# Ann\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_f79b5ad8e50b",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:named_fence",
+            "name": "task",
+            "value": "owner: \"[[people/ann.md]]\"\nplace: \"[[./rooms/r1.md]]\"\n",
+            "span_start": 0,
+            "span_end": 76,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_0d2e633b5937",
+            "doc_id": "d_1",
+            "block_id": "b_1",
+            "kind": "md:section",
+            "name": "Ann",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 0
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [
+          {
+            "edge_id": "e_0",
+            "src_doc": "d_0",
+            "src_block": "b_0",
+            "src_field": "task.owner",
+            "predicate": "task.owner",
+            "dst_kind": "document",
+            "dst_node": "d_1",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_1",
+            "src_doc": "d_0",
+            "src_block": "b_0",
+            "src_field": "task.place",
+            "predicate": "task.place",
+            "dst_kind": "document",
+            "dst_node": "phantom:rooms/r1.md",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          }
+        ],
+        "doc_edges": [
+          {
+            "src_doc": "d_0",
+            "predicate": "task.owner",
+            "dst_node": "d_1",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_0"
+            ]
+          },
+          {
+            "src_doc": "d_0",
+            "predicate": "task.place",
+            "dst_node": "phantom:rooms/r1.md",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_0"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "non-reference-strings-assert-nothing",
+      "notes": "Only a whole-string wikilink or a root path is a relation: a wikilink inside a longer string, a relative path, a bare name, a URL, a Markdown link, an empty wikilink and non-strings (a number, a boolean, null) assert no edge.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "people/ann.md",
+                "source": "# Ann\n"
+              },
+              {
+                "path": "a.md",
+                "source": "```yaml data\na: \"see [[people/ann.md]] later\"\nb: people/ann.md\nc: ./people/ann.md\nd: ann\ne: https://example.com\nf: \"[x](/people/ann.md)\"\ng: \"[[]]\"\nh: 7\ni: true\nj: ~\nk: \" [[people/ann.md]]\"\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_8d1e0d32b82b",
+            "doc_id": "d_1",
+            "block_id": "b_1",
+            "kind": "md:data",
+            "name": null,
+            "value": "a: \"see [[people/ann.md]] later\"\nb: people/ann.md\nc: ./people/ann.md\nd: ann\ne: https://example.com\nf: \"[x](/people/ann.md)\"\ng: \"[[]]\"\nh: 7\ni: true\nj: ~\nk: \" [[people/ann.md]]\"\n",
+            "span_start": 0,
+            "span_end": 192,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "Ann",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 0
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "a-fence-that-contributes-nothing-asserts-nothing",
+      "notes": "A fence that does not parse (YAML, JSON) and an unnamed fence that is not a mapping contribute no properties, therefore no edges; the near misses (`yaml #x`, `yml data`, a plain `yaml` fence) are not data fences and assert nothing either.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "people/ann.md",
+                "source": "# Ann\n"
+              },
+              {
+                "path": "a.md",
+                "source": "```yaml data #broken\nowner: \"[[people/ann.md]]\"\nlist: [1, 2\n```\n\n```json data\n{ \"owner\": \"[[people/ann.md]]\", }\n```\n\n```yaml data\n- \"[[people/ann.md]]\"\n```\n\n```json data\n\"[[people/ann.md]]\"\n```\n\n```yaml #plain\nowner: \"[[people/ann.md]]\"\n```\n\n```yml data #yml\nowner: \"[[people/ann.md]]\"\n```\n\n```yaml\nowner: \"[[people/ann.md]]\"\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_0e9573e7233d",
+            "doc_id": "d_1",
+            "block_id": "b_2",
+            "kind": "md:data",
+            "name": null,
+            "value": "{ \"owner\": \"[[people/ann.md]]\", }\n",
+            "span_start": 0,
+            "span_end": 50,
+            "attrs": {
+              "lang": "json",
+              "role": "data",
+              "error": "does not parse as JSON"
+            }
+          },
+          {
+            "node_id": "n_36d49a4a0b2e",
+            "doc_id": "d_1",
+            "block_id": "b_6",
+            "kind": "md:named_fence",
+            "name": "yml",
+            "value": "owner: \"[[people/ann.md]]\"\n",
+            "span_start": 0,
+            "span_end": 47,
+            "attrs": {
+              "lang": "yml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_6da5db881839",
+            "doc_id": "d_1",
+            "block_id": "b_3",
+            "kind": "md:data",
+            "name": null,
+            "value": "- \"[[people/ann.md]]\"\n",
+            "span_start": 0,
+            "span_end": 38,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data",
+              "error": "not a mapping"
+            }
+          },
+          {
+            "node_id": "n_d80885c1088c",
+            "doc_id": "d_1",
+            "block_id": "b_1",
+            "kind": "md:named_fence",
+            "name": "broken",
+            "value": "owner: \"[[people/ann.md]]\"\nlist: [1, 2\n",
+            "span_start": 0,
+            "span_end": 63,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data",
+              "error": "does not parse as YAML"
+            }
+          },
+          {
+            "node_id": "n_df97273aa993",
+            "doc_id": "d_1",
+            "block_id": "b_5",
+            "kind": "md:named_fence",
+            "name": "plain",
+            "value": "owner: \"[[people/ann.md]]\"\n",
+            "span_start": 0,
+            "span_end": 45,
+            "attrs": {
+              "lang": "yaml"
+            }
+          },
+          {
+            "node_id": "n_ebade6cde500",
+            "doc_id": "d_1",
+            "block_id": "b_4",
+            "kind": "md:data",
+            "name": null,
+            "value": "\"[[people/ann.md]]\"\n",
+            "span_start": 0,
+            "span_end": 36,
+            "attrs": {
+              "lang": "json",
+              "role": "data",
+              "error": "not a mapping"
+            }
+          },
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "Ann",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 0
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [],
+        "doc_edges": []
+      }
+    },
+    {
+      "name": "edges-in-a-list-item-and-a-blockquote",
+      "notes": "The edge belongs to the fence's block wherever the fence sits: in a list item (its contents keep the continuation indentation) and in a blockquote (the markers are dropped before the parse).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "people/ann.md",
+                "source": "# Ann\n"
+              },
+              {
+                "path": "a.md",
+                "source": "- item\n\n  ```yaml data #listed\n  owner: \"[[people/ann.md]]\"\n  ```\n\n> ```json data\n> { \"quoted\": \"/people/ann.md\" }\n> ```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_a1e8fb8d6162",
+            "doc_id": "d_1",
+            "block_id": "b_4",
+            "kind": "md:named_fence",
+            "name": "listed",
+            "value": "  owner: \"[[people/ann.md]]\"\n",
+            "span_start": 0,
+            "span_end": 55,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_d7d84e5d29ec",
+            "doc_id": "d_1",
+            "block_id": "b_6",
+            "kind": "md:data",
+            "name": null,
+            "value": "{ \"quoted\": \"/people/ann.md\" }\n",
+            "span_start": 0,
+            "span_end": 51,
+            "attrs": {
+              "lang": "json",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "Ann",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 0
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [
+          {
+            "edge_id": "e_0",
+            "src_doc": "d_1",
+            "src_block": "b_4",
+            "src_field": "listed.owner",
+            "predicate": "listed.owner",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_1",
+            "src_doc": "d_1",
+            "src_block": "b_6",
+            "src_field": "quoted",
+            "predicate": "quoted",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          }
+        ],
+        "doc_edges": [
+          {
+            "src_doc": "d_1",
+            "predicate": "listed.owner",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_4"
+            ]
+          },
+          {
+            "src_doc": "d_1",
+            "predicate": "quoted",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_6"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "beside-frontmatter-and-an-inline-field",
+      "notes": "One key, three authorings, three edges: the frontmatter relation (`src_block` null, `provenance = frontmatter`), the inline field (its block, key lower-cased, `inline_field`) and the data fence (the fence's block, key as written — `Owner` keeps its case — `inline_field`).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "people/ann.md",
+                "source": "# Ann\n"
+              },
+              {
+                "path": "a.md",
+                "source": "---\nowner: \"[[people/ann.md]]\"\n---\n\nOwner:: [[people/ann.md]]\n\n```yaml data\nowner: \"[[people/ann.md]]\"\nOwner: \"[[people/ann.md]]\"\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_0dfbcc96376d",
+            "doc_id": "d_1",
+            "block_id": "b_1",
+            "kind": "md:inline_field",
+            "name": "Owner",
+            "value": "[[people/ann.md]]",
+            "span_start": 0,
+            "span_end": 25,
+            "attrs": {}
+          },
+          {
+            "node_id": "n_0e9573e7233d",
+            "doc_id": "d_1",
+            "block_id": "b_2",
+            "kind": "md:data",
+            "name": null,
+            "value": "owner: \"[[people/ann.md]]\"\nOwner: \"[[people/ann.md]]\"\n",
+            "span_start": 0,
+            "span_end": 70,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_a2e87cec95b0",
+            "doc_id": "d_1",
+            "block_id": "b_1",
+            "kind": "md:wikilink",
+            "name": null,
+            "value": "people/ann.md",
+            "span_start": 8,
+            "span_end": 25,
+            "attrs": {}
+          },
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "Ann",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 0
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [
+          {
+            "edge_id": "e_0",
+            "src_doc": "d_1",
+            "src_block": "b_1",
+            "src_field": "owner",
+            "predicate": "owner",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_1",
+            "src_doc": "d_1",
+            "src_block": "b_2",
+            "src_field": "owner",
+            "predicate": "owner",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_2",
+            "src_doc": "d_1",
+            "src_block": "b_2",
+            "src_field": "Owner",
+            "predicate": "Owner",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_3",
+            "src_doc": "d_1",
+            "src_block": null,
+            "src_field": "owner",
+            "predicate": "owner",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "frontmatter",
+            "via_node": null
+          }
+        ],
+        "doc_edges": [
+          {
+            "src_doc": "d_1",
+            "predicate": "Owner",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_2"
+            ]
+          },
+          {
+            "src_doc": "d_1",
+            "predicate": "owner",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 3,
+            "samples": [
+              "b_1",
+              "b_2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "value-edited-and-removed-across-revisions",
+      "notes": "Open-edge maintenance (§3.3) treats a data fence's edges as any other: an unchanged value keeps its edge id, a changed value deletes the edge and opens another, a removed value (or a fence that stops parsing) deletes it.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "people/ann.md",
+                "source": "# Ann\n"
+              },
+              {
+                "path": "people/bo.md",
+                "source": "# Bo\n"
+              },
+              {
+                "path": "a.md",
+                "source": "# Plan\n\n```yaml data\ntitle: Project plan for the third quarter\nstatus: open\nbudget: 1200\nnotes: nothing to report this week\nowner: \"[[people/ann.md]]\"\nbackup: \"[[people/bo.md]]\"\nkeep: /people/ann.md\n```\n"
+              }
+            ]
+          }
+        },
+        {
+          "observe": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "# Plan\n\n```yaml data\ntitle: Project plan for the third quarter\nstatus: open\nbudget: 1200\nnotes: nothing to report this week\nowner: \"[[people/bo.md]]\"\nkeep: /people/ann.md\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_4f6427a5168e",
+            "doc_id": "d_2",
+            "block_id": "b_2",
+            "kind": "md:section",
+            "name": "Plan",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 1
+            }
+          },
+          {
+            "node_id": "n_5f8ad989ee19",
+            "doc_id": "d_2",
+            "block_id": "b_3",
+            "kind": "md:data",
+            "name": null,
+            "value": "title: Project plan for the third quarter\nstatus: open\nbudget: 1200\nnotes: nothing to report this week\nowner: \"[[people/bo.md]]\"\nkeep: /people/ann.md\n",
+            "span_start": 0,
+            "span_end": 166,
+            "attrs": {
+              "lang": "yaml",
+              "role": "data"
+            }
+          },
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "Ann",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 0
+            }
+          },
+          {
+            "node_id": "n_0d2e633b5937",
+            "doc_id": "d_1",
+            "block_id": "b_1",
+            "kind": "md:section",
+            "name": "Bo",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 0
+            }
+          }
+        ],
+        "external_nodes": [],
+        "edges": [
+          {
+            "edge_id": "e_2",
+            "src_doc": "d_2",
+            "src_block": "b_3",
+            "src_field": "keep",
+            "predicate": "keep",
+            "dst_kind": "document",
+            "dst_node": "d_0",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          },
+          {
+            "edge_id": "e_3",
+            "src_doc": "d_2",
+            "src_block": "b_3",
+            "src_field": "owner",
+            "predicate": "owner",
+            "dst_kind": "document",
+            "dst_node": "d_1",
+            "anchor": null,
+            "provenance": "inline_field",
+            "via_node": null
+          }
+        ],
+        "doc_edges": [
+          {
+            "src_doc": "d_2",
+            "predicate": "keep",
+            "dst_node": "d_0",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_3"
+            ]
+          },
+          {
+            "src_doc": "d_2",
+            "predicate": "owner",
+            "dst_node": "d_1",
+            "dst_kind": "document",
+            "count": 1,
+            "samples": [
+              "b_3"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "fence-that-stops-parsing-closes-its-edges",
+      "notes": "A fence edited into one that does not parse contributes nothing, so its edges are deleted by that commit.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "people/ann.md",
+                "source": "# Ann\n"
+              },
+              {
+                "path": "a.md",
+                "source": "```json data #rec\n{ \"owner\": \"[[people/ann.md]]\" }\n```\n"
+              }
+            ]
+          }
+        },
+        {
+          "observe": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "```json data #rec\n{ \"owner\": \"[[people/ann.md]]\", }\n```\n"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "nodes": [
+          {
+            "node_id": "n_6ab9834432ef",
+            "doc_id": "d_1",
+            "block_id": "b_2",
+            "kind": "md:named_fence",
+            "name": "rec",
+            "value": "{ \"owner\": \"[[people/ann.md]]\", }\n",
+            "span_start": 0,
+            "span_end": 55,
+            "attrs": {
+              "lang": "json",
+              "role": "data",
+              "error": "does not parse as JSON"
+            }
+          },
+          {
+            "node_id": "n_02a726d87530",
+            "doc_id": "d_0",
+            "block_id": "b_0",
+            "kind": "md:section",
+            "name": "Ann",
+            "value": null,
+            "span_start": null,
+            "span_end": null,
+            "attrs": {
+              "level": 1,
+              "first_ordinal": 0,
+              "last_ordinal": 0
             }
           }
         ],

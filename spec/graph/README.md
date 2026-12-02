@@ -3,7 +3,7 @@
 The graph layer projects **semantic nodes** out of a document's blocks
 (links, wikilinks, tasks, anchors, inline fields, views, sections) and extracts the
 **authored edges** between documents (links, frontmatter relations, inline
-relations), resolves their targets to node ids, keeps the **open** edge set
+relations, the relations a data fence's values hold), resolves their targets to node ids, keeps the **open** edge set
 current across commits (3.0: `edges` holds the asserted relations only — the
 interval record of when an edge opened and closed is the recorder's
 `edge_transitions`, `spec/store` §3.1), and rolls them up per document.
@@ -55,9 +55,10 @@ scans only its own text and a feature belongs to the innermost block that
 contains it — since 1.1, §8) and then fenced code and inline code spans
 blanked (`spec/properties` §3.2 defines both; both are length-preserving so
 spans still index the original `raw`) — and skips `code_fence` blocks
-entirely. Code is not prose. The one thing a `code_fence` projects is the
-named fence it declares (§2.1: `md:view` for a view, `md:named_fence` for
-any other), read from its attrs and its contents, never from a scan.
+entirely. Code is not prose. What a `code_fence` yields is read from its
+attrs and its contents, never from a scan: the node of the fence it
+declares (§2.1: `md:view`, `md:named_fence`, `md:data`) and, for a data
+fence, the relations its parsed values hold (§3.1).
 
 ## 2. Nodes
 
@@ -157,8 +158,9 @@ This spec owns its nodes and its place in the dispatch:
   (`data-fences::near-misses-are-not-data-fences`).
 
 A data fence is a `code_fence`: nothing inside it projects a link, a
-wikilink, an anchor or an inline-field node, and its values assert no edges
-(§3.1).
+wikilink, an anchor or an inline-field node. Its **values** are relations:
+a reference held by a value a data fence contributes as a property is an
+edge of the fence's block (3.5; §3.1 "Data fences").
 
 **Views (3.1).** A fence whose info string is `oqx view #<name>` — the
 language word, one space, the role `view`, one space, `#` and the name; the
@@ -291,7 +293,8 @@ target, anchor, provenance }`. A **destination** `dest` is classified:
   path `a`, anchor `b^c`, `dst_kind = document`); no marker → `anchor =
   null`, `dst_kind = document`. `target` is the path part (possibly `""`).
 
-**Per block** *b* (skip `code_fence`), over `mask_code(own(raw))`, deduplicating
+**Per block** *b* (skip `code_fence` — a data fence yields its relations
+by the rule below instead), over `mask_code(own(raw))`, deduplicating
 within the block on `(predicate, target, anchor, src_field)` (first wins):
 
 1. **Inline relation fields**: `(?:^|\s)([a-z][a-z0-9_]*)::\s*(\[\[[^\]]+\]\]|\/[^\s]+|https?:\/\/[^\s]+)`,
@@ -320,14 +323,66 @@ starting with `/` yields `dest` = the string; anything else yields nothing
 `src_field = predicate = key` (**case preserved**), classified as above,
 `provenance = frontmatter`.
 
-**Data fences assert no edges** (3.4). A data fence is a `code_fence`, so
-the per-block scan skips it, and the values it contributes as properties
-(`spec/properties` §3.5) are not walked the way the frontmatter mapping is:
-`owner: "[[ann]]"` inside a `yaml data` fence is a property and no relation
-(`data-fences::values-are-not-scanned-for-links`).
+**Data fences** (3.5): **a reference in a data fence is a link, as it is in
+frontmatter.** A data fence is a `code_fence`, so the per-block scan above
+skips its text; instead, **every value the fence contributes as a property
+is judged by the frontmatter value rule**. Take the fence's rows exactly as
+`spec/properties` §3.5 produces them — the mapping the fence contributes,
+flattened by `spec/properties` §2.3, in flattening order — and for each row
+of `type = string`: a value that is exactly `[[…]]` yields `dest` = the
+inner text; a value starting with `/` yields `dest` = the value; anything
+else yields nothing. Descriptor:
 
-Extraction order: all blocks in pre-order (each block's steps 1–4), then the
-frontmatter entries.
+- `src_block` = **the fence's block** — the relation is authored in the
+  body, at that block, as an inline field's is (a frontmatter relation has
+  no block);
+- `src_field = predicate` = **the row's `key`, as the property row spells
+  it** (case preserved): a top-level key of an unnamed fence is the bare
+  key (`owner`); under a named fence the key carries the name (`project.lead`,
+  or the bare name when the fence's value is itself a scalar or a list); a
+  nested mapping's key is dotted at any depth (`team.deep.er`); the elements
+  of a list of scalars are rows of the **list's key**, so each element that
+  is a reference is an edge under that one key, with no index in the field;
+- `dst_kind`, `target`, `anchor` classified as above;
+- `provenance = inline_field` — the value the vocabulary gives a relation
+  authored in the body (`link | frontmatter | inline_field`; there is no
+  fourth).
+
+It follows from the rows, with no rule of its own, that YAML and JSON,
+named and unnamed fences are alike (`data-fences::yaml-values-are-relations`,
+`::json-values-are-relations`, `::named-fence-keys-carry-the-name`,
+`::nested-keys-are-dotted`, `::list-elements-share-the-key`); that a list
+holding a mapping or a list — one `json` row — asserts nothing, whatever it
+holds, and so does an unquoted `[[ann]]` in YAML, which is a nested
+sequence and not a string; that a Markdown link, a URL, a relative path, a
+bare name or a wikilink inside a longer string is no relation, as in
+frontmatter (`::non-reference-strings-assert-nothing`); and that **a fence
+that contributes no properties asserts no edges** — one that does not
+parse, an unnamed one that is not a mapping, and every near miss that is
+not a data fence (`::a-fence-that-contributes-nothing-asserts-nothing`).
+The fence may sit in a list item or a blockquote
+(`::edges-in-a-list-item-and-a-blockquote`). One key authored three ways —
+in frontmatter, as an inline field, in a data fence — is three edges that
+differ in `src_block` and `provenance`
+(`::beside-frontmatter-and-an-inline-field`). The walk differs from
+frontmatter's in one respect: frontmatter relations are read from the
+top-level entries only, a data fence's from every row.
+
+Resolution (§3.2), open-edge maintenance (§3.3), the rollup and phantom
+adoption apply unchanged: a dangling target is `phantom:<path>` until the
+document appears (`::dangling-target-is-a-phantom-then-adopted`); two values
+of one key naming one destination in one fence are one edge
+(`::duplicate-values-are-one-edge`); a value edited or removed, or a fence
+that stops parsing, deletes the edge in that commit
+(`::value-edited-and-removed-across-revisions`,
+`::fence-that-stops-parsing-closes-its-edges`). The edges are written by
+ingest and by nothing else (`rebuild-index` re-derives nodes, §2.4, not
+edges), so a document ingested before 3.5 gains them the next time it is
+ingested. A move of the target rewrites the value where the fence's text
+holds it (`spec/mutate` §6 `docs_move`).
+
+Extraction order: all blocks in pre-order (each block's steps 1–4, or a
+data fence's relations in row order), then the frontmatter entries.
 
 ### 3.2 Resolution
 
@@ -487,8 +542,13 @@ final newline), `data-fences.json` (3.4: a named data fence as an
 `md:named_fence` node with the `data` role, the unnamed form as `md:data`,
 `attrs.error` for contents that do not parse and for unnamed contents that
 are not a mapping, the info strings that are not data fences, a fence in a
-list item and in a blockquote, no links or edges from a fence's values, a
-fence fixed, named and stripped of its role across edits), `links.json` (each scanner,
+list item and in a blockquote, a fence fixed, named and stripped of its
+role across edits; 3.5: the edges a fence's values assert — YAML and JSON,
+named and unnamed, nested keys, list elements, duplicates, a dangling
+target and its adoption, the strings that are no reference, the fences
+that contribute nothing, a fence in a list item and a blockquote, one key
+in frontmatter, an inline field and a fence, a value edited and removed, a
+fence that stops parsing), `links.json` (each scanner,
 classification, anchors, images, dedup, inline-field precedence over plain
 links, frontmatter relations incl. arrays and case), `resolve.json`
 (relative paths, root paths, phantoms, self fragments, external minting and
@@ -611,6 +671,21 @@ prevents) is deleted by the next commit to the document.
 
 ## Decisions
 
+- 2026-12-02, graph 3.5: **a reference in a data fence is a link.** Every
+  value a data fence contributes as a property is judged by the frontmatter
+  value rule — a whole-string `[[…]]` or a root path — and asserts an edge
+  on the fence's block: `src_field = predicate` = the property row's key
+  (the `<name>.` prefix of a named fence, dotted for a nested mapping, the
+  list's key for an element), `provenance = inline_field` (§3.1). The
+  field is the row's key so that the edge and the property it came from are
+  found by one name; the block is the fence so that the edge follows the
+  block as an inline field's does; no provenance value is added, because
+  `inline_field` already means "a relation authored in the body" and a new
+  one would move a CHECK constraint for a distinction the block and the
+  field already carry. 3.4 asserted no edges from these values;
+  `data-fences::values-are-not-scanned-for-links` is replaced by the
+  thirteen cases of §3.1 "Data fences". No other fixture moved. A change to
+  which edges a document yields: a minor.
 - 2026-12-01, graph 3.4: **data fences.** The (language, role) dispatch
   gains two entries — (`yaml`, `data`) and (`json`, `data`) — whose
   read-time contribution is nothing, because their contents are property
@@ -623,9 +698,7 @@ prevents) is deleted by the next commit to the document.
   by its role and language on the node it already has; a second node for it
   would give one fence two identities. The diagnostic lives on the node and
   nowhere else: `omg doctor` sweeps invariants, and a fence an author has
-  not finished typing is not a broken invariant. A data fence's values
-  assert no edges (a relation is authored in frontmatter or as an inline
-  field). `md:data` joins the kinds §2.4 re-derives from stored blocks. No
+  not finished typing is not a broken invariant. `md:data` joins the kinds §2.4 re-derives from stored blocks. No
   existing fixture moved. A change to which nodes a document projects: a
   minor.
 - 2026-12-01, graph 3.3: **every fence node carries its contents** — `name`,

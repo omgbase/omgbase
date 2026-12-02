@@ -1,0 +1,494 @@
+{
+  "suite": "data-fence-links",
+  "corpus": {
+    "people/ann.md": "---\ntype: person\n---\n# Ann\n",
+    "people/bob.md": "---\ntype: person\n---\n# Bob\n",
+    "plans/fenced.md": "---\ntype: plan\n---\n# Fenced\n\n```yaml data #project\nlead: \"[[people/ann.md]]\"\nhome: /people/bob.md\nreviewers: [/people/ann.md, /people/bob.md, plain]\nghost: /people/zed.md\nstatus: open\n```\n\n```json data\n{ \"owner\": \"/people/ann.md\", \"mentor\": \"[[people/bob.md]]\", \"meta\": { \"sponsor\": \"/people/bob.md\" } }\n```\n",
+    "plans/front.md": "---\ntype: plan\nowner: /people/ann.md\nmentor: \"[[people/bob.md]]\"\nreviewers: [/people/ann.md, /people/bob.md, plain]\n---\n# Front\n",
+    "plans/broken.md": "---\ntype: plan\n---\n# Broken\n\n```yaml data #project\nlead: \"[[people/ann.md]]\"\nlist: [1, 2\n```\n"
+  },
+  "cases": [
+    {
+      "name": "links-root-lists-the-fence-edges",
+      "notes": "§1.6 (6.17): a reference held by a data fence value is a link. The `links` root lists it with `_field` = the property key (`project.lead` under a named fence, dotted for a nested mapping, the list's key for an element), `_predicate` the same, `_provenance = inline_field`, `_block_id` the fence's block. A dangling target has no `_dst_path`; a plain string asserts nothing.",
+      "query": "links { select _field, _predicate, _provenance, _dst_kind, _dst_path, b: _block_id where _path == \"/plans/fenced.md\" order by _field, _dst_path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "e_6",
+            "_path": "/plans/fenced.md",
+            "_field": "mentor",
+            "_predicate": "mentor",
+            "_provenance": "inline_field",
+            "_dst_kind": "document",
+            "_dst_path": "/people/bob.md",
+            "b": "b_6"
+          },
+          {
+            "_id": "e_7",
+            "_path": "/plans/fenced.md",
+            "_field": "meta.sponsor",
+            "_predicate": "meta.sponsor",
+            "_provenance": "inline_field",
+            "_dst_kind": "document",
+            "_dst_path": "/people/bob.md",
+            "b": "b_6"
+          },
+          {
+            "_id": "e_5",
+            "_path": "/plans/fenced.md",
+            "_field": "owner",
+            "_predicate": "owner",
+            "_provenance": "inline_field",
+            "_dst_kind": "document",
+            "_dst_path": "/people/ann.md",
+            "b": "b_6"
+          },
+          {
+            "_id": "e_4",
+            "_path": "/plans/fenced.md",
+            "_field": "project.ghost",
+            "_predicate": "project.ghost",
+            "_provenance": "inline_field",
+            "_dst_kind": "document",
+            "_dst_path": null,
+            "b": "b_5"
+          },
+          {
+            "_id": "e_1",
+            "_path": "/plans/fenced.md",
+            "_field": "project.home",
+            "_predicate": "project.home",
+            "_provenance": "inline_field",
+            "_dst_kind": "document",
+            "_dst_path": "/people/bob.md",
+            "b": "b_5"
+          },
+          {
+            "_id": "e_0",
+            "_path": "/plans/fenced.md",
+            "_field": "project.lead",
+            "_predicate": "project.lead",
+            "_provenance": "inline_field",
+            "_dst_kind": "document",
+            "_dst_path": "/people/ann.md",
+            "b": "b_5"
+          },
+          {
+            "_id": "e_2",
+            "_path": "/plans/fenced.md",
+            "_field": "project.reviewers",
+            "_predicate": "project.reviewers",
+            "_provenance": "inline_field",
+            "_dst_kind": "document",
+            "_dst_path": "/people/ann.md",
+            "b": "b_5"
+          },
+          {
+            "_id": "e_3",
+            "_path": "/plans/fenced.md",
+            "_field": "project.reviewers",
+            "_predicate": "project.reviewers",
+            "_provenance": "inline_field",
+            "_dst_kind": "document",
+            "_dst_path": "/people/bob.md",
+            "b": "b_5"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "links-filtered-by-field",
+      "notes": "The field is filterable like any link's.",
+      "query": "links { select _path, _dst_path where _field == \"project.lead\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "e_0",
+            "_path": "/plans/fenced.md",
+            "_dst_path": "/people/ann.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "links-by-provenance-beside-frontmatter",
+      "notes": "The same keys authored in frontmatter are `frontmatter` links with no block; a data fence's are `inline_field` links on the fence.",
+      "query": "links { select _path, _field, _provenance, has_block: _block_id != null where _field == \"owner\" or _field == \"mentor\" order by _path, _field }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "e_6",
+            "_path": "/plans/fenced.md",
+            "_field": "mentor",
+            "_provenance": "inline_field",
+            "has_block": true
+          },
+          {
+            "_id": "e_5",
+            "_path": "/plans/fenced.md",
+            "_field": "owner",
+            "_provenance": "inline_field",
+            "has_block": true
+          },
+          {
+            "_id": "e_9",
+            "_path": "/plans/front.md",
+            "_field": "mentor",
+            "_provenance": "frontmatter",
+            "has_block": false
+          },
+          {
+            "_id": "e_8",
+            "_path": "/plans/front.md",
+            "_field": "owner",
+            "_provenance": "frontmatter",
+            "has_block": false
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "out-links-of-the-document",
+      "notes": "`_out_links` of the document holds the fence edges; `distinct { from _dst }` their destinations (a phantom contributes none).",
+      "query": "docs { select n: size(_out_links), to: _out_links distinct { from _dst } where _path == \"/plans/fenced.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/plans/fenced.md",
+            "n": 8,
+            "to": [
+              {
+                "_id": "d_1",
+                "_path": "/people/bob.md"
+              },
+              {
+                "_id": "d_0",
+                "_path": "/people/ann.md"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "in-links-of-the-target",
+      "notes": "`_in_links` of the referenced document sees the fence edges, with the frontmatter ones.",
+      "query": "docs { select sources: _in_links { select _path, _field, _provenance order by _path, _field } where _path == \"/people/ann.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/people/ann.md",
+            "sources": [
+              {
+                "_path": "/plans/fenced.md",
+                "_field": "owner",
+                "_provenance": "inline_field"
+              },
+              {
+                "_path": "/plans/fenced.md",
+                "_field": "project.lead",
+                "_provenance": "inline_field"
+              },
+              {
+                "_path": "/plans/fenced.md",
+                "_field": "project.reviewers",
+                "_provenance": "inline_field"
+              },
+              {
+                "_path": "/plans/front.md",
+                "_field": "owner",
+                "_provenance": "frontmatter"
+              },
+              {
+                "_path": "/plans/front.md",
+                "_field": "reviewers",
+                "_provenance": "frontmatter"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "out-links-of-the-fence-block",
+      "notes": "The edge belongs to the fence's block: the block's `_out_links` holds it, and the heading's holds none.",
+      "query": "blocks { select _type, _name, links: _out_links { select _field, _dst_path order by _field, _dst_path } where _path == \"/plans/fenced.md\" order by _ordinal }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "b_4",
+            "_path": "/plans/fenced.md",
+            "_type": "heading",
+            "links": []
+          },
+          {
+            "_id": "b_5",
+            "_path": "/plans/fenced.md",
+            "_type": "code_fence",
+            "_name": "project",
+            "links": [
+              {
+                "_field": "project.ghost",
+                "_dst_path": null
+              },
+              {
+                "_field": "project.home",
+                "_dst_path": "/people/bob.md"
+              },
+              {
+                "_field": "project.lead",
+                "_dst_path": "/people/ann.md"
+              },
+              {
+                "_field": "project.reviewers",
+                "_dst_path": "/people/ann.md"
+              },
+              {
+                "_field": "project.reviewers",
+                "_dst_path": "/people/bob.md"
+              }
+            ]
+          },
+          {
+            "_id": "b_6",
+            "_path": "/plans/fenced.md",
+            "_type": "code_fence",
+            "links": [
+              {
+                "_field": "mentor",
+                "_dst_path": "/people/bob.md"
+              },
+              {
+                "_field": "meta.sponsor",
+                "_dst_path": "/people/bob.md"
+              },
+              {
+                "_field": "owner",
+                "_dst_path": "/people/ann.md"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "follow-out-links-from-the-fence",
+      "notes": "The citation walk crosses a data-fence edge as any other.",
+      "query": "docs { select _path where _path == \"/plans/fenced.md\" follow _out_links { from _dst } order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_0",
+            "_path": "/people/ann.md"
+          },
+          {
+            "_id": "d_1",
+            "_path": "/people/bob.md"
+          },
+          {
+            "_id": "d_3",
+            "_path": "/plans/fenced.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "refs-over-a-path-value",
+      "notes": "`refs(<key>)` over a data-fence property resolves a path value to its document, exactly as over the frontmatter property of the same shape (`plans/front.md`).",
+      "query": "docs { select _path, owner: refs(owner) { _path }, home: refs(project.home) { _path }, sponsor: refs(meta.sponsor) { _path } where type == \"plan\" order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/plans/broken.md",
+            "owner": [],
+            "home": [],
+            "sponsor": []
+          },
+          {
+            "_id": "d_3",
+            "_path": "/plans/fenced.md",
+            "owner": [
+              {
+                "_path": "/people/ann.md"
+              }
+            ],
+            "home": [
+              {
+                "_path": "/people/bob.md"
+              }
+            ],
+            "sponsor": [
+              {
+                "_path": "/people/bob.md"
+              }
+            ]
+          },
+          {
+            "_id": "d_4",
+            "_path": "/plans/front.md",
+            "owner": [
+              {
+                "_path": "/people/ann.md"
+              }
+            ],
+            "home": [],
+            "sponsor": []
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "refs-over-a-list",
+      "notes": "A list of paths resolves element by element, the plain string dropped — the same from a fence as from frontmatter.",
+      "query": "docs { select _path, fenced: refs(project.reviewers) { _path }, front: refs(reviewers) { _path } where type == \"plan\" order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/plans/broken.md",
+            "fenced": [],
+            "front": []
+          },
+          {
+            "_id": "d_3",
+            "_path": "/plans/fenced.md",
+            "fenced": [
+              {
+                "_path": "/people/ann.md"
+              },
+              {
+                "_path": "/people/bob.md"
+              }
+            ],
+            "front": []
+          },
+          {
+            "_id": "d_4",
+            "_path": "/plans/front.md",
+            "fenced": [],
+            "front": [
+              {
+                "_path": "/people/ann.md"
+              },
+              {
+                "_path": "/people/bob.md"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "refs-over-a-wikilink-value-resolves-nothing",
+      "notes": "`refs` resolves paths and ids, not the `[[…]]` spelling (§1.3) — in a data fence as in frontmatter; the edge is how a wikilink value is followed.",
+      "query": "docs { select _path, mentor, r: size(refs(mentor)), via: _out_links { select _dst_path where _field == \"mentor\" } where type == \"plan\" order by _path }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/plans/broken.md",
+            "r": 0,
+            "via": []
+          },
+          {
+            "_id": "d_3",
+            "_path": "/plans/fenced.md",
+            "mentor": "[[people/bob.md]]",
+            "r": 0,
+            "via": [
+              {
+                "_dst_path": "/people/bob.md"
+              }
+            ]
+          },
+          {
+            "_id": "d_4",
+            "_path": "/plans/front.md",
+            "mentor": "[[people/bob.md]]",
+            "r": 0,
+            "via": [
+              {
+                "_dst_path": "/people/bob.md"
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "refs-over-a-dangling-value",
+      "notes": "A dangling path resolves to nothing; its link is a phantom with no `_dst_path`.",
+      "query": "docs { select ghost: project.ghost, r: size(refs(project.ghost)), dangling: _out_links { select _field, _dst_path where _field == \"project.ghost\" } where _path == \"/plans/fenced.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_3",
+            "_path": "/plans/fenced.md",
+            "ghost": "/people/zed.md",
+            "r": 0,
+            "dangling": [
+              {
+                "_field": "project.ghost",
+                "_dst_path": null
+              }
+            ]
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "a-broken-fence-asserts-no-link",
+      "notes": "A fence that does not parse contributes no properties and no links.",
+      "query": "docs { select n: size(_out_links), project where _path == \"/plans/broken.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_2",
+            "_path": "/plans/broken.md",
+            "n": 0
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    }
+  ]
+}

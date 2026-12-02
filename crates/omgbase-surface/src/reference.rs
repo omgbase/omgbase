@@ -248,7 +248,14 @@ docs:
                        that contributes nothing says why in `_attrs.error` on
                        its node — "does not parse as YAML", "does not parse
                        as JSON", "not a mapping" — and its text stays
-                       readable. Edit one by editing its block;
+                       readable. A value that is a REFERENCE — a string that
+                       is exactly `[[path]]` or starts with `/` — is also a
+                       LINK, as in frontmatter: a row of `links` on the
+                       fence's block (`_block_id`), its `_field` and
+                       `_predicate` the property key
+                       (`employee_record.manager`), its `_provenance`
+                       "inline_field"; refs(<key>) resolves a path value.
+                       Edit one by editing its block;
                        _frontmatter.<key> effects never touch it.
   - views            = a code fence whose info string is `oqx view #<name>` DECLARES
                        a view on its document: there the bare `<name>` reads as

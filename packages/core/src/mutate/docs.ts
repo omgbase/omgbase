@@ -4,7 +4,7 @@ import type { RawBlock } from "../core/parse/types.js";
 import { parseTree } from "../core/parse/tree.js";
 import { adapterForPath } from "../format/index.js";
 import { mintId } from "../core/ids.js";
-import { retargetLinksInRaw, type InboundLink } from "../graph/inbound-links.js";
+import { quoteDepthOf, retargetDataFenceRaw, retargetLinksInRaw, type InboundLink } from "../graph/inbound-links.js";
 import type { Op } from "./apply.js";
 import type { MutBlock, MutDoc } from "./tree.js";
 
@@ -96,15 +96,27 @@ export function planInboundRetarget(store: Store, docId: string, fromPath: strin
   const ops: Op[] = [];
   const blocks: string[] = [];
   const docs = new Set<string>();
-  const readBlock = store.db.prepare("SELECT raw_hash, raw FROM blocks WHERE block_id = ? AND deleted_at IS NULL");
+  const readBlock = store.db.prepare("SELECT raw_hash, raw, type, attrs FROM blocks WHERE block_id = ? AND deleted_at IS NULL");
   for (const [blockId, src] of byBlock) {
-    const row = readBlock.get(blockId) as { raw_hash: Buffer; raw: string } | undefined;
+    const row = readBlock.get(blockId) as { raw_hash: Buffer; raw: string; type: string; attrs: string | null } | undefined;
     if (!row) continue;
     // Match against the directory the link was RESOLVED in (the source's path at
     // extraction time); write relative forms against the source's CURRENT
     // directory — they differ only for links inside the moved doc itself.
     const writeDir = src._doc_id === docId ? dirOf(toRel) : dirOf(src._path);
-    const newRaw = retargetLinksInRaw(row.raw, dirOf(src._path), writeDir, fromPath, toRel);
+    // A `code_fence` that links in is a data fence: its relation values are
+    // rewritten where its text holds them (spec/mutate §6). One inside a
+    // blockquote is left alone — its raw carries the quote markers of its
+    // continuation lines, which an `update` would write a second time — so
+    // its links stay in `dangling`.
+    let newRaw: string | null;
+    if (row.type === "code_fence") {
+      newRaw = quoteDepthOf(store, blockId) > 0
+        ? null
+        : retargetDataFenceRaw(row.raw, JSON.parse(row.attrs ?? "{}") as Record<string, unknown>, 0, dirOf(src._path), writeDir, fromPath, toRel);
+    } else {
+      newRaw = retargetLinksInRaw(row.raw, dirOf(src._path), writeDir, fromPath, toRel);
+    }
     if (newRaw === null) continue;
     ops.push({ op: "update", block: blockId, markdown: newRaw, expect: { content_hash: row.raw_hash.toString("hex") } });
     blocks.push(blockId);

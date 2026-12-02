@@ -151,6 +151,7 @@ frontmatter/inline field) through a **predicate** to a **destination**:
 [see the plan](/design.md)          →  b_2 —references→ d_(design.md)      (provenance: link)
 depends_on: [/infra.md]  (frontmatter)  d_ —depends_on→ d_(infra.md)       (provenance: frontmatter)
 owner:: [[Alice]]        (inline field) b_7 —owner→ d_(Alice.md)           (provenance: inline_field)
+owner: "[[Alice]]"       (data fence)   b_8 —owner→ d_(Alice.md)           (provenance: inline_field)
 https://example.com                  →  b_9 —references→ x_(example.com)   (an external node)
 ```
 

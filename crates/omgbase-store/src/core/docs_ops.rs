@@ -29,10 +29,14 @@ use crate::Store;
 use crate::doc_store::DocStore;
 use crate::effects_plan::{PlanContext, Receipt};
 use crate::error::Result;
-use crate::links::{InboundLink, doc_dir_of, inbound_links_to, retarget_links_in_raw};
+use crate::links::{
+    InboundLink, doc_dir_of, fence_words, inbound_links_to, quote_depth_of,
+    retarget_data_fence_raw, retarget_links_in_raw,
+};
 use crate::mutate::{ApplyOrigin, find_doc_by_ref};
 use crate::sugar;
 use crate::yaml_emit::stringify;
+use omgbase_properties::data_fence_of;
 
 /// What a document operation runs with.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -417,15 +421,15 @@ impl Store {
             }
             let src = by_block[block_id];
             // The block's bytes are its own row's (17.0, D10).
-            let row: Option<(Vec<u8>, String)> = self
+            let row: Option<(Vec<u8>, String, String, Option<String>)> = self
                 .conn
                 .query_row(
-                    "SELECT raw_hash, raw FROM blocks WHERE block_id = ?1 AND deleted_at IS NULL",
+                    "SELECT raw_hash, raw, type, attrs FROM blocks WHERE block_id = ?1 AND deleted_at IS NULL",
                     params![block_id],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                 )
                 .optional()?;
-            let Some((raw_hash, raw)) = row else {
+            let Some((raw_hash, raw, kind, attrs)) = row else {
                 continue;
             };
             // Match against the directory the link was RESOLVED in (the
@@ -437,9 +441,32 @@ impl Store {
             } else {
                 doc_dir_of(&src.path)
             };
-            let Some(new_raw) =
+            // A `code_fence` that links in is a data fence: its relation
+            // values are rewritten where its text holds them (§6). One
+            // inside a blockquote is left alone — its raw carries the quote
+            // markers of its continuation lines, which an `update` would
+            // write a second time — so its links stay in `dangling`.
+            let new_raw = if kind == "code_fence" {
+                if quote_depth_of(&self.conn, block_id)? > 0 {
+                    None
+                } else {
+                    fence_words(attrs.as_deref()).and_then(|(lang, info)| {
+                        let fence = data_fence_of(&lang, &info)?;
+                        retarget_data_fence_raw(
+                            &raw,
+                            &fence,
+                            0,
+                            doc_dir_of(&src.path),
+                            write_dir,
+                            from_path,
+                            to_rel,
+                        )
+                    })
+                }
+            } else {
                 retarget_links_in_raw(&raw, doc_dir_of(&src.path), write_dir, from_path, to_rel)
-            else {
+            };
+            let Some(new_raw) = new_raw else {
                 continue;
             };
             ops.push(Op::Update {

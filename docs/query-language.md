@@ -358,7 +358,12 @@ column) so pushed SQL and the in-memory engine agree.
   node (`"does not parse as YAML"`, `"does not parse as JSON"`, `"not a
   mapping"`): `nodes { where has(_attrs.error) }`. The planner stands aside
   only for names a view or a plain named fence declares; a name declared by
-  data fences alone is an ordinary property name. Editing a data fence is
+  data fences alone is an ordinary property name. A value that is a
+  reference — a string that is exactly `[[path]]` or starts with `/` — is
+  also a link, as in frontmatter (surface 6.17): a `links` row on the
+  fence's block whose `_field` and `_predicate` are the property key
+  (`employee_record.manager`) and whose `_provenance` is `inline_field`;
+  `refs(<key>)` resolves a path value. Editing a data fence is
   editing its block; `_frontmatter.<key>` effects never touch one.
 - **Views** (surface 6.9; `spec/surface` §1.6): a fenced code block whose info
   string is `oqx view #<name>` declares a view on its document. The name then

@@ -459,8 +459,10 @@ fence of the same name, whose dotted keys share one key space
 
 **What a data fence does not do.** Its text is not scanned for `key::
 value` fields or `#tags` — it is a `code_fence`
-(`data-fences::hashtag-and-field-text-inside-a-data-fence`) — and its values
-assert no graph edges (`spec/graph` §3.1). The fence stays an ordinary
+(`data-fences::hashtag-and-field-text-inside-a-data-fence`). Its **values**,
+though, are read for references: a value that names a document asserts a
+graph edge on the fence's block, by the rule frontmatter values follow
+(`spec/graph` §3.1). The fence stays an ordinary
 block: its `raw`, `text` and attrs are untouched, and its text stays
 readable whether or not it parses. **The diagnostic** for a fence that
 contributes nothing because it does not parse or, unnamed, is not a mapping

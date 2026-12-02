@@ -10,7 +10,11 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use omgbase_format::BlockKind;
-use omgbase_graph::{DstKind, extract_block_edges, mask_code_bytes, resolve_relative};
+use omgbase_graph::{
+    DstKind, data_fence_relations, extract_block_edges, extract_data_fence_edges, mask_code_bytes,
+    resolve_relative,
+};
+use omgbase_properties::{DataFence, data_fence_of};
 use regex::Regex;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value, json};
@@ -246,6 +250,135 @@ pub fn retarget_links_in_raw(
     (out != raw).then_some(out)
 }
 
+/// The `lang` and `info` words of a stored `code_fence` block's `attrs`
+/// JSON, when it has both.
+#[must_use]
+pub fn fence_words(attrs: Option<&str>) -> Option<(String, String)> {
+    let attrs: Value = serde_json::from_str(attrs.unwrap_or("{}")).ok()?;
+    Some((
+        attrs.get("lang")?.as_str()?.to_owned(),
+        attrs.get("info")?.as_str()?.to_owned(),
+    ))
+}
+
+/// The number of `blockquote` ancestors of a live block — what a fence's
+/// contents drop as markers (`spec/graph` §2.1).
+pub fn quote_depth_of(conn: &Connection, block_id: &str) -> Result<usize> {
+    let path: Option<String> = conn
+        .query_row(
+            "SELECT ancestor_path FROM blocks WHERE block_id = ?1 AND deleted_at IS NULL",
+            params![block_id],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .optional()?
+        .flatten();
+    let mut depth = 0usize;
+    for id in path
+        .as_deref()
+        .unwrap_or("")
+        .split('/')
+        .filter(|s| !s.is_empty())
+    {
+        let quoted: bool = conn
+            .query_row(
+                "SELECT type = 'blockquote' FROM blocks WHERE block_id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or(false);
+        depth += usize::from(quoted);
+    }
+    Ok(depth)
+}
+
+/// What may stand right before a relation value where a data fence writes
+/// it: a line boundary, a blank, a quote, a flow-sequence bracket or a comma.
+const fn data_value_before(b: u8) -> bool {
+    matches!(b, b'\n' | b'\r' | b' ' | b'\t' | b'"' | b'\'' | b'[' | b',')
+}
+
+/// What may stand right after it: a line boundary, a blank, a quote, a comma
+/// or a closing flow bracket.
+const fn data_value_after(b: u8) -> bool {
+    matches!(
+        b,
+        b'\n' | b'\r' | b' ' | b'\t' | b'"' | b'\'' | b',' | b']' | b'}'
+    )
+}
+
+/// §6 `docs_move`, [`retarget_links_in_raw`] for a DATA FENCE block: a data
+/// fence's links are the relations its values assert (`spec/graph` §3.1), so
+/// the rewrite is driven by them, not by a scan of the text. Each relation
+/// whose destination resolves to `from_path` gives a replacement for its
+/// value (`[[dest]]` keeps its brackets), and every place the fence's lines
+/// after the opening line hold that value literally, delimited as a scalar
+/// is, is rewritten. A value the fence spells otherwise (an escape, a folded
+/// scalar) is not found and stays. `None` when nothing changed.
+#[must_use]
+pub fn retarget_data_fence_raw(
+    raw: &str,
+    fence: &DataFence<'_>,
+    quote_depth: usize,
+    match_dir: &str,
+    write_dir: &str,
+    from_path: &str,
+    to_path: &str,
+) -> Option<String> {
+    let mut replacements: Vec<(String, String)> = Vec::new();
+    for r in data_fence_relations(fence, raw, quote_depth) {
+        if replacements.iter().any(|(v, _)| *v == r.value) {
+            continue;
+        }
+        let Some(replaced) = rewrite_dest(&r.dest, match_dir, write_dir, from_path, to_path) else {
+            continue;
+        };
+        let text = if r.value == r.dest {
+            replaced
+        } else {
+            format!("[[{replaced}]]")
+        };
+        replacements.push((r.value, text));
+    }
+    if replacements.is_empty() {
+        return None;
+    }
+    let body_start = raw.find('\n')? + 1;
+    let bytes = raw.as_bytes();
+    let mut edits: Vec<(usize, usize, &str)> = Vec::new();
+    for (value, text) in &replacements {
+        let mut from = body_start;
+        while let Some(found) = raw[from..].find(value.as_str()) {
+            let at = from + found;
+            let end = at + value.len();
+            if data_value_before(bytes[at - 1])
+                && (end == raw.len() || data_value_after(bytes[end]))
+            {
+                edits.push((at, end, text.as_str()));
+                from = end;
+            } else {
+                // The next candidate starts one character on.
+                from = at + raw[at..].chars().next().map_or(1, char::len_utf8);
+            }
+        }
+    }
+    // Left to right, the longer of two that start together first; an edit
+    // that overlaps one already taken is dropped (`/a.md` in `[[/a.md]]`).
+    edits.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+    let mut out = String::with_capacity(raw.len());
+    let mut cursor = 0;
+    for (start, end, text) in edits {
+        if start < cursor {
+            continue;
+        }
+        out.push_str(&raw[cursor..start]);
+        out.push_str(text);
+        cursor = end;
+    }
+    out.push_str(&raw[cursor..]);
+    (out != raw).then_some(out)
+}
+
 /// One inbound link to a document, as written (§6 `docs_move`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InboundLink {
@@ -321,19 +454,37 @@ pub fn inbound_links_to(
             continue;
         }
         // The block's bytes are its own row's (17.0, D10).
-        let blk: Option<(String, String)> = conn
+        let blk: Option<(String, String, Option<String>)> = conn
             .query_row(
-                "SELECT type, raw FROM blocks WHERE block_id = ?1 AND deleted_at IS NULL",
+                "SELECT type, raw, attrs FROM blocks WHERE block_id = ?1 AND deleted_at IS NULL",
                 params![block_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
-        let Some((kind, raw)) = blk else {
+        let Some((kind, raw, attrs)) = blk else {
             continue;
         };
         let kind = kind.parse::<BlockKind>().unwrap_or(BlockKind::Opaque);
         let src_dir = doc_dir_of(&src_path).to_owned();
-        for e in extract_block_edges(&block_id, kind, &raw) {
+        // A `code_fence` holds links only when it is a data fence
+        // (`spec/graph` §3.1): its relations, as its values name them.
+        let found = if kind == BlockKind::CodeFence {
+            match fence_words(attrs.as_deref()) {
+                Some((lang, info)) => match data_fence_of(&lang, &info) {
+                    Some(fence) => extract_data_fence_edges(
+                        &block_id,
+                        &fence,
+                        &raw,
+                        quote_depth_of(conn, &block_id)?,
+                    ),
+                    None => Vec::new(),
+                },
+                None => Vec::new(),
+            }
+        } else {
+            extract_block_edges(&block_id, kind, &raw)
+        };
+        for e in found {
             if e.dst_kind == DstKind::External || !resolves_to(&e.target, &src_dir, doc_path) {
                 continue;
             }
@@ -433,6 +584,44 @@ mod tests {
         assert!(resolves_to("/a.md", "", "a.md"));
         assert!(!resolves_to("https://x", "", "a.md"));
         assert!(!resolves_to("", "", "a.md"));
+    }
+
+    #[test]
+    fn retargets_data_fence_values_where_the_text_holds_them() {
+        let fence = data_fence_of("yaml", "data").expect("a data fence");
+        let raw = "```yaml data\na: \"[[old.md]]\"\nb: /old.md#H\nc: [/old.md, \"[[./old.md]]\"]\nd: '[[/old.md]]'\ne: /older.md\nf: x/old.md\n```";
+        assert_eq!(
+            retarget_data_fence_raw(raw, &fence, 0, "", "", "old.md", "new/n.md").as_deref(),
+            Some(
+                "```yaml data\na: \"[[new/n.md]]\"\nb: /new/n.md#H\nc: [/new/n.md, \"[[./new/n.md]]\"]\nd: '[[/new/n.md]]'\ne: /older.md\nf: x/old.md\n```"
+            )
+        );
+        assert_eq!(
+            retarget_data_fence_raw(
+                "```yaml data\na: /other.md\n```",
+                &fence,
+                0,
+                "",
+                "",
+                "old.md",
+                "n.md"
+            ),
+            None
+        );
+        // A value the text spells with an escape is not found.
+        let json = data_fence_of("json", "data").expect("a data fence");
+        assert_eq!(
+            retarget_data_fence_raw(
+                "```json data\n{ \"a\": \"\\/old.md\" }\n```",
+                &json,
+                0,
+                "",
+                "",
+                "old.md",
+                "n.md"
+            ),
+            None
+        );
     }
 
     #[test]

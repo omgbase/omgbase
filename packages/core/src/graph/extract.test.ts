@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { extractFromBlock, extractFromFrontmatter, normalizeUri, maskCode } from "./extract.js";
+import { dataFenceRelations, extractFromBlock, extractFromDataFence, extractFromFrontmatter, normalizeUri, maskCode } from "./extract.js";
+import { retargetDataFenceRaw } from "./inbound-links.js";
 
 describe("extractFromBlock — link matrix (05 §2)", () => {
   it("inline markdown link → references document with anchor", () => {
@@ -106,5 +107,44 @@ describe("extractFromBlock — code is not prose (extraction_version x2)", () =>
     expect(masked).not.toContain("/b.md");
     expect(masked.startsWith("x ")).toBe(true);
     expect(masked.endsWith("\nz")).toBe(true);
+  });
+});
+
+describe("data-fence relations (spec/graph §3.1, 3.5)", () => {
+  const yaml = (info: string): Record<string, unknown> => ({ lang: "yaml", info });
+
+  it("every property value is judged by the frontmatter value rule; the field is the row's key", () => {
+    const raw = '```yaml data #project\nlead: "[[people/ann.md]]"\nteam:\n  home: /teams/core.md#Top\ncc: ["[[a.md^r1]]", plain, 3]\nsee: "[x](/y.md)"\n```';
+    expect(extractFromDataFence("b_1", yaml("data #project"), raw, 0)).toEqual([
+      { srcBlock: "b_1", srcField: "project.lead", predicate: "project.lead", dstKind: "document", target: "people/ann.md", anchor: null, provenance: "inline_field" },
+      { srcBlock: "b_1", srcField: "project.team.home", predicate: "project.team.home", dstKind: "document", target: "/teams/core.md", anchor: "Top", provenance: "inline_field" },
+      { srcBlock: "b_1", srcField: "project.cc", predicate: "project.cc", dstKind: "block", target: "a.md", anchor: "r1", provenance: "inline_field" },
+    ]);
+  });
+
+  it("a fence that contributes no properties has no relations", () => {
+    expect(dataFenceRelations(yaml("data"), '```yaml data\nowner: "[[a.md]]"\nbad: [1, 2\n```', 0)).toEqual([]);
+    expect(dataFenceRelations(yaml("data"), '```yaml data\n- "[[a.md]]"\n```', 0)).toEqual([]);
+    expect(dataFenceRelations(yaml("#plain"), '```yaml #plain\nowner: "[[a.md]]"\n```', 0)).toEqual([]);
+  });
+
+  it("a fence in a blockquote is parsed without its markers", () => {
+    expect(dataFenceRelations({ lang: "json", info: "data" }, '```json data\n> { "o": "/a.md" }\n> ```', 1)).toEqual([{ key: "o", value: "/a.md", dest: "/a.md" }]);
+  });
+});
+
+describe("retargetDataFenceRaw (spec/mutate §6)", () => {
+  const attrs = { lang: "yaml", info: "data" };
+
+  it("rewrites each relation value where the text holds it as a scalar", () => {
+    const raw = '```yaml data\na: "[[old.md]]"\nb: /old.md#H\nc: [/old.md, "[[./old.md]]"]\nd: \'[[/old.md]]\'\ne: /older.md\nf: x/old.md\n```';
+    expect(retargetDataFenceRaw(raw, attrs, 0, "", "", "old.md", "new/n.md")).toBe(
+      '```yaml data\na: "[[new/n.md]]"\nb: /new/n.md#H\nc: [/new/n.md, "[[./new/n.md]]"]\nd: \'[[/new/n.md]]\'\ne: /older.md\nf: x/old.md\n```',
+    );
+  });
+
+  it("leaves a fence with no relation to the path, and a value written with an escape", () => {
+    expect(retargetDataFenceRaw("```yaml data\na: /other.md\n```", attrs, 0, "", "", "old.md", "n.md")).toBeNull();
+    expect(retargetDataFenceRaw('```json data\n{ "a": "\\/old.md" }\n```', { lang: "json", info: "data" }, 0, "", "", "old.md", "n.md")).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import type { Store } from "../core/store/store.js";
-import { extractFromBlock, maskCode, resolveRelativePath } from "./extract.js";
+import { dataFenceRelations, extractFromBlock, extractFromDataFence, maskCode, resolveRelativePath } from "./extract.js";
 
 // Inbound-link discovery + destination-aware link rewriting. Used by docs_move
 // (mutate/docs.ts) to (a) report which source blocks will dangle once a
@@ -45,6 +45,24 @@ function resolvesTo(dest: string, srcDir: string, docPath: string): boolean {
   return canonical(resolveRelativePath(dest, srcDir)) === docPath;
 }
 
+function parseAttrs(json: string | null): Record<string, unknown> {
+  try {
+    const v = JSON.parse(json ?? "{}") as unknown;
+    return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The number of `blockquote` ancestors of a live block — what a fence's
+ *  contents drop as markers (spec/graph §2.1). */
+export function quoteDepthOf(store: Store, blockId: string): number {
+  const row = store.db.prepare("SELECT ancestor_path FROM blocks WHERE block_id = ? AND deleted_at IS NULL").get(blockId) as { ancestor_path: string | null } | undefined;
+  const ancestors = (row?.ancestor_path ?? "").split("/").filter(Boolean);
+  if (ancestors.length === 0) return 0;
+  return (store.db.prepare(`SELECT COUNT(*) AS n FROM blocks WHERE block_id IN (${ancestors.map(() => "?").join(",")}) AND type = 'blockquote'`).get(...ancestors) as { n: number }).n;
+}
+
 /**
  * Every link occurrence in the repo whose destination resolves to `docPath`,
  * found via the open edges that point at `docId`. Block-level edges are
@@ -73,11 +91,16 @@ export function inboundLinksTo(store: Store, repoId: string, docId: string, docP
     if (seenBlocks.has(r.srcBlock)) continue;
     seenBlocks.add(r.srcBlock);
     const blk = store.db
-      .prepare("SELECT type, raw FROM blocks WHERE block_id = ? AND deleted_at IS NULL")
-      .get(r.srcBlock) as { type: string; raw: string } | undefined;
+      .prepare("SELECT type, raw, attrs FROM blocks WHERE block_id = ? AND deleted_at IS NULL")
+      .get(r.srcBlock) as { type: string; raw: string; attrs: string | null } | undefined;
     if (!blk) continue;
     const srcDir = dirOf(r.srcPath);
-    for (const e of extractFromBlock(r.srcBlock, blk.type, blk.raw)) {
+    // A `code_fence` holds links only when it is a data fence (spec/graph
+    // §3.1): its relations, as its values name them.
+    const found = blk.type === "code_fence"
+      ? extractFromDataFence(r.srcBlock, parseAttrs(blk.attrs), blk.raw, quoteDepthOf(store, r.srcBlock))
+      : extractFromBlock(r.srcBlock, blk.type, blk.raw);
+    for (const e of found) {
       if (e.dstKind === "external" || !resolvesTo(e.target, srcDir, docPath)) continue;
       out.push({
         _doc_id: r.srcDoc,
@@ -153,5 +176,63 @@ export function retargetLinksInRaw(raw: string, matchDir: string, writeDir: stri
   edits.sort((a, b) => b.start - a.start);
   let out = raw;
   for (const e of edits) out = out.slice(0, e.start) + e.text + out.slice(e.end);
+  return out === raw ? null : out;
+}
+
+// What may stand right before / right after a relation value where a data
+// fence writes it: a line boundary, a blank, a quote, a flow-sequence bracket
+// or a comma (before); a line boundary, a blank, a quote, a comma or a closing
+// flow bracket (after).
+const DATA_VALUE_BEFORE = new Set(["\n", "\r", " ", "\t", '"', "'", "[", ","]);
+const DATA_VALUE_AFTER = new Set(["\n", "\r", " ", "\t", '"', "'", ",", "]", "}"]);
+
+/**
+ * `retargetLinksInRaw` for a DATA FENCE block (spec/mutate §6 `docs_move`): a
+ * data fence's links are the relations its values assert (spec/graph §3.1), so
+ * the rewrite is driven by them, not by a scan of the text. Each relation
+ * whose destination resolves to `fromPath` gives a replacement for its value
+ * (`[[dest]]` keeps its brackets; the style rules are `rewriteDest`'s), and
+ * every place the fence's lines after the opening line hold that value
+ * LITERALLY, delimited as a scalar is (`DATA_VALUE_BEFORE` / `_AFTER`), is
+ * rewritten. A value the fence spells otherwise (an escape, a folded scalar)
+ * is not found and stays — its link then dangles, as a frontmatter relation's
+ * does. Returns null when nothing changed.
+ */
+export function retargetDataFenceRaw(raw: string, attrs: Record<string, unknown>, quoteDepth: number, matchDir: string, writeDir: string, fromPath: string, toPath: string): string | null {
+  const replacements = new Map<string, string>();
+  for (const r of dataFenceRelations(attrs, raw, quoteDepth)) {
+    if (replacements.has(r.value)) continue;
+    const replaced = rewriteDest(r.dest, matchDir, writeDir, fromPath, toPath);
+    if (replaced === null) continue;
+    replacements.set(r.value, r.value === r.dest ? replaced : `[[${replaced}]]`);
+  }
+  if (replacements.size === 0) return null;
+  const nl = raw.indexOf("\n");
+  if (nl < 0) return null;
+  const bodyStart = nl + 1;
+  const edits: { start: number; end: number; text: string }[] = [];
+  for (const [value, text] of replacements) {
+    let at = raw.indexOf(value, bodyStart);
+    while (at >= 0) {
+      const end = at + value.length;
+      if (DATA_VALUE_BEFORE.has(raw[at - 1]!) && (end === raw.length || DATA_VALUE_AFTER.has(raw[end]!))) {
+        edits.push({ start: at, end, text });
+        at = raw.indexOf(value, end);
+      } else {
+        at = raw.indexOf(value, at + 1);
+      }
+    }
+  }
+  // Left to right, the longer of two that start together first; an edit that
+  // overlaps one already taken is dropped (`/a.md` inside `[[/a.md]]`).
+  edits.sort((a, b) => a.start - b.start || b.end - a.end);
+  let out = "";
+  let cursor = 0;
+  for (const e of edits) {
+    if (e.start < cursor) continue;
+    out += raw.slice(cursor, e.start) + e.text;
+    cursor = e.end;
+  }
+  out += raw.slice(cursor);
   return out === raw ? null : out;
 }

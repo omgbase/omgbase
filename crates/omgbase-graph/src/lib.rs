@@ -49,8 +49,9 @@ pub mod path;
 pub mod uri;
 
 pub use edges::{
-    AnchorKind, Classified, DstKind, EdgeDescriptor, Provenance, classify, extract_block_edges,
-    extract_doc_edges, extract_frontmatter_edges, split_fragment,
+    AnchorKind, Classified, DataFenceRelation, DstKind, EdgeDescriptor, Provenance, classify,
+    data_fence_relations, extract_block_edges, extract_data_fence_edges, extract_doc_edges,
+    extract_frontmatter_edges, relation_dest, split_fragment,
 };
 pub use mask::mask_code_bytes;
 pub use nodes::{
@@ -66,7 +67,7 @@ pub use path::{canonical_path, doc_dir, resolve_relative};
 pub use uri::normalize_uri;
 
 /// The `spec/graph/VERSION` this crate implements (`major.minor`).
-pub const SPEC_VERSION: &str = "3.4";
+pub const SPEC_VERSION: &str = "3.5";
 
 /// This crate's own version (`Cargo.toml`), for the surface's `version` tool.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
