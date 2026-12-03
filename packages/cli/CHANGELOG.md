@@ -4,6 +4,43 @@ All notable changes to `omgbase` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) (pre-1.0: a minor bump may break).
 
+## [0.33.0] - 2026-12-03
+
+### Minor
+- **`@` resolves in omgbase** (`spec/surface` 6.10, §1.7). OQX's dereference operator now has a resolver in both engines' store contexts, so a query follows a reference a property holds, or starts from an address it writes:
+
+  ```
+  @"/sales/sales-package-one.md".leads { select _title where customer_status == "former" }
+  docs { select _path, who: @customer._title }
+  docs { select name, employers: @jobs { @employer._title values } }
+  ```
+
+  - **The rule.** A row (document, block, node, link, revision) comes back unchanged; any other object is nothing. A string is an address, read in this order: a well-formed `d_` / `b_` / `n_` id is the live document, block or node with that id; otherwise a document path in either form (`/a.md`, `a.md`) is the live document there; otherwise `path#fragment` is the block the fragment locates in that document — the heading whose text is exactly the fragment (the match `docs_append`'s `section` uses), or with `#^name` the block carrying that anchor. A number or a boolean is nothing.
+  - **Nothing is absent**, never the string and never an error: a missing path, id or fragment, a deleted document, a row of another repository. `@x!` requires the target. A fragment that matches more than one block is `filter_invalid` naming the address.
+  - **A list lifts pointwise**, keeping its length and order; a dangling member is an absent in its place and `@x?` drops them.
+  - **The rows are the scans' own**: every engine name, relation, handle and view reads on them (`@"/x.md".leads`, `@"/x.md"._views.total`, `@customer.leads`), `@a is @b` holds for two addresses of one row, `distinct` keeps one. A `#name` fragment never names a view; a view is a member of the resolved document.
+  - **Cost**: one indexed lookup per distinct address per query, misses included.
+  - It works in a view's body and in the `-> ` expressions of a write effect. The pushdown planner never translates a dereference and declines a `where` that holds one, so a planned query answers as the in-memory one does.
+  - **Unknown names**: what is navigated from a dereference is not judged, except over a string literal, whose form names the kind (`@"/a.md" { select nope }` is hinted as on `docs`).
+  - A whole query whose source is one row (`@"/a.md" { select _title }`) is one hit; the Rust runner returned none for that shape.
+  - `refs(x)` and bracket joins (`^docs[_path == ^company]`) are unchanged. `query_syntax` documents `@` (the `predicates` chapter, with examples).
+- **Named views in documents** (`spec/graph` 3.1, `spec/surface` 6.9, `spec/cli` 5.7). A fenced code block whose info string is `oqx view #<name>` declares a view on its document: the name reads, on that document, as the result of running the fence's body as an OQX query. The value is produced when the name is read and is never stored; nothing is cached across queries, materialized or refreshed.
+
+  ````markdown
+  ```oqx view #leads
+  docs { where type == "contact" and ^docs exists { where type == "contact-form-submission" and contact == ^_path and "classes" in interests } }
+  ```
+  ````
+
+  - **Reading.** `docs { select _path, n: leads count where _path == "/sales/sales-package-one.md" }`, or from any row `^docs[_path == "/sales/sales-package-one.md"].leads { select _title where customer_status == "former" }`. A collection query is its rows (the engine's own rows when the body has no `select`, the projected records with one), `count` a number, `exists`/`none` a boolean, `first`/`single` a record or null. The view runs as a top-level query over the repository, sees no row and takes no parameters, and is bounded only by its own `limit`.
+  - **Collisions** follow the frontmatter/inline rule: a name only the view defines is the view's value; a name an authored key also defines is one flat list, authored values first, then the view's rows; two views of one name contribute in document order.
+  - **`_views`**, a new handle on a docs row: `_views.<name>` is that view alone, `entries(_views)` every view of the document as name → value. `_data.<name>` stays the authored value alone. A name with a hyphen is declared and listed but is not a bare OQX name; reach it through `entries(_views)` or `omg run`.
+  - **Errors are raised by the read**: a view that does not parse, or raises, is `view /path.md#name: <message>`; a view that reads itself, directly or through other views, is `circular view: /a.md#x -> /b.md#y -> /a.md#x`; more than 8 views under evaluation at once is refused.
+  - **Discovery.** Every view is a node of the new kind `md:view` (`_name` the view, `_value` its query, `_block_id` the fence): `nodes { _kind == "md:view" }` lists them, duplicates included. The fence stays an ordinary `code_fence` block. A document ingested before this version gains its nodes the next time it is ingested.
+  - **The pushdown planner and the store index stand aside** for a bare docs name that any document declares as a view, so a planned query answers exactly as the in-memory one does. The unknown-names pass knows a declared view name.
+  - **`omg run <path>#<view>`** evaluates a view by name and prints it as `omg query` would. `omg run <path>` and the `omg` fence are unchanged.
+  - The engine names of docs gain `_views`, so the error that lists them is one name longer; `query_syntax` documents views.
+
 ## [0.32.1] - 2026-11-19
 
 ### Patch

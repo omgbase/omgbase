@@ -578,7 +578,7 @@ checksum = "51d515d32fb182ee37cda2ccdcb92950d6a3c2893aa280e540671c2cd0f3b1d9"
 
 [[package]]
 name = "omgbase"
-version = "0.31.7"
+version = "0.32.0"
 dependencies = [
  "libc",
  "omgbase-git-adapter",
@@ -595,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-format"
-version = "0.2.4"
+version = "0.3.0"
 dependencies = [
  "markdown",
  "saphyr-parser",
@@ -614,7 +614,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-git-adapter"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "omgbase-format",
  "omgbase-reconcile",
@@ -626,7 +626,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-graph"
-version = "3.0.1"
+version = "3.5.0"
 dependencies = [
  "omgbase-format",
  "omgbase-properties",
@@ -640,7 +640,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-mutate"
-version = "4.5.0"
+version = "4.10.0"
 dependencies = [
  "omgbase-format",
  "omgbase-reconcile",
@@ -653,7 +653,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-properties"
-version = "2.0.0"
+version = "2.2.0"
 dependencies = [
  "omgbase-format",
  "regex",
@@ -664,7 +664,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-reconcile"
-version = "2.3.3"
+version = "2.3.4"
 dependencies = [
  "omgbase-format",
  "serde_json",
@@ -686,7 +686,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-store"
-version = "18.0.2"
+version = "18.0.3"
 dependencies = [
  "getrandom 0.3.4",
  "omgbase-format",
@@ -703,7 +703,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-surface"
-version = "6.8.0"
+version = "6.17.0"
 dependencies = [
  "omgbase-format",
  "omgbase-git-adapter",
@@ -721,7 +721,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-sync"
-version = "4.6.4"
+version = "4.6.5"
 dependencies = [
  "libc",
  "omgbase-format",
@@ -740,7 +740,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "oqx"
-version = "0.30.1"
+version = "0.34.0"
 dependencies = [
  "oqx",
  "regex",

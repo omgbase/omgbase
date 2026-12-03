@@ -4,6 +4,11 @@ All notable changes to `omgbase-reconcile` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) (pre-1.0: a minor bump may break).
 
+## [2.3.4] - 2026-12-03
+
+### Patch
+- Dependency pins moved: omgbase-format 0.2.4 → 0.3.0.
+
 ## [2.3.3] - 2026-10-20
 
 ### Patch
