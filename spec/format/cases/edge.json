@@ -90,6 +90,531 @@
       }
     },
     {
+      "name": "blockquote-adjacent-lists",
+      "source": "> - quoted\n>\n> * starred\n\nBetween.\n\n> - tight\n> * neighbour\n\nAgain.\n\n> 1. ordered\n>\n>\n> - after two blank quote lines\n\nDeeper.\n\n> > - inner\n> >\n> > * inner star\n\n- item\n\n  > - in an item\n  >\n  > + plus\n\n- one\n  - sub\n\n  * x\n- two\n",
+      "expect": {
+        "leading_trivia": "",
+        "blocks": [
+          {
+            "type": "blockquote",
+            "span": [
+              0,
+              24
+            ],
+            "text": "quoted starred",
+            "attrs": {},
+            "trivia": "\n\n",
+            "raw_hash": "b1cfad2de228ef0446c6cc2fa8228e09d73c9948ae61997e4c69a96c51c1d2b8",
+            "children": [
+              {
+                "type": "list",
+                "span": [
+                  2,
+                  12
+                ],
+                "text": "quoted",
+                "attrs": {
+                  "ordered": false
+                },
+                "trivia": "",
+                "raw_hash": "054e372dfa6cac00b24cfd23d5d36c9fba38bf26584b6137e8150d3e3f6c2977",
+                "children": [
+                  {
+                    "type": "list_item",
+                    "span": [
+                      2,
+                      10
+                    ],
+                    "text": "quoted",
+                    "attrs": {},
+                    "trivia": "",
+                    "raw_hash": "281f59ff686d8c6f15cbc479f56259b62a82389497df5e4060c4fa1ad40837a7",
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "type": "list",
+                "span": [
+                  15,
+                  24
+                ],
+                "text": "starred",
+                "attrs": {
+                  "ordered": false
+                },
+                "trivia": "",
+                "raw_hash": "526df6c458c4b47924ea5398d5ff740588d1372dac8a6fe6c56dbd56b710a6b8",
+                "children": [
+                  {
+                    "type": "list_item",
+                    "span": [
+                      15,
+                      24
+                    ],
+                    "text": "starred",
+                    "attrs": {},
+                    "trivia": "",
+                    "raw_hash": "526df6c458c4b47924ea5398d5ff740588d1372dac8a6fe6c56dbd56b710a6b8",
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "span": [
+              26,
+              34
+            ],
+            "text": "Between.",
+            "attrs": {},
+            "trivia": "\n\n",
+            "raw_hash": "6a75ac858653f24e3d62a86cedc8373f9bf8f6b5ad20c4b97f1fa3750dba3d8b",
+            "children": []
+          },
+          {
+            "type": "blockquote",
+            "span": [
+              36,
+              59
+            ],
+            "text": "tight neighbour",
+            "attrs": {},
+            "trivia": "\n\n",
+            "raw_hash": "1bb33eaceea4ac8239b17f1efce6ba364709f2dd1fcf9073289b7d8cd368f3d7",
+            "children": [
+              {
+                "type": "list",
+                "span": [
+                  38,
+                  45
+                ],
+                "text": "tight",
+                "attrs": {
+                  "ordered": false
+                },
+                "trivia": "",
+                "raw_hash": "a6ead18aad2656e694b483c4359f38605e2a0e0ece3f421dbf1a57be0a5b9b11",
+                "children": [
+                  {
+                    "type": "list_item",
+                    "span": [
+                      38,
+                      45
+                    ],
+                    "text": "tight",
+                    "attrs": {},
+                    "trivia": "",
+                    "raw_hash": "a6ead18aad2656e694b483c4359f38605e2a0e0ece3f421dbf1a57be0a5b9b11",
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "type": "list",
+                "span": [
+                  48,
+                  59
+                ],
+                "text": "neighbour",
+                "attrs": {
+                  "ordered": false
+                },
+                "trivia": "",
+                "raw_hash": "74d7c5374a12fe2b9388bdb4b83c25362850901fc2256d106643c8654db0b1aa",
+                "children": [
+                  {
+                    "type": "list_item",
+                    "span": [
+                      48,
+                      59
+                    ],
+                    "text": "neighbour",
+                    "attrs": {},
+                    "trivia": "",
+                    "raw_hash": "74d7c5374a12fe2b9388bdb4b83c25362850901fc2256d106643c8654db0b1aa",
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "span": [
+              61,
+              67
+            ],
+            "text": "Again.",
+            "attrs": {},
+            "trivia": "\n\n",
+            "raw_hash": "9646c1eccdd6c11961b8d0c6fd9398d86bcb32d9afaf1b247d89d1a6ad76d64a",
+            "children": []
+          },
+          {
+            "type": "blockquote",
+            "span": [
+              69,
+              117
+            ],
+            "text": "ordered after two blank quote lines",
+            "attrs": {},
+            "trivia": "\n\n",
+            "raw_hash": "b6653efe2c897ef6645c72c9e1ba80072a1e8131860148dbb7e5962c432e71a2",
+            "children": [
+              {
+                "type": "list",
+                "span": [
+                  71,
+                  85
+                ],
+                "text": "ordered",
+                "attrs": {
+                  "ordered": true,
+                  "start": 1
+                },
+                "trivia": "",
+                "raw_hash": "f0722efa1fa11d30e70ef7f9b9d5d8cc2c486620ae5af49cb1dc49ce8c0ebc9b",
+                "children": [
+                  {
+                    "type": "list_item",
+                    "span": [
+                      71,
+                      81
+                    ],
+                    "text": "ordered",
+                    "attrs": {},
+                    "trivia": "",
+                    "raw_hash": "5780244ffcecb98ce004835d424725f499a2cb603cddaadc3c411176cdd7d157",
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "type": "list",
+                "span": [
+                  88,
+                  117
+                ],
+                "text": "after two blank quote lines",
+                "attrs": {
+                  "ordered": false
+                },
+                "trivia": "",
+                "raw_hash": "2324e5288ebcdfd62310678a850a4ae7af39cdf9b6bd2ee721be1b4c0fab3752",
+                "children": [
+                  {
+                    "type": "list_item",
+                    "span": [
+                      88,
+                      117
+                    ],
+                    "text": "after two blank quote lines",
+                    "attrs": {},
+                    "trivia": "",
+                    "raw_hash": "2324e5288ebcdfd62310678a850a4ae7af39cdf9b6bd2ee721be1b4c0fab3752",
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "span": [
+              119,
+              126
+            ],
+            "text": "Deeper.",
+            "attrs": {},
+            "trivia": "\n\n",
+            "raw_hash": "2a35d53c0a1b0fd15e2d5506510bc293fb091f03b3e26f5aa0db28e337522c51",
+            "children": []
+          },
+          {
+            "type": "blockquote",
+            "span": [
+              128,
+              160
+            ],
+            "text": "inner inner star",
+            "attrs": {},
+            "trivia": "\n\n",
+            "raw_hash": "d4785339baa2b8fe90942826ad550dd6dc53e818ed2126f03566fb5d16463cb8",
+            "children": [
+              {
+                "type": "blockquote",
+                "span": [
+                  130,
+                  160
+                ],
+                "text": "inner inner star",
+                "attrs": {},
+                "trivia": "",
+                "raw_hash": "63043d277081736582af5441e366a0493f958ab7091ab24becc3d2d134b5e704",
+                "children": [
+                  {
+                    "type": "list",
+                    "span": [
+                      132,
+                      143
+                    ],
+                    "text": "inner",
+                    "attrs": {
+                      "ordered": false
+                    },
+                    "trivia": "",
+                    "raw_hash": "920b0c190c5f4f6cd06d6f9dde6e5eacbc648819e67ee143bf3101de7526c1cc",
+                    "children": [
+                      {
+                        "type": "list_item",
+                        "span": [
+                          132,
+                          139
+                        ],
+                        "text": "inner",
+                        "attrs": {},
+                        "trivia": "",
+                        "raw_hash": "dbe94182312e6ad6bd311d3fcd337e839e4a0e86664c51273bd9449098f4ef5a",
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list",
+                    "span": [
+                      148,
+                      160
+                    ],
+                    "text": "inner star",
+                    "attrs": {
+                      "ordered": false
+                    },
+                    "trivia": "",
+                    "raw_hash": "a1e1afa59fbe7cf48fe6fc69b8e66bf1c1b06dfc2d85de85d4a07039b3e6b6a3",
+                    "children": [
+                      {
+                        "type": "list_item",
+                        "span": [
+                          148,
+                          160
+                        ],
+                        "text": "inner star",
+                        "attrs": {},
+                        "trivia": "",
+                        "raw_hash": "a1e1afa59fbe7cf48fe6fc69b8e66bf1c1b06dfc2d85de85d4a07039b3e6b6a3",
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "span": [
+              162,
+              229
+            ],
+            "text": "item in an item plus one sub x two",
+            "attrs": {
+              "ordered": false
+            },
+            "trivia": "\n",
+            "raw_hash": "b7cfb859f4e3b1781d1dc4b414dec5244c61a32e22895daee22a118bbfc250a4",
+            "children": [
+              {
+                "type": "list_item",
+                "span": [
+                  162,
+                  201
+                ],
+                "text": "item in an item plus",
+                "attrs": {},
+                "trivia": "",
+                "raw_hash": "d7189b927515768e44120caf3523887997bd72f0df22f381581ad66fdc8a8eab",
+                "children": [
+                  {
+                    "type": "paragraph",
+                    "span": [
+                      164,
+                      168
+                    ],
+                    "text": "item",
+                    "attrs": {},
+                    "trivia": "",
+                    "raw_hash": "4a33eacd5fa65f2b2e2871cd131286b53c415b131666d71173bb6e3fe59361b3",
+                    "children": []
+                  },
+                  {
+                    "type": "blockquote",
+                    "span": [
+                      172,
+                      201
+                    ],
+                    "text": "in an item plus",
+                    "attrs": {},
+                    "trivia": "",
+                    "raw_hash": "21f03b5d078498144a4c1acf1e21cdf2e289d77ea8600400a49f758e57a5c4e3",
+                    "children": [
+                      {
+                        "type": "list",
+                        "span": [
+                          174,
+                          190
+                        ],
+                        "text": "in an item",
+                        "attrs": {
+                          "ordered": false
+                        },
+                        "trivia": "",
+                        "raw_hash": "6ee942bcc93791bee3472df52862dce5503f5db353faadcf3c8cab4f0365aa49",
+                        "children": [
+                          {
+                            "type": "list_item",
+                            "span": [
+                              174,
+                              186
+                            ],
+                            "text": "in an item",
+                            "attrs": {},
+                            "trivia": "",
+                            "raw_hash": "5037f5f5c601cf1647d928c1e9ac140abc7b8f2b0319399892d8f9685123d8f5",
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "type": "list",
+                        "span": [
+                          195,
+                          201
+                        ],
+                        "text": "plus",
+                        "attrs": {
+                          "ordered": false
+                        },
+                        "trivia": "",
+                        "raw_hash": "4f2fdcb783bd400bc414b648b06b07c268324d5ba1f4115375ab4fd8ce3ac296",
+                        "children": [
+                          {
+                            "type": "list_item",
+                            "span": [
+                              195,
+                              201
+                            ],
+                            "text": "plus",
+                            "attrs": {},
+                            "trivia": "",
+                            "raw_hash": "4f2fdcb783bd400bc414b648b06b07c268324d5ba1f4115375ab4fd8ce3ac296",
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "list_item",
+                "span": [
+                  203,
+                  223
+                ],
+                "text": "one sub x",
+                "attrs": {},
+                "trivia": "",
+                "raw_hash": "2b605d327d02a3c9a708fa2e32da83c9a19ada97042084e5a77f6357075f1b7d",
+                "children": [
+                  {
+                    "type": "paragraph",
+                    "span": [
+                      205,
+                      208
+                    ],
+                    "text": "one",
+                    "attrs": {},
+                    "trivia": "",
+                    "raw_hash": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+                    "children": []
+                  },
+                  {
+                    "type": "list",
+                    "span": [
+                      211,
+                      216
+                    ],
+                    "text": "sub",
+                    "attrs": {
+                      "ordered": false
+                    },
+                    "trivia": "",
+                    "raw_hash": "5406a2ebb6c9275494c3d5287029804956b152a221ca2ef53c0bdec95a366727",
+                    "children": [
+                      {
+                        "type": "list_item",
+                        "span": [
+                          211,
+                          216
+                        ],
+                        "text": "sub",
+                        "attrs": {},
+                        "trivia": "",
+                        "raw_hash": "5406a2ebb6c9275494c3d5287029804956b152a221ca2ef53c0bdec95a366727",
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list",
+                    "span": [
+                      220,
+                      223
+                    ],
+                    "text": "x",
+                    "attrs": {
+                      "ordered": false
+                    },
+                    "trivia": "",
+                    "raw_hash": "c11cc9bf50960744f1d28f3c53465e5632c9fed66e0a980a12803be87cfcd9e3",
+                    "children": [
+                      {
+                        "type": "list_item",
+                        "span": [
+                          220,
+                          223
+                        ],
+                        "text": "x",
+                        "attrs": {},
+                        "trivia": "",
+                        "raw_hash": "c11cc9bf50960744f1d28f3c53465e5632c9fed66e0a980a12803be87cfcd9e3",
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "list_item",
+                "span": [
+                  224,
+                  229
+                ],
+                "text": "two",
+                "attrs": {},
+                "trivia": "",
+                "raw_hash": "9bd7b8eb63ca9dc53bb85ee36933297a19e9afc45dc33ed369db066ee2cd0e32",
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "name": "blockquote-fence-gt-lines",
       "source": "> ```\n> > not a quote\n> >> still code\n> ```\n\nafter\n",
       "expect": {

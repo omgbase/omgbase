@@ -31,7 +31,7 @@ version this crate implements, and the crate version tracks it as
 ## Status
 
 Conformance-first, and conformant for Markdown: `tests/spec.rs` runs every
-fixture in `spec/format/cases` (98 cases in 3 files at block-model version 0.2,
+fixture in `spec/format/cases` (99 cases in 3 files at block-model version 0.3,
 crate 0.2.1) and all of them pass, so `cargo test -p omgbase-format` requires
 every case to pass. `tests/roundtrip.rs` additionally parses every file of the reference's
 round-trip corpus (`packages/core/corpus/roundtrip`) and asserts the §1

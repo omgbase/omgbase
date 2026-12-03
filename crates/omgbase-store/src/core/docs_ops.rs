@@ -163,18 +163,35 @@ pub fn reference_path(path: &str) -> String {
 /// between fences, a blank line before the body unless it starts with one).
 #[must_use]
 pub fn compose_file(markdown: &str, frontmatter: Option<&Map<String, Value>>) -> String {
+    // (4.9) Every line ending composed here is the body's own: `\r\n` when
+    // its first line ending is one.
+    let eol = line_ending_in(markdown);
     let body = if markdown.ends_with('\n') || markdown.is_empty() {
         markdown.to_owned()
     } else {
-        format!("{markdown}\n")
+        format!("{markdown}{eol}")
     };
     let Some(fm) = frontmatter.filter(|m| !m.is_empty()) else {
         return body;
     };
     let yaml = stringify(fm);
-    let yaml = yaml.strip_suffix('\n').unwrap_or(&yaml);
-    let sep = if body.starts_with('\n') { "" } else { "\n" };
-    format!("---\n{yaml}\n---\n{sep}{body}")
+    let yaml = yaml.strip_suffix('\n').unwrap_or(&yaml).replace('\n', eol);
+    let sep = if body.starts_with('\n') || body.starts_with("\r\n") {
+        ""
+    } else {
+        eol
+    };
+    format!("---{eol}{yaml}{eol}---{eol}{sep}{body}")
+}
+
+/// The line ending of a text: `\r\n` when its first `\n` is preceded by
+/// `\r`, else `\n`.
+#[must_use]
+pub fn line_ending_in(text: &str) -> &'static str {
+    match text.find('\n') {
+        Some(at) if at > 0 && text.as_bytes()[at - 1] == b'\r' => "\r\n",
+        _ => "\n",
+    }
 }
 
 static FRONTMATTER: LazyLock<Regex> =

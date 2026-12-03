@@ -401,6 +401,71 @@ fn shift(b: &mut MutBlock, from: usize, pad: &str) {
     }
 }
 
+/// Re-mark a list item whose raw an op supplied (§3.2): its marker stripped
+/// and `marker` — marker text and blanks — applied, and every line after the
+/// first of every block under it trading the old marker's width for the new
+/// one's. The subtree's leads are those of §3.1 under the re-marked raw.
+/// False, and nothing changed, when the raw does not begin with a marker on
+/// its first line.
+fn remark_item(item: &mut MutBlock, marker: &str) -> bool {
+    let Some(old) = MARKER_RE
+        .captures(&item.raw)
+        .filter(|c| !c[3].contains('\n'))
+        .map(|c| c[0].to_owned())
+    else {
+        return false;
+    };
+    if old == marker {
+        return true;
+    }
+    let pad = " ".repeat(marker.chars().count());
+    for c in &mut item.children {
+        shift(c, old.len(), &pad);
+    }
+    item.raw = apply_marker(&strip_marker(&item.raw), marker);
+    let lead: Vec<Lead> = lead_of(&item.kind, &item.raw).into_iter().collect();
+    assign_leads(&mut item.children, &lead);
+    true
+}
+
+/// The blanks a list's items put after their marker (§2.1, 4.9): those of
+/// its first item, one space when it has none to show.
+fn list_spacing(items: &[MutBlock]) -> String {
+    items
+        .first()
+        .and_then(|first| MARKER_RE.captures(&first.raw))
+        .filter(|c| !c[3].contains('\n'))
+        .map_or_else(|| " ".to_owned(), |c| c[3].to_owned())
+}
+
+/// A new item takes the list's spacing after its own marker (§2.1, 4.9).
+fn respace_item(item: &mut MutBlock, blanks: &str) {
+    let marker = MARKER_RE
+        .captures(&item.raw)
+        .filter(|c| !c[3].contains('\n') && &c[3] != blanks)
+        .map(|c| format!("{}{blanks}", &c[2]));
+    if let Some(marker) = marker {
+        remark_item(item, &marker);
+    }
+}
+
+/// The siblings right before and right after the block at `index` that
+/// existed before this changeset (`prior_ids`).
+fn edge_neighbors<'a>(
+    siblings: &'a [MutBlock],
+    index: usize,
+    prior_ids: Option<&[String]>,
+) -> Vec<&'a MutBlock> {
+    let mut out = Vec::new();
+    if index > 0 && is_prior(prior_ids, &siblings[index - 1]) {
+        out.push(&siblings[index - 1]);
+    }
+    if index + 1 < siblings.len() && is_prior(prior_ids, &siblings[index + 1]) {
+        out.push(&siblings[index + 1]);
+    }
+    out
+}
+
 /// §3.2: a block replaced in place and its re-parsed subtree take the
 /// place's prefix on their continuation lines — their raws are slices of the
 /// source again.
@@ -760,6 +825,12 @@ pub fn op_insert(
                 items.push(wrap_as_item(&b, minter));
             }
         }
+        // (4.9) A new item takes the spacing the list's items have after
+        // their marker; the marker itself is the list rule's (§3).
+        let blanks = list_spacing(doc.siblings(&parent));
+        for b in &mut items {
+            respace_item(b, &blanks);
+        }
         let ids: Vec<String> = items.iter().map(|b| b.id.clone()).collect();
         let siblings = doc.siblings_mut(&parent);
         let tail = siblings.split_off(index);
@@ -945,6 +1016,11 @@ pub fn op_update(
             } else {
                 None
             };
+            let spacing = list_spacing(doc.siblings(&parent));
+            let old_blanks: Option<String> = MARKER_RE
+                .captures(&doc.block(&path).raw)
+                .filter(|c| c[1].is_empty() && !c[3].contains('\n'))
+                .map(|c| c[3].to_owned());
             let block = doc.block_mut(&path);
             let old_length = block.raw.len();
             let old_leads = std::mem::take(&mut block.leads);
@@ -960,26 +1036,26 @@ pub fn op_update(
             }
             // The raw is the op's: container-free, and exact for its children.
             block.rebuild = false;
-            let new_width = MARKER_RE
-                .captures(&block.raw)
-                .filter(|c| !c[3].contains('\n'))
-                .map(|c| c[0].len());
-            if let (Some(place), Some(marker), Some(from)) = (place, old_marker, new_width) {
-                // Re-mark: the item's lines, and its children's lines after
-                // their first, trade the new marker's width for the old
-                // marker's.
-                let pad = " ".repeat(marker.chars().count());
-                for c in &mut block.children {
-                    shift(c, from, &pad);
-                }
-                block.raw = apply_marker(&strip_marker(&block.raw), &marker);
-                let lead: Vec<Lead> = lead_of(&block.kind, &block.raw).into_iter().collect();
-                assign_leads(&mut block.children, &lead);
+            let placed = match (&place, &old_marker) {
+                (Some(_), Some(marker)) => remark_item(block, marker),
+                _ => false,
+            };
+            if let (true, Some(place)) = (placed, place) {
+                // Re-marked under the marker it had; in place.
                 block.mark_subtree_clean();
                 settle(block, &place.prefix, &old_leads);
                 let text = block.raw.clone();
                 splice_up(doc, &path, &place, old_length, text);
             } else {
+                // (4.9) The list rebuilds: the item keeps the blanks it had
+                // after its marker, and the items that follow it take the
+                // list's.
+                if let Some(blanks) = &old_blanks {
+                    respace_item(block, blanks);
+                }
+                for b in &mut extra {
+                    respace_item(b, &spacing);
+                }
                 block.dirty = true;
                 doc.mark_container_dirty(&parent);
             }
@@ -1006,7 +1082,13 @@ pub fn op_update(
             // old ones' place in every ancestor's raw, so nothing else in the
             // container moves. Resolved before the tree changes; `None`
             // leaves the container to rebuild from its children by rule (§3).
-            let place = if extra.is_empty() && !parent.is_empty() {
+            // (4.9) A block that becomes a list beside a same-marker list is
+            // not placed verbatim: it takes another marker (below), by rule.
+            let collides = extra.is_empty()
+                && edge_neighbors(doc.siblings(&parent), index, prior_ids)
+                    .iter()
+                    .any(|n| lists_would_merge(&nb, n));
+            let place = if extra.is_empty() && !collides && !parent.is_empty() {
                 nested_place(doc, &path, false)
             } else {
                 None
@@ -1046,6 +1128,28 @@ pub fn op_update(
                 }
             } else {
                 doc.mark_container_dirty(&parent);
+            }
+            // (4.9) The single-block twin of the extra-sibling
+            // disambiguation below: one block, so one marker distinct from
+            // both neighbors.
+            if collides {
+                let siblings = doc.siblings_mut(&parent);
+                let (left, rest) = siblings.split_at_mut(index);
+                let (this, right) = rest.split_first_mut().expect("the block is at index");
+                let mut against: Vec<&MutBlock> = Vec::new();
+                if let Some(prev) = left.last()
+                    && is_prior(prior_ids, prev)
+                    && lists_would_merge(this, prev)
+                {
+                    against.push(prev);
+                }
+                if let Some(next) = right.first()
+                    && is_prior(prior_ids, next)
+                    && lists_would_merge(this, next)
+                {
+                    against.push(next);
+                }
+                disambiguate_list_marker(this, &against);
             }
         } else {
             let block = doc.block_mut(&path);

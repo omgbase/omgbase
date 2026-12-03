@@ -8278,6 +8278,569 @@
         "resurrection_pool": [],
         "pending_materializations": []
       }
+    },
+    {
+      "name": "create-crlf-composes-crlf",
+      "notes": "§6 docs_create (4.9): the lines the engine composes take the body's line ending — the frontmatter fences, the YAML's own lines, the blank line after it and the line ending the body lacks are `\\r\\n` for a CRLF body (through 4.8 they were `\\n`, in a file whose every other line ended `\\r\\n`).",
+      "steps": [
+        {
+          "docs": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "create": {
+              "path": "new.md",
+              "markdown": "# New\r\n\r\nBody.",
+              "frontmatter": {
+                "title": "Hi",
+                "tags": [
+                  "a",
+                  "b"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          {
+            "doc": "d_0",
+            "path": "new.md",
+            "committed": true
+          }
+        ],
+        "files": {
+          "new.md": "---\r\ntitle: Hi\r\ntags:\r\n  - a\r\n  - b\r\n---\r\n\r\n# New\r\n\r\nBody.\r\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "new.md",
+            "format": "markdown",
+            "head": "r_0",
+            "file_hash": "f88cc2e1e52d08a71baa8cb880e2a48f61c50df64b6282a70e9ff94952db749c",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": "---\r\ntitle: Hi\r\ntags:\r\n  - a\r\n  - b\r\n---",
+            "frontmatter_trivia": "\r\n\r\n",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "text": "New",
+            "raw": "# New",
+            "raw_hash": "705693b420771b793fd200546d0e15744b3eaa61f6e39ed9a4f14b0859948185",
+            "norm_hash": "18fdd549b2ed367ac0c74cbec1214644728515b30edbcb78e7d322757a7c8359",
+            "trivia": "\r\n\r\n",
+            "trivia_hash": "dba5166ad9db9ba648c1032ebbd34dcd0d085b50023b839ef5c68ca1db93a563",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "Body.",
+            "raw": "Body.",
+            "raw_hash": "521b25cc458684eb504a7c885adccd748cf2f97429ff80a14886d0804d62c862",
+            "norm_hash": "521b25cc458684eb504a7c885adccd748cf2f97429ff80a14886d0804d62c862",
+            "trivia": "\r\n",
+            "trivia_hash": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "api",
+            "actor": null,
+            "reason": "create new.md",
+            "batch_id": "c_0",
+            "ops": "{\"effects\":[{\"frontmatter\":{\"tags\":[\"a\",\"b\"],\"title\":\"Hi\"},\"markdown\":\"# New\\r\\n\\r\\nBody.\",\"op\":\"create\",\"path\":\"new.md\"}],\"plan_id\":\"d93208c9cc471ac8983579f2e0e36b3b9bac80852c796caa82d957094b5b7642\",\"v\":1}"
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "api",
+            "actor": null,
+            "reason": "create new.md",
+            "batch_id": "c_0",
+            "plan_id": "d93208c9cc471ac8983579f2e0e36b3b9bac80852c796caa82d957094b5b7642"
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "new.md",
+            "head": "r_0",
+            "hash": "f88cc2e1e52d08a71baa8cb880e2a48f61c50df64b6282a70e9ff94952db749c",
+            "kind": "created",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "a812882833e98538ba12f08b89dd77f673b30de35fe5bcba6325124308e30509",
+            "frontmatter_blob": "3ce3f8c83f775f5bd9c9a896f1fb0df5b0a70ab584560c7e3d8018e7730f6299",
+            "rendered_hash": "f88cc2e1e52d08a71baa8cb880e2a48f61c50df64b6282a70e9ff94952db749c",
+            "path": "new.md",
+            "commit_id": "c_0",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
+    },
+    {
+      "name": "set-meta-crlf-composes-crlf",
+      "notes": "§6 docs_set_meta (4.9) on CRLF documents: one without frontmatter gets its fence, its YAML lines and the blank line after it as `\\r\\n` (through 4.8 `\\n`, in a file whose every other line ended `\\r\\n`); one with frontmatter has its entry re-rendered in the fence's line ending (§11.10).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "# Title\r\n\r\nBody."
+              },
+              {
+                "path": "b.md",
+                "source": "---\r\nstatus: draft\r\n---\r\n\r\nBody.\r\n"
+              }
+            ]
+          }
+        },
+        {
+          "docs": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "set_meta": {
+              "doc": "a.md",
+              "set": {
+                "status": "done",
+                "tags": [
+                  "x"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "docs": {
+            "ts": "2026-09-26T10:02:00.000Z",
+            "set_meta": {
+              "doc": "b.md",
+              "set": {
+                "status": "done",
+                "owner": "ann"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "b.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 1
+              }
+            }
+          ],
+          {
+            "doc": "d_0",
+            "path": "a.md",
+            "committed": true
+          },
+          {
+            "doc": "d_1",
+            "path": "b.md",
+            "committed": true
+          }
+        ],
+        "files": {
+          "a.md": "---\r\nstatus: done\r\ntags:\r\n  - x\r\n---\r\n\r\n# Title\r\n\r\nBody.",
+          "b.md": "---\r\nstatus: done\r\nowner: ann\r\n---\r\n\r\nBody.\r\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "a.md",
+            "format": "markdown",
+            "head": "r_2",
+            "file_hash": "13988af4b8fb58c5b97210a78d6c34855534f7d23a1e8f7b2dab22b6ecba4f4e",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": "---\r\nstatus: done\r\ntags:\r\n  - x\r\n---",
+            "frontmatter_trivia": "\r\n\r\n",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "doc_id": "d_1",
+            "path": "b.md",
+            "format": "markdown",
+            "head": "r_3",
+            "file_hash": "3066edf6fab7a9530252dafc8dc4f3768d295063a7f8cb3176cfc641314d5b43",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": "---\r\nstatus: done\r\nowner: ann\r\n---",
+            "frontmatter_trivia": "\r\n\r\n",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:02:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "text": "Title",
+            "raw": "# Title",
+            "raw_hash": "79aeaf7ba450cdab4b13e948c49101b1de4d13e9b45e10e51ee99442c982a7e8",
+            "norm_hash": "7e8cd2056da73a7fefb6cd91f4e5d199d08d9058c517b9a2476b1b520324d674",
+            "trivia": "\r\n\r\n",
+            "trivia_hash": "dba5166ad9db9ba648c1032ebbd34dcd0d085b50023b839ef5c68ca1db93a563",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "Body.",
+            "raw": "Body.",
+            "raw_hash": "521b25cc458684eb504a7c885adccd748cf2f97429ff80a14886d0804d62c862",
+            "norm_hash": "521b25cc458684eb504a7c885adccd748cf2f97429ff80a14886d0804d62c862",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_2",
+            "doc_id": "d_1",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "Body.",
+            "raw": "Body.",
+            "raw_hash": "521b25cc458684eb504a7c885adccd748cf2f97429ff80a14886d0804d62c862",
+            "norm_hash": "521b25cc458684eb504a7c885adccd748cf2f97429ff80a14886d0804d62c862",
+            "trivia": "\r\n",
+            "trivia_hash": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_1",
+            "epoch": "ep_0",
+            "seq": 2,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_2",
+            "epoch": "ep_0",
+            "seq": 3,
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": null,
+            "reason": "set_meta a.md",
+            "batch_id": "c_2",
+            "ops": "{\"effects\":[{\"field\":\"_frontmatter.status\",\"op\":\"set\",\"target\":{\"_id\":\"d_0\",\"_path\":\"a.md\",\"kind\":\"document\"},\"value\":\"done\"},{\"field\":\"_frontmatter.tags\",\"op\":\"set\",\"target\":{\"_id\":\"d_0\",\"_path\":\"a.md\",\"kind\":\"document\"},\"value\":[\"x\"]}],\"plan_id\":\"876778c18920f07c5cd89ec6c3fd80284633ab8a7fba55dc416bcc9ee5bf3242\",\"v\":1}"
+          },
+          {
+            "commit_id": "c_3",
+            "epoch": "ep_0",
+            "seq": 4,
+            "ts": "2026-09-26T10:02:00.000Z",
+            "origin": "api",
+            "actor": null,
+            "reason": "set_meta b.md",
+            "batch_id": "c_3",
+            "ops": "{\"effects\":[{\"field\":\"_frontmatter.status\",\"op\":\"set\",\"target\":{\"_id\":\"d_1\",\"_path\":\"b.md\",\"kind\":\"document\"},\"value\":\"done\"},{\"field\":\"_frontmatter.owner\",\"op\":\"set\",\"target\":{\"_id\":\"d_1\",\"_path\":\"b.md\",\"kind\":\"document\"},\"value\":\"ann\"}],\"plan_id\":\"5e2b8104f24f892d8656edef8c04a89508aaeeb7af0d456b2f48b43e4acc87e5\",\"v\":1}"
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "commit_id": "c_1",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 3,
+            "commit_id": "c_2",
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": null,
+            "reason": "set_meta a.md",
+            "batch_id": "c_2",
+            "plan_id": "876778c18920f07c5cd89ec6c3fd80284633ab8a7fba55dc416bcc9ee5bf3242"
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 4,
+            "commit_id": "c_3",
+            "ts": "2026-09-26T10:02:00.000Z",
+            "origin": "api",
+            "actor": null,
+            "reason": "set_meta b.md",
+            "batch_id": "c_3",
+            "plan_id": "5e2b8104f24f892d8656edef8c04a89508aaeeb7af0d456b2f48b43e4acc87e5"
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_0",
+            "hash": "c6011664842bc8f1aeb52b0dc2d41640e8dd8d05f5ce10e42edcd7334948a0bd",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "doc_id": "d_1",
+            "path": "b.md",
+            "head": "r_1",
+            "hash": "05ac4b9ee06c324dd06d5454e1238fc357a3bef063eae78ee7dcea7e55ea08f3",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 3,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_2",
+            "hash": "13988af4b8fb58c5b97210a78d6c34855534f7d23a1e8f7b2dab22b6ecba4f4e",
+            "kind": "changed",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 4,
+            "doc_id": "d_1",
+            "path": "b.md",
+            "head": "r_3",
+            "hash": "3066edf6fab7a9530252dafc8dc4f3768d295063a7f8cb3176cfc641314d5b43",
+            "kind": "changed",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "37155c0516574349f5d41a82c1f1da3e73dabd27375c0cba8c304c3194d5c45e",
+            "frontmatter_blob": null,
+            "rendered_hash": "c6011664842bc8f1aeb52b0dc2d41640e8dd8d05f5ce10e42edcd7334948a0bd",
+            "path": "a.md",
+            "commit_id": "c_0",
+            "archive": null
+          },
+          {
+            "rev_id": "r_2",
+            "doc_id": "d_0",
+            "seq": 2,
+            "root_tree": "37155c0516574349f5d41a82c1f1da3e73dabd27375c0cba8c304c3194d5c45e",
+            "frontmatter_blob": "0d516ed91413bf2b0237c1242a3b7fade962e065c0faf624dc8d11a73ba16029",
+            "rendered_hash": "13988af4b8fb58c5b97210a78d6c34855534f7d23a1e8f7b2dab22b6ecba4f4e",
+            "path": "a.md",
+            "commit_id": "c_2",
+            "archive": null
+          },
+          {
+            "rev_id": "r_1",
+            "doc_id": "d_1",
+            "seq": 1,
+            "root_tree": "5b6d85063bf6018b342d71a8982ee1e06a03ba1cab120ad99a34e2c5e5f886a8",
+            "frontmatter_blob": "65d3e35ba98cf9fdece71d0df8845baba672e36c2bd1a3754ef1f8bd31731971",
+            "rendered_hash": "05ac4b9ee06c324dd06d5454e1238fc357a3bef063eae78ee7dcea7e55ea08f3",
+            "path": "b.md",
+            "commit_id": "c_1",
+            "archive": null
+          },
+          {
+            "rev_id": "r_3",
+            "doc_id": "d_1",
+            "seq": 2,
+            "root_tree": "5b6d85063bf6018b342d71a8982ee1e06a03ba1cab120ad99a34e2c5e5f886a8",
+            "frontmatter_blob": "785657c40705a99c87199bbe537d0b289b9fb2d9f9bfb224d91d02d8765c1ec7",
+            "rendered_hash": "3066edf6fab7a9530252dafc8dc4f3768d295063a7f8cb3176cfc641314d5b43",
+            "path": "b.md",
+            "commit_id": "c_3",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_2",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
     }
   ]
 }

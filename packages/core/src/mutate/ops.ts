@@ -110,6 +110,43 @@ function settleInPlace(block: MutBlock, place: Place, oldLength: number, oldLead
   spliceUp(place, oldLength, block.raw);
 }
 
+/**
+ * Re-mark a list item whose raw an op supplied (§3.2): its marker stripped and
+ * `marker` — marker text and blanks — applied, and every line after the first
+ * of every block under it trading the old marker's width for the new one's.
+ * The subtree's leads are those of §3.1 under the re-marked raw. False, and
+ * nothing changed, when the raw does not begin with a marker on its first line.
+ */
+function remarkItem(item: MutBlock, marker: string): boolean {
+  const m = MARKER_RE.exec(item.raw);
+  if (!m || m[3]!.includes("\n")) return false;
+  if (m[0] === marker) return true;
+  const from = m[0].length;
+  const pad = " ".repeat(marker.length);
+  const shift = (b: MutBlock): void => {
+    b.raw = b.raw.split("\n").map((ln, i) => (i === 0 || ln === "" || ln === "\r" ? ln : pad + (ln.slice(0, from).trim() === "" ? ln.slice(from) : ln))).join("\n");
+    b.children.forEach(shift);
+  };
+  item.children.forEach(shift);
+  item.raw = applyMarker(stripMarker(item.raw), marker);
+  const lead = leadOf(item.type, item.raw);
+  assignLeads(item.children, lead === null ? [] : [lead]);
+  return true;
+}
+
+/** The blanks a list's items put after their marker (§2.1, 4.9): those of its first item, one space when it has none to show. */
+function listSpacing(items: MutBlock[]): string {
+  const first = items[0];
+  const m = first ? MARKER_RE.exec(first.raw) : null;
+  return m && !m[3]!.includes("\n") ? m[3]! : " ";
+}
+
+/** A new item takes the list's spacing after its own marker (§2.1, 4.9). */
+function respaceItem(item: MutBlock, blanks: string): void {
+  const m = MARKER_RE.exec(item.raw);
+  if (m && !m[3]!.includes("\n") && m[3] !== blanks) remarkItem(item, m[2]! + blanks);
+}
+
 /** The blocks from a top-level block down to `target`, or null. */
 function pathTo(list: MutBlock[], target: MutBlock): MutBlock[] | null {
   for (const b of list) {
@@ -326,6 +363,10 @@ export function opInsert(doc: MutDoc, to: To, markdown: string, expect?: Expect,
   const container = ownerOf(doc, siblings);
   if (container?.type === "list" && doc.format === "markdown") {
     blocks = blocks.flatMap((b) => (b.type === "list" ? b.children : [wrapAsItem(b)]));
+    // (4.9) A new item takes the spacing the list's items have after their
+    // marker; the marker itself is the list rule's (§3).
+    const blanks = listSpacing(siblings);
+    for (const b of blocks) respaceItem(b, blanks);
     siblings.splice(index, 0, ...blocks);
     container.dirty = true;
     return { ids: blocks.map((b) => b.id) };
@@ -402,6 +443,12 @@ function separatesBlocks(trivia: string, format: string): boolean {
   return format === "markdown" ? /\n\r?\n/.test(trivia) : trivia !== "";
 }
 
+/** The siblings right before and right after a block that existed before this changeset (`priorIds`; all of them when there is no changeset context). */
+function edgeNeighbors(found: { siblings: MutBlock[]; index: number }, priorIds: Set<string> | undefined): MutBlock[] {
+  const isPrior = (b: MutBlock): boolean => priorIds === undefined || priorIds.has(b.id);
+  return [found.siblings[found.index - 1], found.siblings[found.index + 1]].filter((b): b is MutBlock => b !== undefined && isPrior(b));
+}
+
 export function opUpdate(doc: MutDoc, blockId: string, opIndex: number, markdown?: string, attrs?: Record<string, unknown>, expect?: Expect, trivia?: string, childIds?: Record<string, string>, priorIds?: Set<string>): { ids: string[] } {
   const found = locate(doc, blockId);
   if (!found) throw new MutationError("block_missing", `block ${blockId} not found`, { op_index: opIndex, block: blockId });
@@ -443,6 +490,7 @@ export function opUpdate(doc: MutDoc, blockId: string, opIndex: number, markdown
       const place = oneItem && oldMarker && oldMarker[1] === "" && !oldMarker[3]!.includes("\n") ? nestedPlace(doc, found.block, true) : null;
       const oldLength = found.block.raw.length;
       const oldLeads = found.block.leads ?? [];
+      const spacing = listSpacing(found.siblings);
       if (only.type === "list") {
         found.block.raw = only.children[0]!.raw;
         found.block.children = only.children[0]!.children;
@@ -454,24 +502,15 @@ export function opUpdate(doc: MutDoc, blockId: string, opIndex: number, markdown
       // The raw is the op's: container-free, and exact for its children.
       found.block.leads = [];
       found.block.rebuild = false;
-      const newMarker = MARKER_RE.exec(found.block.raw);
-      if (place && newMarker && !newMarker[3]!.includes("\n")) {
-        // Re-mark: the item's lines, and its children's lines after their
-        // first, trade the new marker's width for the old marker's.
-        const from = newMarker[0].length;
-        const marker = oldMarker![0];
-        const pad = " ".repeat(marker.length);
-        const shift = (b: MutBlock): void => {
-          b.raw = b.raw.split("\n").map((ln, i) => (i === 0 || ln === "" || ln === "\r" ? ln : pad + (ln.slice(0, from).trim() === "" ? ln.slice(from) : ln))).join("\n");
-          b.children.forEach(shift);
-        };
-        found.block.children.forEach(shift);
-        found.block.raw = applyMarker(stripMarker(found.block.raw), marker);
-        const lead = leadOf(found.block.type, found.block.raw);
-        assignLeads(found.block.children, lead === null ? [] : [lead]);
+      if (place && remarkItem(found.block, oldMarker![0])) {
+        // Re-marked under the marker it had; in place.
         markSubtreeClean(found.block);
         settleInPlace(found.block, place, oldLength, oldLeads);
       } else {
+        // (4.9) The list rebuilds: the item keeps the blanks it had after its
+        // marker, and the items that follow it take the list's.
+        if (oldMarker && oldMarker[1] === "" && !oldMarker[3]!.includes("\n")) respaceItem(found.block, oldMarker[3]!);
+        for (const b of extra) respaceItem(b, spacing);
         found.block.dirty = true;
         markContainerDirty(doc, found.siblings);
       }
@@ -486,7 +525,10 @@ export function opUpdate(doc: MutDoc, blockId: string, opIndex: number, markdown
       // place in every ancestor's raw, so nothing else in the container moves.
       // Resolved before the tree changes; null leaves the container to rebuild
       // from its children by rule (§3).
-      const place = extra.length === 0 && found.siblings !== doc.children ? nestedPlace(doc, found.block) : null;
+      // (4.9) A block that becomes a list beside a same-marker list is not
+      // placed verbatim: it takes another marker (below), by rule.
+      const collides = extra.length === 0 && edgeNeighbors(found, priorIds).some((n) => listsWouldMerge(nb, n));
+      const place = extra.length === 0 && !collides && found.siblings !== doc.children ? nestedPlace(doc, found.block) : null;
       const oldLength = found.block.raw.length;
       const oldLeads = found.block.leads ?? [];
       found.block.raw = nb.raw;
@@ -516,6 +558,9 @@ export function opUpdate(doc: MutDoc, blockId: string, opIndex: number, markdown
       } else {
         markContainerDirty(doc, found.siblings);
       }
+      // (4.9) The single-block twin of the extra-sibling disambiguation below:
+      // one block, so one marker distinct from both neighbors.
+      if (collides) disambiguateListMarker(found.block, edgeNeighbors(found, priorIds).filter((n) => listsWouldMerge(found.block, n)));
     } else {
       // Non-markdown: raw swap preserves the block's type and attrs. Fragments
       // like JSON properties aren't valid standalone documents, so re-parsing

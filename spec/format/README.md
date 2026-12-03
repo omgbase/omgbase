@@ -87,7 +87,12 @@ runner checks for every case:
    spans that include line endings in places (micromark for a construct that
    runs unclosed to end of file; `markdown-rs` for loose list items), so an
    implementation trims the trailing run of `\r`/`\n` off every span,
-   nested ones included.
+   nested ones included. **A span ends at the end of a line** (0.3): when
+   the byte after a span is not a line ending and the bytes the span holds
+   of its last line are only spaces, tabs and `>`, that line is not the
+   block's — the span ends before it and before the line endings that
+   precede it (the rule applied again to what is left). Those bytes are the
+   container prefix of a line whose content is another block's.
 5. **Offsets are bytes.** Spans are offsets into the UTF-8 bytes of the
    source. An implementation whose strings are UTF-16 (the reference)
    converts before emitting or comparing a fixture.
@@ -332,6 +337,15 @@ host, with the rule this spec picks:
   line endings and blank lines. The reference used to keep them in `raw`,
   contradicting §1 inv. 4 (found by `edge::unclosed-fence-eof`); it now trims
   the trailing `\r`/`\n` run off every span, which is also what a port does.
+- **A list followed by a list inside a blockquote (0.3).** micromark ends
+  the first list where the second list's marker begins, so it handed the
+  first list the `>` prefix of the second one's line (and the blank quote
+  lines between): in `> - a\n>\n> * b` the list `- a` had the raw
+  `- a\n>\n> `, ending mid-line in a marker that is not its own;
+  `markdown-rs` ends it at `- a\n>`. §1 inv. 4 now says a span ends at the
+  end of a line, the reference drops the partial line, and the two agree
+  (`edge::blockquote-adjacent-lists`). A list's raw still keeps a blank
+  quote line that follows it within its quote, in both implementations.
 - **Block ends in `markdown-rs`.** It ends a loose list item, a list whose
   last item is loose, and a footnote definition *after* the line ending and
   swallows the blank lines that follow — including `>`-prefixed blank lines
@@ -361,6 +375,12 @@ host, with the rule this spec picks:
   unchanged because bytes are spliced, never re-serialized.
 
 ## Decisions
+
+- 2026-12-02, block model 0.3: a span ends at the end of a line (§1 inv. 4).
+  The two implementations disagreed on the raw of a list directly followed
+  by another list inside a blockquote; the prose was silent, the reference
+  was the one holding bytes of a line it had no content on, so the rule was
+  written against it. Only that shape's raw (and hash) changes.
 
 - 2026-09-25, block model 0.2: `text` is visible text everywhere. Before, only
   ATX hashes and first-line list markers were stripped, so setext underlines,

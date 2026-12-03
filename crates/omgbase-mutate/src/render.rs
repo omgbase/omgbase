@@ -342,6 +342,27 @@ fn truthy(v: &Value) -> bool {
 /// §3 `render_item`: a rebuilt body when a child changed, else the raw with
 /// its marker stripped; then the marker applied.
 fn render_item(item: &MutBlock, marker: &str, eol: &str) -> String {
+    // (4.9) The blanks after the marker are the item's own: an item that is
+    // only renumbered or re-bulleted keeps them. `marker` arrives as the
+    // marker text and one space; an item without a marker of its own takes
+    // that.
+    let own = item.free();
+    let own_marker: Option<String> = MARKER_RE
+        .captures(&own)
+        .filter(|c| c[1].is_empty() && !c[3].contains('\n'))
+        .map(|c| c[0].to_owned());
+    let own_blanks: Option<String> = MARKER_RE
+        .captures(&own)
+        .filter(|c| c[1].is_empty() && !c[3].contains('\n'))
+        .map(|c| c[3].to_owned());
+    let spaced;
+    let marker = match &own_blanks {
+        Some(blanks) => {
+            spaced = format!("{}{blanks}", marker.trim_end());
+            spaced.as_str()
+        }
+        None => marker,
+    };
     if (item.rebuild && !item.children.is_empty())
         || item.children.iter().any(MutBlock::has_dirty_descendant)
     {
@@ -375,13 +396,7 @@ fn render_item(item: &MutBlock, marker: &str, eol: &str) -> String {
     // (4.8) An item already written with the marker the rule gives it keeps
     // its bytes — the blanks after its marker, its continuation lines'
     // indentation.
-    let own = item.free();
-    if let Some(c) = MARKER_RE.captures(&own)
-        && c.get(1).is_some_and(|g| g.as_str().is_empty())
-        && c.get(3).is_some_and(|g| !g.as_str().contains('\n'))
-        && c.get(2)
-            .is_some_and(|g| marker.strip_suffix(' ') == Some(g.as_str()))
-    {
+    if own_marker.as_deref() == Some(marker) {
         return own;
     }
     apply_marker(&strip_marker(&own), marker)

@@ -40,7 +40,7 @@ pub use text::{
 pub use yaml::{YamlAdapter, parse as parse_yaml};
 
 /// The `spec/format/VERSION` this crate implements (`major.minor`).
-pub const SPEC_VERSION: &str = "0.2";
+pub const SPEC_VERSION: &str = "0.3";
 
 /// This crate's own version (`Cargo.toml`), for the surface's `version` tool.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

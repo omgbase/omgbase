@@ -34,10 +34,19 @@ export function canonicalDocPath(path: string): string {
  *  `set _frontmatter.<k>` composes through this same function (§11.3), so its
  *  bytes equal `docs_set_meta`'s for the same patch. */
 export function composeFile(markdown: string, frontmatter?: Record<string, unknown>): string {
-  const body = markdown.endsWith("\n") || markdown.length === 0 ? markdown : markdown + "\n";
+  // (4.9) Every line ending composed here is the body's own: `\r\n` when its
+  // first line ending is one.
+  const eol = lineEndingIn(markdown);
+  const body = markdown.endsWith("\n") || markdown.length === 0 ? markdown : markdown + eol;
   if (!frontmatter || Object.keys(frontmatter).length === 0) return body;
-  const yaml = stringifyYaml(frontmatter).replace(/\n$/, "");
-  return `---\n${yaml}\n---\n${body.startsWith("\n") ? body : "\n" + body}`;
+  const yaml = stringifyYaml(frontmatter).replace(/\n$/, "").split("\n").join(eol);
+  return `---${eol}${yaml}${eol}---${eol}${body.startsWith("\n") || body.startsWith("\r\n") ? body : eol + body}`;
+}
+
+/** The line ending of a text: `\r\n` when its first `\n` is preceded by `\r`, else `\n`. */
+export function lineEndingIn(text: string): string {
+  const at = text.indexOf("\n");
+  return at > 0 && text[at - 1] === "\r" ? "\r\n" : "\n";
 }
 
 /**

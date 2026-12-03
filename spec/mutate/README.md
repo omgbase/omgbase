@@ -163,7 +163,8 @@ tight (`render::rebuild-keeps-crlf`, `::top-level-seams-keep-crlf`,
 
 Resolve `to` (§1.1). If the owning container is a `list` (Markdown): each
 parsed `list` contributes its items, any other parsed block is wrapped as a
-`list_item` with raw `"- " + raw` (fresh id, `dirty`); splice the items at
+`list_item` with raw `"- " + raw` (fresh id, `dirty`); each new item takes
+**the list's spacing** (below); splice the items at
 the index; mark the list dirty; `ids` = the items' ids. Otherwise: when the
 target is the **top level**, heal the seams — if `index > 0` and the
 preceding block's trivia does not separate blocks (§2), set it to the
@@ -201,6 +202,27 @@ list, §11.8) — give that edge list a marker distinct from the neighbor's
 its bytes and id are exactly as they were. A single-block run touching
 colliding neighbors on BOTH sides picks one marker distinct from both.
 
+**The list's spacing (4.9).** The blanks after a marker are part of how a
+list is written — `-   item`, `1.  item` — and each item's are its own
+(§3). An item that is NEW to a list takes the list's: the blanks after the
+marker of the list's first item as the list stands before the op (one
+space when that raw shows none: no marker on its first line, or nothing
+but a line ending after it). Its raw is **re-marked**: its marker text
+kept, the blanks replaced, and every line after the first — of the item
+and of every block under it — that is not empty traded from the old
+marker's width to the new one's (it loses that many leading characters
+when they are blank and gets the new width in spaces), exactly as §3.2
+re-marks an updated item. "New" is an item an `insert` places and an
+extra item an item's `update` yields; an item that only moves, within its
+list or from another, keeps its own blanks. Why the first item and not the
+commonest or the nearest: a list's items agree in practice, and where they
+do not there is no right answer — the first is the one a reader takes as
+the list's style, and it does not depend on where the item lands
+(`render::list-rebuild-keeps-marker-spacing`,
+`::list-rebuild-keeps-its-own-marker`). Through 4.8 a new item kept
+whatever followed its own marker and the rule then gave every re-marked
+item one space.
+
 ### 2.2 `update { block, markdown?, attrs?, expect?, trivia?, child_ids? }` → `{ ids }`
 
 Unknown block → `block_missing`. Content CAS (§1.2) is required when
@@ -230,8 +252,10 @@ later line begins with `>` — it reads as raw.
   new siblings after it; a non-list → raw becomes `"- " + raw`, children
   cleared. The item's `rebuild` becomes false. An item that stays ONE item
   is **replaced in place under the marker it has** (§3.2, 4.8) and nothing
-  is marked; otherwise the item and its list are marked dirty and the
-  item's `leads` become empty (its raw is the op's).
+  is marked; otherwise the item and its list are marked dirty, the
+  item's `leads` become empty (its raw is the op's), the item is re-marked
+  to the blanks it had after its marker and the further items to the
+  list's spacing (§2.1, 4.9).
 - **Markdown, other**: parse; zero blocks → `type_mismatch`; more than one
   block with `child_ids` → `type_mismatch`. The first parsed block's
   `raw`/`type`/`attrs`/`children` replace the target's (id kept); when
@@ -242,7 +266,14 @@ later line begins with `>` — it reads as raw.
   marked; when that is not possible, and whenever further blocks were
   parsed, the owning container is marked dirty and the block's `leads`
   become empty (its raw is the parse's). Further parsed blocks become new
-  siblings.
+  siblings. **A block that becomes a `list` beside a same-marker list**
+  (4.9): when the content is one block, that block is a `list`, and it
+  would merge (§2.1) with the sibling right before or right after it that
+  existed before this changeset, the block is not replaced in place — it
+  is given one marker distinct from each colliding neighbor and marked
+  dirty, as §2.1 gives an inserted list — so the two stay two lists
+  (`render::single-block-update-to-list-keeps-neighbours-apart`). Through
+  4.8 only an insert and a multi-block update checked their edges.
 - **Other formats**: raw replaced verbatim, children cleared, block dirty.
 - `attrs` merge over the current attrs. When `checked` is among them and the
   block is a `task` or `list_item`, the first `[ ]`/`[x]`/`[X]` in the raw
@@ -332,10 +363,10 @@ raw carries no prefix). Otherwise, by type:
 
 - **`list`**: items joined by a blank line (the line ending twice) if the
   list's container-free raw holds one (`\n\r?\n`), else by the line
-  ending; each item rendered by `render_item` with the marker `"<bullet> "` for
-  an unordered list or `"<start + i><delim> "`
+  ending; each item rendered by `render_item` with the marker text
+  `<bullet>` for an unordered list or `<start + i><delim>`
   for an ordered one (`start`, default 1) — ordered
-  lists renumber. The bullet and the delimiter are **the list's own** (4.8):
+  lists renumber — followed by the item's own blanks (below). The bullet and the delimiter are **the list's own** (4.8):
   what `^(\s*)([-*+]|\d+[.)])(\s+)` finds at the start of the list's raw —
   the bullet character, or the last character of an ordered marker — and
   `"-"` / `"."` when it finds neither; `attrs.bullet` / `attrs.delim`, set
@@ -360,7 +391,13 @@ indentation in the trivia, so the first line has it from there and the
 rule has to supply the rest. Through 4.7 the later lines came back at
 column 0 (`render::rebuild-keeps-top-level-indentation`).
 
-`render_item(item, marker)`: if the item's `rebuild` flag is set and it has
+`render_item(item, marker)`: `marker` is the marker text the list rule
+gives the item followed by **the item's own blanks** (4.9) — what
+`^(\s*)([-*+]|\d+[.)])(\s+)` captures after the marker at the start of the
+item's container-free raw, when nothing precedes the marker and those
+blanks hold no line ending; one space otherwise. So an item that is
+renumbered, re-bulleted or moved keeps the spacing it was written with
+(through 4.8 it got one space). If the item's `rebuild` flag is set and it has
 children (4.7), or a child has a dirty descendant, the body is
 the children rendered (`list` children via the list rule), each joined to
 the one before it by the line ending when the item is **tight** — its container-free
@@ -376,11 +413,9 @@ beneath a task — an insert into its nested list, an edit of a nested item —
 rebuilt `- [ ] parent` as `- parent` (`render::task-item-rebuild-keeps-
 checkbox`, `-verbatim`);
 else, when the item's container-free raw already begins with that marker —
-`^(\s*)([-*+]|\d+[.)])(\s+)` matches with nothing before the marker, no
-line ending in the blanks after it, and the marker text followed by one
-space equal to `marker` — the item is that raw, **verbatim** (4.8: the
-blanks after its marker and the indentation of its later lines are its
-own; through 4.7 every item of a rebuilt list was re-marked);
+its own marker text is the one the rule gives — the item is that raw,
+**verbatim** (4.8; through 4.7 every item of a rebuilt list was
+re-marked);
 else the body is the item's container-free raw with its leading marker
 stripped
 (the same pattern on the first line; continuation lines lose the
@@ -702,7 +737,11 @@ roles they are.
   the file (body with a trailing `\n` ensured; when `frontmatter` is a
   non-empty object: `"---\n" + yaml + "\n---\n" + ("\n" unless the body
   starts with one) + body`, `yaml` being the mapping serialized by the
-  reference's YAML emitter — §10); a file already on disk → `path_taken`;
+  reference's YAML emitter — §10; **every `\n` composed here is the body's
+  line ending** (4.9): `\r\n` when the body's first `\n` is preceded by
+  `\r` — the one ensured at its end, the fences', the YAML's own, the blank
+  line — `docs::create-crlf-composes-crlf`; through 4.8 a CRLF body got an
+  LF frontmatter); a file already on disk → `path_taken`;
   parse the composed file into the planner's working tree (§11.3 `create`)
   and commit it with the **known-id** ingest (`reason: "create <path>"`;
   3.0 — the reconciling resolver through 2.x) under §4 step 5's commit, the
@@ -809,7 +848,8 @@ roles they are.
   over the document's blocks (the body blocks keep their ids and bytes, each
   `edited / api`). A document without frontmatter composes a fence as
   `create` does (`"---\n" + yaml + "\n---\n"` + a blank line unless the body
-  starts with one). Through 3.5 the whole file was split with
+  starts with one; in the document's line ending, 4.9 —
+  `docs::set-meta-crlf-composes-crlf`). Through 3.5 the whole file was split with
   `^---\r?\n([\s\S]*?)\r?\n---\r?\n?`, the mapping parsed, merged and
   re-serialized (so a flow list came back as a block sequence and quoting
   and comments were lost); through 2.x that composed file was re-ingested
@@ -1130,7 +1170,9 @@ the `nested-update-*` cases of §2.2 "Nested content" and §3.2, a block
 placed into and removed from a list item, a folded item un-folding, a
 quote rebuilt around a two-line child; 4.8: list markers kept by an item's
 update, a task's check and a rebuild, CRLF joints and seams, a CRLF loose
-list, an indented top-level list, a list inserted after a nested list),
+list, an indented top-level list, a list inserted after a nested list;
+4.9: a single-block update that makes a list beside one, marker spacing
+kept by a rebuild and given to a new item, CRLF `create` and `set_meta`),
 `changesets.json` (placeholders, multi-doc, cross-doc move, dry run,
 atomicity on error), `commit.json` (api dispositions, known ids, deleted
 prior ids pooled, file-CAS `sync_conflict` after a `disk` step),
@@ -1206,6 +1248,11 @@ composition=<name>: compared=<n> mapped=<n> skipped=<n>` for
 
 ## 10. Reference oddities surfaced while specifying, and decisions
 
+- **Fixed (4.9) — a single-block update could put two same-marker lists
+  side by side** (§2.2); **a re-marked item lost the blanks after its
+  marker** (§3, §2.1 "The list's spacing"); **the file composed for a
+  `create`, and the fence composed for a document that had none, ended
+  their lines `\n` whatever the body's** (§6).
 - **Fixed (4.8) — a write to one list item rewrote the whole list.** An
   item's `update` and a task's check marked the list dirty, and the list
   rule re-marked every item with `-` or `<n>.` and one space: a `*` list
@@ -2259,6 +2306,25 @@ bytes stay), `::unset-fm-keeps-comments-and-fences`.
 
 ## Decisions
 
+- 2026-12-02, mutate 4.9: **four leftovers of 4.8.** (1) A single-block
+  `update` that makes a list beside a same-marker list disambiguates as an
+  insert does; the whole-document planner's own updates run through the
+  same op, and a plan that such a marker change keeps from reproducing its
+  content falls back as any non-convergent lowering does (§7). (2) The
+  blanks after a marker belong to the item: kept when the item is
+  renumbered, re-bulleted or moved; a new item takes the list's, defined as
+  its first item's — chosen over "the commonest" and "the neighbor's"
+  because it is the one a reader sees as the list's style and it is
+  independent of where the item lands (§2.1). (3) The lines the engine
+  composes around a body — a created file's frontmatter, a first
+  frontmatter fence — end as the body's lines do (§6); content a caller
+  supplies stays as supplied. (4) The quote half of
+  `render::insert-list-after-nested-list-keeps-them-apart` is back: the two
+  engines now agree on the raw of a list followed by a list in a quote
+  (`spec/format` 0.3). Fixtures moved: that case (its second insert), and
+  `render::list-rebuild-keeps-its-own-marker`, whose inserted item now
+  takes its list's `+   ` spacing instead of `+ `. Changes to what ops
+  render: a minor.
 - 2026-12-02, mutate 4.8: **a write does not alter bytes outside the block
   it names — the list rules too.** Five leftovers of 4.7, one principle.
   (1) A list item's update and a task's check replace the item in place,

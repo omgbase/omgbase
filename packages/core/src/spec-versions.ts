@@ -12,13 +12,13 @@ import { LANGUAGE_VERSION } from "@omgbase/oqx";
 // this order).
 export const SPEC_VERSIONS = {
   oqx: LANGUAGE_VERSION,
-  format: "0.2",
+  format: "0.3",
   reconcile: "2.3",
   store: "18.0",
   properties: "2.2",
   graph: "3.5",
   search: "3.0",
-  mutate: "4.8",
+  mutate: "4.9",
   sync: "4.6",
   surface: "6.17",
   cli: "5.7",

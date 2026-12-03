@@ -89,6 +89,19 @@ function buildBlock(node: RootContent, source: string, shift: number, quoteDepth
   // holding one) is handed every trailing line ending, blank lines included.
   // Those bytes belong to the trivia that follows the block.
   while (end > start && isLineEnding(source.charCodeAt(end - 1))) end--;
+  // A span ends at the end of a line (spec/format §1 inv. 4, 0.3). micromark
+  // ends a list that another list directly follows inside a blockquote AFTER
+  // the next line's `>` prefix — bytes of a line the list has nothing on. When
+  // the span stops mid-line and what it holds of that line is only blanks and
+  // `>`, the line is not the block's: drop it and the line endings before it.
+  for (;;) {
+    if (end >= source.length || isLineEnding(source.charCodeAt(end))) break;
+    let lineStart = end;
+    while (lineStart > start && !isLineEnding(source.charCodeAt(lineStart - 1))) lineStart--;
+    if (lineStart === start || lineStart === end || !/^[ \t>]*$/.test(source.slice(lineStart, end))) break;
+    end = lineStart;
+    while (end > start && isLineEnding(source.charCodeAt(end - 1))) end--;
+  }
   const raw = source.slice(start, end);
   const mapped = mapType(node);
   const type: BlockType = mapped ?? "opaque";

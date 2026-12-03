@@ -8,7 +8,7 @@ import type { ChangesetPlanner, Op } from "./apply.js";
 import { readDocBase, type DocBase } from "./commit.js";
 import type { DocStore } from "./doc-store.js";
 import { adapterForPath } from "../format/index.js";
-import { canonicalDocPath, composeFile, parseNewDoc, planInboundRetarget, splitFrontmatter } from "./docs.js";
+import { canonicalDocPath, composeFile, lineEndingIn, parseNewDoc, planInboundRetarget, splitFrontmatter } from "./docs.js";
 import { linksRepair, nodeSet, type LinkRepairCount, type RetargetHit } from "./macros.js";
 import type { At, Expect, To } from "./ops.js";
 import type { IdentityPreview } from "./opset.js";
@@ -1302,9 +1302,10 @@ function patchFrontmatter(ctx: LoweringContext, docId: string, merged: Record<st
   let blocks = renderBlocks(d);
   if (!after.endsWith(blocks)) {
     const last = d.children[d.children.length - 1];
-    if (last && after.endsWith(blocks + "\n")) {
-      last.trivia += "\n";
-      blocks += "\n";
+    const eol = lineEndingIn(body);
+    if (last && after.endsWith(blocks + eol)) {
+      last.trivia += eol;
+      blocks += eol;
     } else {
       throw new MutationError("plan_not_convergent", `the frontmatter patch of ${docId} does not preserve the body bytes`, { doc: docId });
     }

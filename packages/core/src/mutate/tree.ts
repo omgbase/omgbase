@@ -317,6 +317,13 @@ export function disambiguateListMarker(list: MutBlock, neighbors: MutBlock[]): v
 // rebuilt from its child blocks, marker on the first line and continuations
 // indented by the marker width.
 function renderItem(item: MutBlock, marker: string, eol: string): string {
+  // (4.9) The blanks after the marker are the item's own: an item that is
+  // only renumbered or re-bulleted keeps them. `marker` arrives as the marker
+  // text and one space; an item without a marker of its own takes that.
+  const own = free(item);
+  const m = MARKER_RE.exec(own);
+  const mine = m !== null && m[1] === "" && !m[3]!.includes("\n");
+  if (mine) marker = marker.trimEnd() + m[3]!;
   if ((item.rebuild && item.children.length > 0) || item.children.some(hasDirtyDescendant)) {
     // Tight where the item is tight and the child is a kind that may follow a
     // line directly; a blank line otherwise — before a paragraph always (one
@@ -337,9 +344,7 @@ function renderItem(item: MutBlock, marker: string, eol: string): string {
   }
   // (4.8) An item already written with the marker the rule gives it keeps its
   // bytes — the blanks after its marker, its continuation lines' indentation.
-  const own = free(item);
-  const m = MARKER_RE.exec(own);
-  if (m && m[1] === "" && !m[3]!.includes("\n") && m[2] + " " === marker) return own;
+  if (mine && m[0] === marker) return own;
   return applyMarker(stripMarker(own), marker);
 }
 

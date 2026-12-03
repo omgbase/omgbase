@@ -69,7 +69,7 @@ use serde_json::{Map, Value, json};
 
 use crate::Store;
 use crate::doc_store::DocStore;
-use crate::docs_ops::{canonical, compose_file, reference_path, split_frontmatter};
+use crate::docs_ops::{canonical, compose_file, line_ending_in, reference_path, split_frontmatter};
 use crate::effects::{CommitHead, DocBase, Effect as Commit, Outcome, doc_base, touched_paths};
 use crate::error::{Error, Result};
 use crate::links::inbound_links_to;
@@ -1705,10 +1705,11 @@ impl Store {
         let doc = &mut p.runner.loaded[d].doc;
         let mut blocks = render_blocks(doc);
         if !after.ends_with(&blocks) {
-            let with_newline = format!("{blocks}\n");
+            let eol = line_ending_in(body);
+            let with_newline = format!("{blocks}{eol}");
             match doc.children.last_mut() {
                 Some(last) if after.ends_with(&with_newline) => {
-                    last.trivia.push('\n');
+                    last.trivia.push_str(eol);
                     blocks = with_newline;
                 }
                 _ => {
