@@ -134,10 +134,15 @@ function remarkItem(item: MutBlock, marker: string): boolean {
   return true;
 }
 
-/** The blanks a list's items put after their marker (§2.1, 4.9): those of its first item, one space when it has none to show. */
-function listSpacing(items: MutBlock[]): string {
-  const first = items[0];
-  const m = first ? MARKER_RE.exec(first.raw) : null;
+/**
+ * The blanks an item placed at `index` of a list takes after its marker
+ * (§2.1 "The list's spacing", 4.10): those of its nearest neighbor as the list
+ * stands — the item right before it, or, placed first, the item right after
+ * it; one space when the list has no other item or the neighbor shows none.
+ */
+function listSpacing(items: MutBlock[], index: number): string {
+  const neighbor = index > 0 ? items[index - 1] : items[index];
+  const m = neighbor ? MARKER_RE.exec(neighbor.raw) : null;
   return m && !m[3]!.includes("\n") ? m[3]! : " ";
 }
 
@@ -363,9 +368,10 @@ export function opInsert(doc: MutDoc, to: To, markdown: string, expect?: Expect,
   const container = ownerOf(doc, siblings);
   if (container?.type === "list" && doc.format === "markdown") {
     blocks = blocks.flatMap((b) => (b.type === "list" ? b.children : [wrapAsItem(b)]));
-    // (4.9) A new item takes the spacing the list's items have after their
-    // marker; the marker itself is the list rule's (§3).
-    const blanks = listSpacing(siblings);
+    // (4.10) Each new item takes the spacing of the nearest existing item —
+    // every item of the run the same; the marker itself is the list rule's
+    // (§3).
+    const blanks = listSpacing(siblings, index);
     for (const b of blocks) respaceItem(b, blanks);
     siblings.splice(index, 0, ...blocks);
     container.dirty = true;
@@ -490,7 +496,6 @@ export function opUpdate(doc: MutDoc, blockId: string, opIndex: number, markdown
       const place = oneItem && oldMarker && oldMarker[1] === "" && !oldMarker[3]!.includes("\n") ? nestedPlace(doc, found.block, true) : null;
       const oldLength = found.block.raw.length;
       const oldLeads = found.block.leads ?? [];
-      const spacing = listSpacing(found.siblings);
       if (only.type === "list") {
         found.block.raw = only.children[0]!.raw;
         found.block.children = only.children[0]!.children;
@@ -507,10 +512,12 @@ export function opUpdate(doc: MutDoc, blockId: string, opIndex: number, markdown
         markSubtreeClean(found.block);
         settleInPlace(found.block, place, oldLength, oldLeads);
       } else {
-        // (4.9) The list rebuilds: the item keeps the blanks it had after its
-        // marker, and the items that follow it take the list's.
-        if (oldMarker && oldMarker[1] === "" && !oldMarker[3]!.includes("\n")) respaceItem(found.block, oldMarker[3]!);
-        for (const b of extra) respaceItem(b, spacing);
+        // (4.10) The list rebuilds: the item keeps the blanks it had after its
+        // marker, and the items that follow it — whose nearest neighbor it
+        // is — take the same (one space when it showed none).
+        const kept = oldMarker && oldMarker[1] === "" && !oldMarker[3]!.includes("\n") ? oldMarker[3]! : null;
+        if (kept !== null) respaceItem(found.block, kept);
+        for (const b of extra) respaceItem(b, kept ?? " ");
         found.block.dirty = true;
         markContainerDirty(doc, found.siblings);
       }

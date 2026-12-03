@@ -202,24 +202,36 @@ list, §11.8) — give that edge list a marker distinct from the neighbor's
 its bytes and id are exactly as they were. A single-block run touching
 colliding neighbors on BOTH sides picks one marker distinct from both.
 
-**The list's spacing (4.9).** The blanks after a marker are part of how a
-list is written — `-   item`, `1.  item` — and each item's are its own
-(§3). An item that is NEW to a list takes the list's: the blanks after the
-marker of the list's first item as the list stands before the op (one
-space when that raw shows none: no marker on its first line, or nothing
-but a line ending after it). Its raw is **re-marked**: its marker text
-kept, the blanks replaced, and every line after the first — of the item
-and of every block under it — that is not empty traded from the old
-marker's width to the new one's (it loses that many leading characters
-when they are blank and gets the new width in spaces), exactly as §3.2
-re-marks an updated item. "New" is an item an `insert` places and an
-extra item an item's `update` yields; an item that only moves, within its
-list or from another, keeps its own blanks. Why the first item and not the
-commonest or the nearest: a list's items agree in practice, and where they
-do not there is no right answer — the first is the one a reader takes as
-the list's style, and it does not depend on where the item lands
-(`render::list-rebuild-keeps-marker-spacing`,
-`::list-rebuild-keeps-its-own-marker`). Through 4.8 a new item kept
+**The list's spacing (4.10; first stated at 4.9).** The blanks after a
+marker are part of how a list is written — `-   item`, `1.  item` — and
+each item's are its own (§3). An item that is NEW to a list takes those of
+its **nearest neighbor** in the list as the list stands when the item is
+placed:
+
+- the item immediately before it;
+- if it is placed first, the item immediately after it;
+- one space if the list has no other item, or if the neighbor shows none —
+  its raw has no marker on its first line, or nothing but a line ending
+  after the marker (an empty item).
+
+Only that one neighbor is consulted: a new item placed after an item that
+shows no blanks takes one space, whatever the item after it has. When one
+op places several new items in a row, each takes the spacing the first of
+them took — they follow the existing neighbor, not one another. For the
+extra items an item's `update` yields (§2.2) the neighbor is the updated
+item itself, with the blanks it had before the update, which it keeps.
+
+The new item's raw is **re-marked**: its marker text kept, the blanks
+replaced, and every line after the first — of the item and of every block
+under it — that is not empty traded from the old marker's width to the new
+one's (it loses that many leading characters when they are blank and gets
+the new width in spaces), exactly as §3.2 re-marks an updated item. "New"
+is an item an `insert` places and an extra item an item's `update` yields;
+an item that only moves, within its list or from another, keeps its own
+blanks (`render::new-item-takes-neighbour-spacing`,
+`::list-rebuild-keeps-marker-spacing`,
+`::list-rebuild-keeps-its-own-marker`). At 4.9 the spacing was the list's
+first item's wherever the new item landed; through 4.8 a new item kept
 whatever followed its own marker and the rule then gave every re-marked
 item one space.
 
@@ -255,7 +267,7 @@ later line begins with `>` — it reads as raw.
   is marked; otherwise the item and its list are marked dirty, the
   item's `leads` become empty (its raw is the op's), the item is re-marked
   to the blanks it had after its marker and the further items to the
-  list's spacing (§2.1, 4.9).
+  list's spacing (§2.1) — the updated item's own.
 - **Markdown, other**: parse; zero blocks → `type_mismatch`; more than one
   block with `child_ids` → `type_mismatch`. The first parsed block's
   `raw`/`type`/`attrs`/`children` replace the target's (id kept); when
@@ -393,9 +405,15 @@ column 0 (`render::rebuild-keeps-top-level-indentation`).
 
 `render_item(item, marker)`: `marker` is the marker text the list rule
 gives the item followed by **the item's own blanks** (4.9) — what
-`^(\s*)([-*+]|\d+[.)])(\s+)` captures after the marker at the start of the
-item's container-free raw, when nothing precedes the marker and those
-blanks hold no line ending; one space otherwise. So an item that is
+`^(\s*)([-*+]|\d+[.)])(\s+|$)` captures after the marker on the first
+line of the item's container-free raw (a trailing `\r` set aside), when
+nothing precedes the marker; one space when the line has no marker. A
+first line that is the marker alone — an empty item `-`, or an item whose
+content starts on the next line — has no blanks, and the marker is applied
+without any (4.10; a body rebuilt from children still gets one space
+before it). Through 4.9 such a line did not count as a marker, so a
+rebuild of its list wrote a second one before it: `-` became `- -`
+(`render::new-item-takes-neighbour-spacing`). So an item that is
 renumbered, re-bulleted or moved keeps the spacing it was written with
 (through 4.8 it got one space). If the item's `rebuild` flag is set and it has
 children (4.7), or a child has a dirty descendant, the body is
@@ -1172,7 +1190,8 @@ quote rebuilt around a two-line child; 4.8: list markers kept by an item's
 update, a task's check and a rebuild, CRLF joints and seams, a CRLF loose
 list, an indented top-level list, a list inserted after a nested list;
 4.9: a single-block update that makes a list beside one, marker spacing
-kept by a rebuild and given to a new item, CRLF `create` and `set_meta`),
+kept by a rebuild and given to a new item, CRLF `create` and `set_meta`;
+4.10: a new item's spacing in a list whose items differ),
 `changesets.json` (placeholders, multi-doc, cross-doc move, dry run,
 atomicity on error), `commit.json` (api dispositions, known ids, deleted
 prior ids pooled, file-CAS `sync_conflict` after a `disk` step),
@@ -1248,6 +1267,11 @@ composition=<name>: compared=<n> mapped=<n> skipped=<n>` for
 
 ## 10. Reference oddities surfaced while specifying, and decisions
 
+- **Fixed (4.10) — a rebuilt list doubled the marker of an empty item.**
+  The marker pattern wanted a blank after the marker, so an item whose
+  first line is the marker alone was treated as having none and got one
+  prefixed: `-` became `- -`, `-\n  text` became `- -\n  text` (§3
+  `render_item`).
 - **Fixed (4.9) — a single-block update could put two same-marker lists
   side by side** (§2.2); **a re-marked item lost the blanks after its
   marker** (§3, §2.1 "The list's spacing"); **the file composed for a
@@ -2306,6 +2330,17 @@ bytes stay), `::unset-fm-keeps-comments-and-fences`.
 
 ## Decisions
 
+- 2026-12-03, mutate 4.10: **a new list item takes its nearest neighbor's
+  spacing.** 4.9 gave it the list's first item's; in a list whose items do
+  not agree that put a new item out of step with the lines around it. Now
+  the item before it decides, or the item after it when it is placed
+  first, and one space when there is nothing to read (§2.1). Decided with
+  it: only that one neighbor is consulted (no falling through to the other
+  side when it shows no blanks); the items of one run all take what the
+  first took; the extras of an item's `update` follow the updated item.
+  One fixture of 4.9 keeps its bytes under either rule
+  (`render::list-rebuild-keeps-marker-spacing`); the mixed-spacing case is
+  new. A change to what an op renders: a minor.
 - 2026-12-02, mutate 4.9: **four leftovers of 4.8.** (1) A single-block
   `update` that makes a list beside a same-marker list disambiguates as an
   insert does; the whole-document planner's own updates run through the

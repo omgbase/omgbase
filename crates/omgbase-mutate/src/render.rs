@@ -346,17 +346,20 @@ fn render_item(item: &MutBlock, marker: &str, eol: &str) -> String {
     // only renumbered or re-bulleted keeps them. `marker` arrives as the
     // marker text and one space; an item without a marker of its own takes
     // that.
+    // (4.10) An item whose first line is its marker alone — an empty item,
+    // or one whose content starts on the next line — has a marker too, with
+    // no blanks after it.
     let own = item.free();
-    let own_marker: Option<String> = MARKER_RE
-        .captures(&own)
-        .filter(|c| c[1].is_empty() && !c[3].contains('\n'))
+    let own_marker: Option<String> = ITEM_LINE_RE
+        .captures(first_line(&own))
+        .filter(|c| c[1].is_empty())
         .map(|c| c[0].to_owned());
-    let own_blanks: Option<String> = MARKER_RE
-        .captures(&own)
-        .filter(|c| c[1].is_empty() && !c[3].contains('\n'))
+    let own_blanks: Option<String> = ITEM_LINE_RE
+        .captures(first_line(&own))
+        .filter(|c| c[1].is_empty())
         .map(|c| c[3].to_owned());
-    let spaced;
-    let marker = match &own_blanks {
+    let mut spaced;
+    let mut marker = match &own_blanks {
         Some(blanks) => {
             spaced = format!("{}{blanks}", marker.trim_end());
             spaced.as_str()
@@ -366,6 +369,11 @@ fn render_item(item: &MutBlock, marker: &str, eol: &str) -> String {
     if (item.rebuild && !item.children.is_empty())
         || item.children.iter().any(MutBlock::has_dirty_descendant)
     {
+        // A body needs a blank between the marker and itself.
+        if own_blanks.as_deref() == Some("") {
+            spaced = format!("{marker} ");
+            marker = spaced.as_str();
+        }
         // Tight where the item is tight and the child is a kind that may
         // follow a line directly; a blank line otherwise — before a paragraph
         // always (one line ending would fold it into the block before it),
@@ -445,12 +453,22 @@ fn checkbox_of(item: &MutBlock) -> String {
 pub(crate) static MARKER_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(\s*)([-*+]|[0-9]+[.)])(\s+)").expect("valid regex"));
 
+/// A list item's marker on its first line (its `\r` set aside): the marker
+/// and the blanks after it, or the marker alone at the end of the line.
+static ITEM_LINE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(\s*)([-*+]|[0-9]+[.)])(\s+|$)").expect("valid regex"));
+
+fn first_line(raw: &str) -> &str {
+    let line = raw.split('\n').next().unwrap_or("");
+    line.strip_suffix('\r').unwrap_or(line)
+}
+
 /// Remove the leading marker (and its indentation) from the first line, and
 /// the same width from continuation lines whose prefix of that width is blank.
 #[must_use]
 pub fn strip_marker(raw: &str) -> String {
     let lines: Vec<&str> = raw.split('\n').collect();
-    let Some(m) = MARKER_RE.find(lines.first().copied().unwrap_or("")) else {
+    let Some(m) = ITEM_LINE_RE.find(first_line(raw)) else {
         return raw.to_owned();
     };
     let width = m.end();

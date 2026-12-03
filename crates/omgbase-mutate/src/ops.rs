@@ -428,12 +428,19 @@ fn remark_item(item: &mut MutBlock, marker: &str) -> bool {
     true
 }
 
-/// The blanks a list's items put after their marker (§2.1, 4.9): those of
-/// its first item, one space when it has none to show.
-fn list_spacing(items: &[MutBlock]) -> String {
-    items
-        .first()
-        .and_then(|first| MARKER_RE.captures(&first.raw))
+/// The blanks an item placed at `index` of a list takes after its marker
+/// (§2.1 "The list's spacing", 4.10): those of its nearest neighbor as the
+/// list stands — the item right before it, or, placed first, the item right
+/// after it; one space when the list has no other item or the neighbor
+/// shows none.
+fn list_spacing(items: &[MutBlock], index: usize) -> String {
+    let neighbor = if index > 0 {
+        items.get(index - 1)
+    } else {
+        items.get(index)
+    };
+    neighbor
+        .and_then(|n| MARKER_RE.captures(&n.raw))
         .filter(|c| !c[3].contains('\n'))
         .map_or_else(|| " ".to_owned(), |c| c[3].to_owned())
 }
@@ -825,9 +832,10 @@ pub fn op_insert(
                 items.push(wrap_as_item(&b, minter));
             }
         }
-        // (4.9) A new item takes the spacing the list's items have after
-        // their marker; the marker itself is the list rule's (§3).
-        let blanks = list_spacing(doc.siblings(&parent));
+        // (4.10) Each new item takes the spacing of the nearest existing
+        // item — every item of the run the same; the marker itself is the
+        // list rule's (§3).
+        let blanks = list_spacing(doc.siblings(&parent), index);
         for b in &mut items {
             respace_item(b, &blanks);
         }
@@ -1016,7 +1024,6 @@ pub fn op_update(
             } else {
                 None
             };
-            let spacing = list_spacing(doc.siblings(&parent));
             let old_blanks: Option<String> = MARKER_RE
                 .captures(&doc.block(&path).raw)
                 .filter(|c| c[1].is_empty() && !c[3].contains('\n'))
@@ -1047,14 +1054,16 @@ pub fn op_update(
                 let text = block.raw.clone();
                 splice_up(doc, &path, &place, old_length, text);
             } else {
-                // (4.9) The list rebuilds: the item keeps the blanks it had
-                // after its marker, and the items that follow it take the
-                // list's.
+                // (4.10) The list rebuilds: the item keeps the blanks it had
+                // after its marker, and the items that follow it — whose
+                // nearest neighbor it is — take the same (one space when it
+                // showed none).
                 if let Some(blanks) = &old_blanks {
                     respace_item(block, blanks);
                 }
+                let spacing = old_blanks.as_deref().unwrap_or(" ");
                 for b in &mut extra {
-                    respace_item(b, &spacing);
+                    respace_item(b, spacing);
                 }
                 block.dirty = true;
                 doc.mark_container_dirty(&parent);

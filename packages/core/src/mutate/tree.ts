@@ -245,6 +245,14 @@ function renderTable(t: MutBlock, depth: number, eol: string): string {
 
 export const MARKER_RE = /^(\s*)([-*+]|\d+[.)])(\s+)/;
 
+/** A list item's marker on its first line (its `\r` set aside): the marker and the blanks after it, or the marker alone at the end of the line. */
+const ITEM_LINE_RE = /^(\s*)([-*+]|\d+[.)])(\s+|$)/;
+
+function firstLine(raw: string): string {
+  const nl = raw.indexOf("\n");
+  return (nl < 0 ? raw : raw.slice(0, nl)).replace(/\r$/, "");
+}
+
 // Reconstruct a markdown list from its (possibly reordered / edited / added /
 // removed) items. Item raws are self-contained (marker + text + nested); we
 // only re-derive the leading marker so an ordered list renumbers correctly.
@@ -320,11 +328,16 @@ function renderItem(item: MutBlock, marker: string, eol: string): string {
   // (4.9) The blanks after the marker are the item's own: an item that is
   // only renumbered or re-bulleted keeps them. `marker` arrives as the marker
   // text and one space; an item without a marker of its own takes that.
+  // (4.10) An item whose first line is its marker alone — an empty item, or
+  // one whose content starts on the next line — has a marker too, with no
+  // blanks after it.
   const own = free(item);
-  const m = MARKER_RE.exec(own);
-  const mine = m !== null && m[1] === "" && !m[3]!.includes("\n");
+  const m = ITEM_LINE_RE.exec(firstLine(own));
+  const mine = m !== null && m[1] === "";
   if (mine) marker = marker.trimEnd() + m[3]!;
   if ((item.rebuild && item.children.length > 0) || item.children.some(hasDirtyDescendant)) {
+    // A body needs a blank between the marker and itself.
+    if (mine && m[3] === "") marker += " ";
     // Tight where the item is tight and the child is a kind that may follow a
     // line directly; a blank line otherwise — before a paragraph always (one
     // line ending would fold it into the block before it), and throughout a
@@ -371,7 +384,7 @@ function checkboxOf(item: MutBlock): string {
 // same indent width from continuation lines, yielding the marker-free body.
 export function stripMarker(raw: string): string {
   const lines = raw.split("\n");
-  const m = MARKER_RE.exec(lines[0] ?? "");
+  const m = ITEM_LINE_RE.exec(firstLine(raw));
   if (!m) return raw;
   const width = m[0].length;
   return lines
