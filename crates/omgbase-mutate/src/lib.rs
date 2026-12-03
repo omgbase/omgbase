@@ -60,10 +60,10 @@ pub use omgbase_reconcile::Minter;
 pub use ops::{
     At, Expect, OpResult, Parent, To, UpdateArgs, check_content_hash, check_parent_children_hash,
     cross_doc_move, default_trivia, op_insert, op_merge, op_move, op_remove, op_split, op_update,
-    parse_content, parse_document, resolve_target, separates_blocks,
+    parse_content, parse_document, resolve_target, separates_blocks, separator_of,
 };
 pub use opset::{Opset, OpsetPrecondition, OpsetSummary, PlanDisposition, PlanOp, summarize};
-pub use render::{render, render_block};
+pub use render::{eol_of, render, render_block, render_blocks};
 pub use summary::{
     NoLookup, SummaryLookup, block_count, plural, summarize_effect, visible_text_of,
 };
@@ -73,7 +73,7 @@ pub use tree::{
 };
 
 /// The `spec/mutate/VERSION` this crate implements (`major.minor`).
-pub const SPEC_VERSION: &str = "4.7";
+pub const SPEC_VERSION: &str = "4.8";
 
 /// This crate's own version (`Cargo.toml`), for the surface's `version` tool.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

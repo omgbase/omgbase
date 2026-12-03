@@ -101,7 +101,7 @@ export function continuationOf(head: string): string {
   let rest = head;
   for (;;) {
     const quote = /^[ \t]*>[ ]?/.exec(rest);
-    if (quote) { out += quote[0]; rest = rest.slice(quote[0].length); continue; }
+    if (quote) { out += quote[0].endsWith(" ") ? quote[0] : quote[0] + " "; rest = rest.slice(quote[0].length); continue; }
     const marker = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/.exec(rest);
     if (marker) { out += marker[0].replace(/[^ \t]/g, " "); rest = rest.slice(marker[0].length); continue; }
     const blanks = /^[ \t]+/.exec(rest);

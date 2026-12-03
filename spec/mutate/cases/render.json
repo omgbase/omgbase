@@ -10746,6 +10746,4048 @@
         "resurrection_pool": [],
         "pending_materializations": []
       }
+    },
+    {
+      "name": "list-item-update-keeps-list-markers",
+      "notes": "§3.2 (4.8): an `update` of a list item replaces the item in place. The `*` list keeps its bullets, the `1)` list its delimiter and its all-ones numbering, the wide-marker list its four-column marker (the new continuation line indented to it) — through 4.7 each list was rebuilt by rule: `-` bullets, `1.` `2.` `3.`, one space after the marker. The item's new text is given three ways: bare, with a marker of its own, with another marker.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "* one\n* two\n* three\n\n1) a\n1) b\n1) c\n\n-   wide\n-   other\n"
+              }
+            ]
+          }
+        },
+        {
+          "apply": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "ops": [
+              {
+                "op": "update",
+                "block": "b_2",
+                "markdown": "two, edited",
+                "expect": {
+                  "content_hash": "418e162e7075d20db4f8489604f4be11ab984da90496b7df76266648b7d11e20"
+                }
+              },
+              {
+                "op": "update",
+                "block": "b_6",
+                "markdown": "1) b, edited",
+                "expect": {
+                  "content_hash": "4c2dc61f715ca288d31e2901565f3c59fa13966329c27d629b5829a471a3cacc"
+                }
+              },
+              {
+                "op": "update",
+                "block": "b_9",
+                "markdown": "- wide, edited\n  and continued",
+                "expect": {
+                  "content_hash": "c324d7554440bd53adf1f2fdaee167e950c036b2399c7be9ec09ee889e39312c"
+                }
+              }
+            ],
+            "origin": {
+              "actor": "agent:test",
+              "reason": "fixture"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 11
+              }
+            }
+          ],
+          {
+            "results": [
+              {
+                "ids": [
+                  "b_2"
+                ]
+              },
+              {
+                "ids": [
+                  "b_6"
+                ]
+              },
+              {
+                "ids": [
+                  "b_9"
+                ]
+              }
+            ],
+            "revisions": [
+              {
+                "_id": "d_0",
+                "_path": "a.md",
+                "_hash": "bc0f3dd2264a7c4f96d8def9bc85a86929eee32aafe60de271827e0a698184ed"
+              }
+            ],
+            "committed": true
+          }
+        ],
+        "files": {
+          "a.md": "* one\n* two, edited\n* three\n\n1) a\n1) b, edited\n1) c\n\n-   wide, edited\n    and continued\n-   other\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "a.md",
+            "format": "markdown",
+            "head": "r_1",
+            "file_hash": "bc0f3dd2264a7c4f96d8def9bc85a86929eee32aafe60de271827e0a698184ed",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": null,
+            "frontmatter_trivia": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "one two, edited three",
+            "raw": "* one\n* two, edited\n* three",
+            "raw_hash": "1fd0f83bcb267f0d97e8dd0d0d45e4178d0aa2c09f842e79ae6a57bf0d620d3b",
+            "norm_hash": "82d6e9e10fe5cbfd0a45f2ffdc612503110053ea330a6305a984b6104407e9ef",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "one",
+            "raw": "* one",
+            "raw_hash": "9c73e0009ae941b4dc7de8a9f4a535a79f3fe8e2b56f9c57c928b9661161a6af",
+            "norm_hash": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_2",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "two, edited",
+            "raw": "* two, edited",
+            "raw_hash": "774cb34dee6c5c3b3021e8db3c6480432c8bd1fc8f13e7681761ae858e0e92d8",
+            "norm_hash": "da81f6eec1e02d9dbb9c0e1258bea15e2ac3842cd8bcb4d17411f91d9c1397f2",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_3",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "three",
+            "raw": "* three",
+            "raw_hash": "875ace6b604254bb18e262f139e19e9a700a8a73fdb8cc753533f8f404bb0ba5",
+            "norm_hash": "8b5b9db0c13db24256c829aa364aa90c6d2eba318b9232a4ab9313b954d3555f",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_4",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": true,
+              "start": 1
+            },
+            "text": "a b, edited c",
+            "raw": "1) a\n1) b, edited\n1) c",
+            "raw_hash": "f7ecc4037e079a8225f3fdbc7f163552e5afde0a49ef520ba89f4eec27e10b25",
+            "norm_hash": "42a511b38864d7ff10292469ede3ff261b7acca5b84e02fb429b8dd52097bf23",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_5",
+            "doc_id": "d_0",
+            "parent_block": "b_4",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_4/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "a",
+            "raw": "1) a",
+            "raw_hash": "0ef346059fa25138662c4da15af703ba4a4c746701ac1d4095ef0143fd319675",
+            "norm_hash": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_6",
+            "doc_id": "d_0",
+            "parent_block": "b_4",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_4/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "b, edited",
+            "raw": "1) b, edited",
+            "raw_hash": "472e03a9324c6253b0c9769a9dd1d54c35f191a583d3f81f6e3c1a9d38905026",
+            "norm_hash": "12d9c3612ac13f68521b6725f75d616ac9c804b0e7cfac1d0cba9d3a14c8a85d",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_7",
+            "doc_id": "d_0",
+            "parent_block": "b_4",
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 1,
+            "ancestor_path": "/b_4/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "c",
+            "raw": "1) c",
+            "raw_hash": "1f26361114005e3b90f94489cab32d26fc198246f8b486f5ee23d1a83c0f1674",
+            "norm_hash": "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_8",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "wide, edited and continued other",
+            "raw": "-   wide, edited\n    and continued\n-   other",
+            "raw_hash": "deb9bc75d44c94ec019639378fdf017213122891a5c5f885ff78a30d3d0f5832",
+            "norm_hash": "8c8d04a57fd66e56260fb5faf2e9edb35dc6f1c57e56c4ac0a15b4ee4f46173b",
+            "trivia": "\n",
+            "trivia_hash": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_9",
+            "doc_id": "d_0",
+            "parent_block": "b_8",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_8/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "wide, edited and continued",
+            "raw": "-   wide, edited\n    and continued",
+            "raw_hash": "9bb75937006fbffa038a095b4e87feeb38b983e8ce1322d0dd29b644083f5d02",
+            "norm_hash": "72dfa2489871314f62f95c4eaf4aa2b4906812d2ab9fd4de8c53b3e8c47b272b",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_10",
+            "doc_id": "d_0",
+            "parent_block": "b_8",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_8/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "other",
+            "raw": "-   other",
+            "raw_hash": "035c084e35cf9b141f18e6ac53bbe77984ec4842c5da64c1101aee29251d2bd9",
+            "norm_hash": "d9298a10d1b0735837dc4bd85dac641b0f3cef27a47e5d53a54f2f3f5b2fcffa",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_1",
+            "epoch": "ep_0",
+            "seq": 2,
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "ops": null
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "commit_id": "c_1",
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "plan_id": null
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_0",
+            "hash": "56bad819f3ef939468dae8aa208797ad045af7bc7d15afcf63cb549f06f39d23",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_1",
+            "hash": "bc0f3dd2264a7c4f96d8def9bc85a86929eee32aafe60de271827e0a698184ed",
+            "kind": "changed",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "d45d9b6aea26ea434a23714f567176c46bd06275b6d0809787733f1acd8034f1",
+            "frontmatter_blob": null,
+            "rendered_hash": "56bad819f3ef939468dae8aa208797ad045af7bc7d15afcf63cb549f06f39d23",
+            "path": "a.md",
+            "commit_id": "c_0",
+            "archive": null
+          },
+          {
+            "rev_id": "r_1",
+            "doc_id": "d_0",
+            "seq": 2,
+            "root_tree": "d96e4b226ed69f5d96de6a05ccc4c3aed6c498c3d2c9ec6ff48ab303f3172149",
+            "frontmatter_blob": null,
+            "rendered_hash": "bc0f3dd2264a7c4f96d8def9bc85a86929eee32aafe60de271827e0a698184ed",
+            "path": "a.md",
+            "commit_id": "c_1",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_10",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_2",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_3",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_4",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_5",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_6",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_7",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_8",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_9",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_0",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_2",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_4",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_6",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_8",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_9",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
+    },
+    {
+      "name": "list-item-update-in-quote-keeps-list-markers",
+      "notes": "§3.2 (4.8): a two-line item of a `+` list inside a quote, its content written as its raw is; the item is replaced in place and the quote and the list keep every other byte.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": ">+ first line\n>   second line\n>+ two\n"
+              }
+            ]
+          }
+        },
+        {
+          "apply": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "ops": [
+              {
+                "op": "update",
+                "block": "b_2",
+                "markdown": "+ first line\n>   second line, edited",
+                "expect": {
+                  "content_hash": "f394414b0bb23078f6ca36697f4ae64f5386645aa3d4ce82f34f78388616feac"
+                }
+              }
+            ],
+            "origin": {
+              "actor": "agent:test",
+              "reason": "fixture"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 4
+              }
+            }
+          ],
+          {
+            "results": [
+              {
+                "ids": [
+                  "b_2"
+                ]
+              }
+            ],
+            "revisions": [
+              {
+                "_id": "d_0",
+                "_path": "a.md",
+                "_hash": "5dff5b5bf0704bd1916fec86e725cf18cef2111701afe7d786cb4c877db18953"
+              }
+            ],
+            "committed": true
+          }
+        ],
+        "files": {
+          "a.md": ">+ first line\n>   second line, edited\n>+ two\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "a.md",
+            "format": "markdown",
+            "head": "r_1",
+            "file_hash": "5dff5b5bf0704bd1916fec86e725cf18cef2111701afe7d786cb4c877db18953",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": null,
+            "frontmatter_trivia": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "blockquote",
+            "attrs": {},
+            "text": "first line second line, edited two",
+            "raw": ">+ first line\n>   second line, edited\n>+ two",
+            "raw_hash": "33252471de2adcb6cf94e490dedb5b05a0d052f4a02bca309654f321e04ff97f",
+            "norm_hash": "e7fd42423426ee0f0dd9172b62649556d51a4ca5949ba87c4ca1446366ea5c51",
+            "trivia": "\n",
+            "trivia_hash": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "first line second line, edited two",
+            "raw": "+ first line\n>   second line, edited\n>+ two",
+            "raw_hash": "9e09eac46cf5bbbc116f11acfbf915950fdd4967dd60f37555dc5a842c97d292",
+            "norm_hash": "e7fd42423426ee0f0dd9172b62649556d51a4ca5949ba87c4ca1446366ea5c51",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_2",
+            "doc_id": "d_0",
+            "parent_block": "b_1",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 2,
+            "ancestor_path": "/b_0/b_1/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "first line second line, edited",
+            "raw": "+ first line\n>   second line, edited",
+            "raw_hash": "3c2f234c84d3f4125bb1fdb545e89de7d348e6cde67f4f1572ce8ca2d057253f",
+            "norm_hash": "9222853d2e6b75178fbfa724cf35e7df30227d8d4fcf2118dde8d198cec65bdb",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_3",
+            "doc_id": "d_0",
+            "parent_block": "b_1",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 2,
+            "ancestor_path": "/b_0/b_1/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "two",
+            "raw": "+ two",
+            "raw_hash": "c59d1407ab423c5766bf1b1d627ce12e3fe31017d00d20f1117ca0a65b2ee8e9",
+            "norm_hash": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_1",
+            "epoch": "ep_0",
+            "seq": 2,
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "ops": null
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "commit_id": "c_1",
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "plan_id": null
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_0",
+            "hash": "6d395f60c64e4506a85a4c22e3c17a7ab55efcc43e007bfea55b5cebdecc1995",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_1",
+            "hash": "5dff5b5bf0704bd1916fec86e725cf18cef2111701afe7d786cb4c877db18953",
+            "kind": "changed",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "b40a44380056a9a97ef0aeccfa0639186c7e0521414f0da83f23a2ce5a784a42",
+            "frontmatter_blob": null,
+            "rendered_hash": "6d395f60c64e4506a85a4c22e3c17a7ab55efcc43e007bfea55b5cebdecc1995",
+            "path": "a.md",
+            "commit_id": "c_0",
+            "archive": null
+          },
+          {
+            "rev_id": "r_1",
+            "doc_id": "d_0",
+            "seq": 2,
+            "root_tree": "264bbcb5fdb12e21ac1ce3d5268eaf7a37488d51cf41b18d15cfbc9d009ed065",
+            "frontmatter_blob": null,
+            "rendered_hash": "5dff5b5bf0704bd1916fec86e725cf18cef2111701afe7d786cb4c877db18953",
+            "path": "a.md",
+            "commit_id": "c_1",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_2",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_3",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_0",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_1",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_2",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
+    },
+    {
+      "name": "task-update-and-check-keep-list-markers",
+      "notes": "§2.2, §3.2 (4.8): checking a task, and updating a task's markdown, replace the item in place: the `*` list and the `1)` list keep their markers (through 4.7 a check rebuilt the whole list by rule).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "* [ ] one\n* [ ] two\n\n3) [ ] three\n4) [ ] four\n"
+              }
+            ]
+          }
+        },
+        {
+          "apply": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "ops": [
+              {
+                "op": "update",
+                "block": "b_2",
+                "attrs": {
+                  "checked": true
+                }
+              },
+              {
+                "op": "update",
+                "block": "b_1",
+                "markdown": "[x] one, edited",
+                "expect": {
+                  "content_hash": "e1564313b60305e5378ea9b2787fa35eb54932676f99d6c51a9828062bac3600"
+                }
+              },
+              {
+                "op": "update",
+                "block": "b_5",
+                "attrs": {
+                  "checked": true
+                }
+              }
+            ],
+            "origin": {
+              "actor": "agent:test",
+              "reason": "fixture"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 6
+              }
+            }
+          ],
+          {
+            "results": [
+              {
+                "ids": [
+                  "b_2"
+                ]
+              },
+              {
+                "ids": [
+                  "b_1"
+                ]
+              },
+              {
+                "ids": [
+                  "b_5"
+                ]
+              }
+            ],
+            "revisions": [
+              {
+                "_id": "d_0",
+                "_path": "a.md",
+                "_hash": "d5eca00d0e55a633a9fa885b733395a0a61a5b5cd968101929700b65b9bf385e"
+              }
+            ],
+            "committed": true
+          }
+        ],
+        "files": {
+          "a.md": "* [x] one, edited\n* [x] two\n\n3) [ ] three\n4) [x] four\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "a.md",
+            "format": "markdown",
+            "head": "r_1",
+            "file_hash": "d5eca00d0e55a633a9fa885b733395a0a61a5b5cd968101929700b65b9bf385e",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": null,
+            "frontmatter_trivia": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "one, edited two",
+            "raw": "* [x] one, edited\n* [x] two",
+            "raw_hash": "8b1e0e46c621fbf63e6494a7ea4143018e7e0bf9a8e47f661d1ff8ae54492bd0",
+            "norm_hash": "429bad89fbeb4018bd9fe3ac81ee8bb53ee96d36a08222215517e46a082fdb46",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "task",
+            "attrs": {
+              "checked": true
+            },
+            "text": "one, edited",
+            "raw": "* [x] one, edited",
+            "raw_hash": "34177f000b44ea5b7b67ffd893045e052ee140194590176b7b4dfaf0f009eebd",
+            "norm_hash": "ede91a8e6f050098d9e64ced84717555571b6c5b7a02db9aeeca92bbf88a829e",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_2",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "task",
+            "attrs": {
+              "checked": true
+            },
+            "text": "two",
+            "raw": "* [x] two",
+            "raw_hash": "69360de5b11709085c9d73a6c20819ac69ee50d7683f547b688309e62f8ef2fa",
+            "norm_hash": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_3",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": true,
+              "start": 3
+            },
+            "text": "three four",
+            "raw": "3) [ ] three\n4) [x] four",
+            "raw_hash": "1df50d9837afb8f5220ed809fa619bddd4261893679c16058d19a439f108c20e",
+            "norm_hash": "d3db5636ebd793d9d1a73940192d4d3d695d363537e7415e94515319a87b54de",
+            "trivia": "\n",
+            "trivia_hash": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_4",
+            "doc_id": "d_0",
+            "parent_block": "b_3",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_3/",
+            "type": "task",
+            "attrs": {
+              "checked": false
+            },
+            "text": "three",
+            "raw": "3) [ ] three",
+            "raw_hash": "d5e4c3446ea6cc2a89421d642f8d5504fc6fd7bd652af33f16132689d44e7215",
+            "norm_hash": "8b5b9db0c13db24256c829aa364aa90c6d2eba318b9232a4ab9313b954d3555f",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_5",
+            "doc_id": "d_0",
+            "parent_block": "b_3",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_3/",
+            "type": "task",
+            "attrs": {
+              "checked": true
+            },
+            "text": "four",
+            "raw": "4) [x] four",
+            "raw_hash": "e4b64a13279e6a1757ec2451b7bb1fee6dc329ef70d5fb085e894e9a425780f2",
+            "norm_hash": "04efaf080f5a3e74e1c29d1ca6a48569382cbbcd324e8d59d2b83ef21c039f00",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_1",
+            "epoch": "ep_0",
+            "seq": 2,
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "ops": null
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "commit_id": "c_1",
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "plan_id": null
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_0",
+            "hash": "c963711e4722a9012d8c65a531520b0102099e7a9352fd4bc7dd3f34b55a96dd",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_1",
+            "hash": "d5eca00d0e55a633a9fa885b733395a0a61a5b5cd968101929700b65b9bf385e",
+            "kind": "changed",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "8d3bb6938ead91c399f456eb9edc69c306e9e3f64a49a1bf4383f80d64846a0a",
+            "frontmatter_blob": null,
+            "rendered_hash": "c963711e4722a9012d8c65a531520b0102099e7a9352fd4bc7dd3f34b55a96dd",
+            "path": "a.md",
+            "commit_id": "c_0",
+            "archive": null
+          },
+          {
+            "rev_id": "r_1",
+            "doc_id": "d_0",
+            "seq": 2,
+            "root_tree": "331702e1d990c30251f27cbd599073ede01c4376f88766ac304efe89016de66b",
+            "frontmatter_blob": null,
+            "rendered_hash": "d5eca00d0e55a633a9fa885b733395a0a61a5b5cd968101929700b65b9bf385e",
+            "path": "a.md",
+            "commit_id": "c_1",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_2",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_3",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_4",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_5",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_0",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_1",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_2",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_3",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_5",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
+    },
+    {
+      "name": "list-rebuild-keeps-its-own-marker",
+      "notes": "§3 list rule (4.8): a list rebuilt by rule — an item inserted — marks its items with the marker its raw is written with: `*` stays `*`, `1)` stays `)` (and renumbers), and an untouched item whose marker is already the one the rule gives keeps its bytes (the wide `+   ` marker). Through 4.7 the rule wrote `-` and `.`.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "* one\n* two\n\n1) a\n2) b\n\n+   wide\n    cont\n+   other\n"
+              }
+            ]
+          }
+        },
+        {
+          "apply": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "ops": [
+              {
+                "op": "insert",
+                "to": {
+                  "parent": "b_0",
+                  "at": "end"
+                },
+                "markdown": "three"
+              },
+              {
+                "op": "insert",
+                "to": {
+                  "parent": "b_3",
+                  "at": "end"
+                },
+                "markdown": "c"
+              },
+              {
+                "op": "insert",
+                "to": {
+                  "parent": "b_6",
+                  "at": "end"
+                },
+                "markdown": "last"
+              }
+            ],
+            "origin": {
+              "actor": "agent:test",
+              "reason": "fixture"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 9
+              }
+            }
+          ],
+          {
+            "results": [
+              {
+                "ids": [
+                  "b_10"
+                ]
+              },
+              {
+                "ids": [
+                  "b_12"
+                ]
+              },
+              {
+                "ids": [
+                  "b_14"
+                ]
+              }
+            ],
+            "revisions": [
+              {
+                "_id": "d_0",
+                "_path": "a.md",
+                "_hash": "fb5accb809d818351666d49b197239737a34a121c4af3e03e3ef2bbca9ec75a8"
+              }
+            ],
+            "committed": true
+          }
+        ],
+        "files": {
+          "a.md": "* one\n* two\n* three\n\n1) a\n2) b\n3) c\n\n+   wide\n    cont\n+   other\n+ last\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "a.md",
+            "format": "markdown",
+            "head": "r_1",
+            "file_hash": "fb5accb809d818351666d49b197239737a34a121c4af3e03e3ef2bbca9ec75a8",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": null,
+            "frontmatter_trivia": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "one two three",
+            "raw": "* one\n* two\n* three",
+            "raw_hash": "643b150927cdaf787c4e96360d569dda0cb9a3d86617339defca8092c02b1f33",
+            "norm_hash": "6899ee404683a14e8c2a03149860df25d67d34d9cd4dae7350cbe91e4b3976be",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "one",
+            "raw": "* one",
+            "raw_hash": "9c73e0009ae941b4dc7de8a9f4a535a79f3fe8e2b56f9c57c928b9661161a6af",
+            "norm_hash": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_2",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "two",
+            "raw": "* two",
+            "raw_hash": "418e162e7075d20db4f8489604f4be11ab984da90496b7df76266648b7d11e20",
+            "norm_hash": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_10",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "three",
+            "raw": "* three",
+            "raw_hash": "875ace6b604254bb18e262f139e19e9a700a8a73fdb8cc753533f8f404bb0ba5",
+            "norm_hash": "8b5b9db0c13db24256c829aa364aa90c6d2eba318b9232a4ab9313b954d3555f",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_3",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": true,
+              "start": 1
+            },
+            "text": "a b c",
+            "raw": "1) a\n2) b\n3) c",
+            "raw_hash": "dc5a0a376a59c393f14fb19335adcd1cef6b6dd1487680ba261bf5bd3d1e0425",
+            "norm_hash": "0e9f64031fcb2bc708b531c2a20441580425d151a38503f38592a7dd36019d3b",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_4",
+            "doc_id": "d_0",
+            "parent_block": "b_3",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_3/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "a",
+            "raw": "1) a",
+            "raw_hash": "0ef346059fa25138662c4da15af703ba4a4c746701ac1d4095ef0143fd319675",
+            "norm_hash": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_5",
+            "doc_id": "d_0",
+            "parent_block": "b_3",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_3/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "b",
+            "raw": "2) b",
+            "raw_hash": "e1abfc43352032c65a1c20c1f2ebf8fa29da4cdb75734b683c8b82f1956ec1bf",
+            "norm_hash": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_12",
+            "doc_id": "d_0",
+            "parent_block": "b_3",
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 1,
+            "ancestor_path": "/b_3/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "c",
+            "raw": "3) c",
+            "raw_hash": "1a1db947a9fe52df6f087f0061a61f82ce22d6fbe0331d68a832c7b19e25f097",
+            "norm_hash": "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_6",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "wide cont other last",
+            "raw": "+   wide\n    cont\n+   other\n+ last",
+            "raw_hash": "787a3f4427730f20c702ee7fd30627f0fad68a267d3b99068db18528e5fc9017",
+            "norm_hash": "e552a8a426ebf8f72e4ee9d1681647222b82feaf4f8129cde9fa25964be02092",
+            "trivia": "\n",
+            "trivia_hash": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_7",
+            "doc_id": "d_0",
+            "parent_block": "b_6",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_6/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "wide cont",
+            "raw": "+   wide\n    cont",
+            "raw_hash": "e88359c98819ca3da72ec8d80c0cf4c63151a065c4ace4cce8d0c76fbad1a656",
+            "norm_hash": "d5af1803ddea1dbd5a8505ed0640512c4bb5e1748d3b7bce8af358b05c1e1228",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_8",
+            "doc_id": "d_0",
+            "parent_block": "b_6",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_6/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "other",
+            "raw": "+   other",
+            "raw_hash": "759b89589239b490ec2bfafb979e2a55c50735c9cb8075189d10041ae097aee0",
+            "norm_hash": "d9298a10d1b0735837dc4bd85dac641b0f3cef27a47e5d53a54f2f3f5b2fcffa",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_14",
+            "doc_id": "d_0",
+            "parent_block": "b_6",
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 1,
+            "ancestor_path": "/b_6/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "last",
+            "raw": "+ last",
+            "raw_hash": "0a813e91329593fdd2c5465ce89d0368b1e65ae146271c4c47b77ea9c66344cd",
+            "norm_hash": "3547cb112ac4489af2310c0626cdba6f3097a2ad5a3b42ddd3b59c76c7a079a3",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_1",
+            "epoch": "ep_0",
+            "seq": 2,
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "ops": null
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "commit_id": "c_1",
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "plan_id": null
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_0",
+            "hash": "f32ad1306a332e3ee7eb3410b75bff19a5c537d4c1350519888453fcb0ba0082",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_1",
+            "hash": "fb5accb809d818351666d49b197239737a34a121c4af3e03e3ef2bbca9ec75a8",
+            "kind": "changed",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "d3379439a225eaa3c4fe806275f446474864937884d25766ead95daa35fc1209",
+            "frontmatter_blob": null,
+            "rendered_hash": "f32ad1306a332e3ee7eb3410b75bff19a5c537d4c1350519888453fcb0ba0082",
+            "path": "a.md",
+            "commit_id": "c_0",
+            "archive": null
+          },
+          {
+            "rev_id": "r_1",
+            "doc_id": "d_0",
+            "seq": 2,
+            "root_tree": "be4fd382d79c15b328e2e3ffde5562f96f04d0b6165182223bd64287f9751431",
+            "frontmatter_blob": null,
+            "rendered_hash": "fb5accb809d818351666d49b197239737a34a121c4af3e03e3ef2bbca9ec75a8",
+            "path": "a.md",
+            "commit_id": "c_1",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_2",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_3",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_4",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_5",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_6",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_7",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_8",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_0",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_10",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_12",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_14",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_3",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_6",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
+    },
+    {
+      "name": "rebuild-keeps-crlf",
+      "notes": "§3 (4.8): the rules join with the document's line ending. A CRLF document: a paragraph inserted into a quote (the blank quote line is `>\\r\\n`), an item inserted into a list, a paragraph into a list item — no bare `\\n` is written (through 4.7 every joint was `\\n`).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "> first\r\n> second\r\n\r\n- a\r\n- b\r\n\r\n1. one\r\n\r\n   later\r\n"
+              }
+            ]
+          }
+        },
+        {
+          "apply": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "ops": [
+              {
+                "op": "insert",
+                "to": {
+                  "parent": "b_0",
+                  "at": "end"
+                },
+                "markdown": "Added."
+              },
+              {
+                "op": "insert",
+                "to": {
+                  "parent": "b_2",
+                  "at": "end"
+                },
+                "markdown": "c"
+              },
+              {
+                "op": "insert",
+                "to": {
+                  "parent": "b_6",
+                  "at": "end"
+                },
+                "markdown": "Added."
+              }
+            ],
+            "origin": {
+              "actor": "agent:test",
+              "reason": "fixture"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 9
+              }
+            }
+          ],
+          {
+            "results": [
+              {
+                "ids": [
+                  "b_9"
+                ]
+              },
+              {
+                "ids": [
+                  "b_11"
+                ]
+              },
+              {
+                "ids": [
+                  "b_12"
+                ]
+              }
+            ],
+            "revisions": [
+              {
+                "_id": "d_0",
+                "_path": "a.md",
+                "_hash": "9f9597475349a30267bfa65c51adfe9d858a29b729bd010e712f12c126503b4c"
+              }
+            ],
+            "committed": true
+          }
+        ],
+        "files": {
+          "a.md": "> first\r\n> second\r\n>\r\n> Added.\r\n\r\n- a\r\n- b\r\n- c\r\n\r\n1. one\r\n\r\n   later\r\n\r\n   Added.\r\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "a.md",
+            "format": "markdown",
+            "head": "r_1",
+            "file_hash": "9f9597475349a30267bfa65c51adfe9d858a29b729bd010e712f12c126503b4c",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": null,
+            "frontmatter_trivia": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "blockquote",
+            "attrs": {},
+            "text": "first second Added.",
+            "raw": "> first\r\n> second\r\n>\r\n> Added.",
+            "raw_hash": "e21e9da89cb5db789e27deb6a77f95d04049becaf3b9b4056c8b4e34a946be15",
+            "norm_hash": "1f4a4b55b36365a6868df4794244f90a95b32860aeaf3c408f4ffa115d2acaed",
+            "trivia": "\r\n\r\n",
+            "trivia_hash": "dba5166ad9db9ba648c1032ebbd34dcd0d085b50023b839ef5c68ca1db93a563",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "first second",
+            "raw": "first\r\n> second",
+            "raw_hash": "7be3a5459308c0a940a7fb6d18a5fe3c196513b603d6d3d77f1eb75e4d8fab8d",
+            "norm_hash": "92088ec140fc553e4b1ede202edccb65a807bbf8a38d765a3ad38013c0f13688",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_9",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "Added.",
+            "raw": "Added.",
+            "raw_hash": "aa4a5187f8ecac677db1c98b974facbca894734c0c80af79faede9102b86e102",
+            "norm_hash": "aa4a5187f8ecac677db1c98b974facbca894734c0c80af79faede9102b86e102",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_2",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "a b c",
+            "raw": "- a\r\n- b\r\n- c",
+            "raw_hash": "47ba53e8acfd554b21293b79f9c7bf1242bf97946f49693a1de038214b57c549",
+            "norm_hash": "0e9f64031fcb2bc708b531c2a20441580425d151a38503f38592a7dd36019d3b",
+            "trivia": "\r\n\r\n",
+            "trivia_hash": "dba5166ad9db9ba648c1032ebbd34dcd0d085b50023b839ef5c68ca1db93a563",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_3",
+            "doc_id": "d_0",
+            "parent_block": "b_2",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_2/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "a",
+            "raw": "- a",
+            "raw_hash": "ae030a32f1f546fde1506fba2565cec128360bfa666150b1982fc59d52e7d8be",
+            "norm_hash": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_4",
+            "doc_id": "d_0",
+            "parent_block": "b_2",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_2/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "b",
+            "raw": "- b",
+            "raw_hash": "d919ba095531b7a20d97aa2403aba5d01c8d8236ceb67080b2c47dfe7e103113",
+            "norm_hash": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_11",
+            "doc_id": "d_0",
+            "parent_block": "b_2",
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 1,
+            "ancestor_path": "/b_2/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "c",
+            "raw": "- c",
+            "raw_hash": "dca09a2483a98746b7a7cc43df6aa3401e84a2b7d970d7cf51c539b934f5f341",
+            "norm_hash": "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_5",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": true,
+              "start": 1
+            },
+            "text": "one later Added.",
+            "raw": "1. one\r\n\r\n   later\r\n\r\n   Added.",
+            "raw_hash": "73163c445b8893240520203f26ec1ac8009ca4493d3573066cb7bf41bddda07a",
+            "norm_hash": "8eba33744478e1926b9806ea993d74bab561fc3d44b522cdca46a1055b354fa7",
+            "trivia": "\r\n",
+            "trivia_hash": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_6",
+            "doc_id": "d_0",
+            "parent_block": "b_5",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_5/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "one later Added.",
+            "raw": "1. one\r\n\r\n   later\r\n\r\n   Added.",
+            "raw_hash": "73163c445b8893240520203f26ec1ac8009ca4493d3573066cb7bf41bddda07a",
+            "norm_hash": "8eba33744478e1926b9806ea993d74bab561fc3d44b522cdca46a1055b354fa7",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_7",
+            "doc_id": "d_0",
+            "parent_block": "b_6",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 2,
+            "ancestor_path": "/b_5/b_6/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "one",
+            "raw": "one",
+            "raw_hash": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+            "norm_hash": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_8",
+            "doc_id": "d_0",
+            "parent_block": "b_6",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 2,
+            "ancestor_path": "/b_5/b_6/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "later",
+            "raw": "later",
+            "raw_hash": "1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285",
+            "norm_hash": "1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_12",
+            "doc_id": "d_0",
+            "parent_block": "b_6",
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 2,
+            "ancestor_path": "/b_5/b_6/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "Added.",
+            "raw": "Added.",
+            "raw_hash": "aa4a5187f8ecac677db1c98b974facbca894734c0c80af79faede9102b86e102",
+            "norm_hash": "aa4a5187f8ecac677db1c98b974facbca894734c0c80af79faede9102b86e102",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_1",
+            "epoch": "ep_0",
+            "seq": 2,
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "ops": null
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "commit_id": "c_1",
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "plan_id": null
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_0",
+            "hash": "9e484e7e0e88f7c4095b18b392fd4a34d4cbfeaceebf5b729fb9c6acf84d4a31",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_1",
+            "hash": "9f9597475349a30267bfa65c51adfe9d858a29b729bd010e712f12c126503b4c",
+            "kind": "changed",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "7b4dc19c52d72ccd46341a5f3fda2a33c682f808f14b4d8cceda624595ebf39d",
+            "frontmatter_blob": null,
+            "rendered_hash": "9e484e7e0e88f7c4095b18b392fd4a34d4cbfeaceebf5b729fb9c6acf84d4a31",
+            "path": "a.md",
+            "commit_id": "c_0",
+            "archive": null
+          },
+          {
+            "rev_id": "r_1",
+            "doc_id": "d_0",
+            "seq": 2,
+            "root_tree": "92005a45d6630be649ad6f58cf3f632b31f027d734bf4738f1f2185d63a1f1ab",
+            "frontmatter_blob": null,
+            "rendered_hash": "9f9597475349a30267bfa65c51adfe9d858a29b729bd010e712f12c126503b4c",
+            "path": "a.md",
+            "commit_id": "c_1",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_2",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_3",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_4",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_5",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_6",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_7",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_8",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_0",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_11",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_12",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_2",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_5",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_6",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_9",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
+    },
+    {
+      "name": "top-level-seams-keep-crlf",
+      "notes": "§2.1, §2.3 (4.8): a blank line written `\\r\\n\\r\\n` separates blocks, and a seam an op has to make is the document's line ending twice. A move in a CRLF document leaves the seams it finds; an insert at the end separates with `\\r\\n\\r\\n` and ends the inserted block with `\\r\\n` (through 4.7 every seam of the document was rewritten `\\n\\n`).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "One.\r\n\r\nTwo.\r\n\r\nThree.\r\n"
+              }
+            ]
+          }
+        },
+        {
+          "apply": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "ops": [
+              {
+                "op": "move",
+                "blocks": [
+                  "b_2"
+                ],
+                "to": {
+                  "parent": {
+                    "doc": true
+                  },
+                  "at": "start"
+                }
+              },
+              {
+                "op": "insert",
+                "to": {
+                  "parent": {
+                    "doc": true
+                  },
+                  "at": "end"
+                },
+                "markdown": "Four.",
+                "doc": "a.md"
+              }
+            ],
+            "origin": {
+              "actor": "agent:test",
+              "reason": "fixture"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 3
+              }
+            }
+          ],
+          {
+            "results": [
+              {
+                "ids": [
+                  "b_2"
+                ]
+              },
+              {
+                "ids": [
+                  "b_3"
+                ]
+              }
+            ],
+            "revisions": [
+              {
+                "_id": "d_0",
+                "_path": "a.md",
+                "_hash": "9c1687990370acee051fb7b11e23daa5858d2b14b2df51af9af3498503dee05a"
+              }
+            ],
+            "committed": true
+          }
+        ],
+        "files": {
+          "a.md": "Three.\r\n\r\nOne.\r\n\r\nTwo.\r\n\r\nFour.\r\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "a.md",
+            "format": "markdown",
+            "head": "r_1",
+            "file_hash": "9c1687990370acee051fb7b11e23daa5858d2b14b2df51af9af3498503dee05a",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": null,
+            "frontmatter_trivia": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_2",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "Three.",
+            "raw": "Three.",
+            "raw_hash": "43c4d94ea2cd4fbece4f396e10852401108971f22e2f37707fbbb688ddc7fe3c",
+            "norm_hash": "43c4d94ea2cd4fbece4f396e10852401108971f22e2f37707fbbb688ddc7fe3c",
+            "trivia": "\r\n\r\n",
+            "trivia_hash": "dba5166ad9db9ba648c1032ebbd34dcd0d085b50023b839ef5c68ca1db93a563",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "One.",
+            "raw": "One.",
+            "raw_hash": "70277bfc409b502132d7a48b2a3b386294264b31f7bf024a5fb0cafabb8ac122",
+            "norm_hash": "70277bfc409b502132d7a48b2a3b386294264b31f7bf024a5fb0cafabb8ac122",
+            "trivia": "\r\n\r\n",
+            "trivia_hash": "dba5166ad9db9ba648c1032ebbd34dcd0d085b50023b839ef5c68ca1db93a563",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "Two.",
+            "raw": "Two.",
+            "raw_hash": "1eb32d1ee4458814f94f8b92d1bd3e06e16dca6fab43d53f700840321f27fdf4",
+            "norm_hash": "1eb32d1ee4458814f94f8b92d1bd3e06e16dca6fab43d53f700840321f27fdf4",
+            "trivia": "\r\n\r\n",
+            "trivia_hash": "dba5166ad9db9ba648c1032ebbd34dcd0d085b50023b839ef5c68ca1db93a563",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_3",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "Y",
+            "ordinal": 3,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "Four.",
+            "raw": "Four.",
+            "raw_hash": "2f7820a5325de01510971fb541180d3730df116b28942068bb1e5a7040528833",
+            "norm_hash": "2f7820a5325de01510971fb541180d3730df116b28942068bb1e5a7040528833",
+            "trivia": "\r\n",
+            "trivia_hash": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_1",
+            "epoch": "ep_0",
+            "seq": 2,
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "ops": null
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "commit_id": "c_1",
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "plan_id": null
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_0",
+            "hash": "467cc1748d026b434142a0336012dffa1f0ebce3f02bb6ff09ee58ef2cdd2b4b",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_1",
+            "hash": "9c1687990370acee051fb7b11e23daa5858d2b14b2df51af9af3498503dee05a",
+            "kind": "changed",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "d823d6f4e1400d36772ccde69feb21e51f2e685b2bc91b01169f8ccf52a04938",
+            "frontmatter_blob": null,
+            "rendered_hash": "467cc1748d026b434142a0336012dffa1f0ebce3f02bb6ff09ee58ef2cdd2b4b",
+            "path": "a.md",
+            "commit_id": "c_0",
+            "archive": null
+          },
+          {
+            "rev_id": "r_1",
+            "doc_id": "d_0",
+            "seq": 2,
+            "root_tree": "897e461b443d8693256e910b1238142fb3633aba58025f086886d96bca3952bb",
+            "frontmatter_blob": null,
+            "rendered_hash": "9c1687990370acee051fb7b11e23daa5858d2b14b2df51af9af3498503dee05a",
+            "path": "a.md",
+            "commit_id": "c_1",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_2",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_0",
+            "kind": "moved",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_1",
+            "kind": "moved",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_2",
+            "kind": "moved",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_3",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
+    },
+    {
+      "name": "loose-list-crlf-stays-loose",
+      "notes": "§3 list rule (4.8): a list is loose when its raw holds a blank line, `\\r\\n\\r\\n` included; the rebuilt list separates its items with one (through 4.7 a CRLF loose list came back tight).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "- a\r\n\r\n- b\r\n"
+              }
+            ]
+          }
+        },
+        {
+          "apply": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "ops": [
+              {
+                "op": "insert",
+                "to": {
+                  "parent": "b_0",
+                  "at": "end"
+                },
+                "markdown": "c"
+              }
+            ],
+            "origin": {
+              "actor": "agent:test",
+              "reason": "fixture"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 3
+              }
+            }
+          ],
+          {
+            "results": [
+              {
+                "ids": [
+                  "b_4"
+                ]
+              }
+            ],
+            "revisions": [
+              {
+                "_id": "d_0",
+                "_path": "a.md",
+                "_hash": "b84cbcf56ae6e8c90b13b459d914779ce434f7cc9039f7d7de8e457d01d52982"
+              }
+            ],
+            "committed": true
+          }
+        ],
+        "files": {
+          "a.md": "- a\r\n\r\n- b\r\n\r\n- c\r\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "a.md",
+            "format": "markdown",
+            "head": "r_1",
+            "file_hash": "b84cbcf56ae6e8c90b13b459d914779ce434f7cc9039f7d7de8e457d01d52982",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": null,
+            "frontmatter_trivia": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "a b c",
+            "raw": "- a\r\n\r\n- b\r\n\r\n- c",
+            "raw_hash": "9677054cb2f8932149d757560ebbce97aedae12852942100082be15b4e970523",
+            "norm_hash": "0e9f64031fcb2bc708b531c2a20441580425d151a38503f38592a7dd36019d3b",
+            "trivia": "\r\n",
+            "trivia_hash": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "a",
+            "raw": "- a",
+            "raw_hash": "ae030a32f1f546fde1506fba2565cec128360bfa666150b1982fc59d52e7d8be",
+            "norm_hash": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_2",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "b",
+            "raw": "- b",
+            "raw_hash": "d919ba095531b7a20d97aa2403aba5d01c8d8236ceb67080b2c47dfe7e103113",
+            "norm_hash": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_4",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "c",
+            "raw": "- c",
+            "raw_hash": "dca09a2483a98746b7a7cc43df6aa3401e84a2b7d970d7cf51c539b934f5f341",
+            "norm_hash": "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_1",
+            "epoch": "ep_0",
+            "seq": 2,
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "ops": null
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "commit_id": "c_1",
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "plan_id": null
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_0",
+            "hash": "dc8750c79377e6a4c586c9af1b2bdba27c9f1cd327e4d81ca189ace0eafc33d2",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_1",
+            "hash": "b84cbcf56ae6e8c90b13b459d914779ce434f7cc9039f7d7de8e457d01d52982",
+            "kind": "changed",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "8d133aec38d69b5ae418612fb7051e6ada9b2ade25992aa43ab3ccc45dfb2c51",
+            "frontmatter_blob": null,
+            "rendered_hash": "dc8750c79377e6a4c586c9af1b2bdba27c9f1cd327e4d81ca189ace0eafc33d2",
+            "path": "a.md",
+            "commit_id": "c_0",
+            "archive": null
+          },
+          {
+            "rev_id": "r_1",
+            "doc_id": "d_0",
+            "seq": 2,
+            "root_tree": "d0b85c04651fa81021fbf3748b11f22802ab7fbafe407845b47286afed7be879",
+            "frontmatter_blob": null,
+            "rendered_hash": "b84cbcf56ae6e8c90b13b459d914779ce434f7cc9039f7d7de8e457d01d52982",
+            "path": "a.md",
+            "commit_id": "c_1",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_2",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_0",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_4",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
+    },
+    {
+      "name": "rebuild-keeps-top-level-indentation",
+      "notes": "§3 (4.8): a top-level list indented by two spaces, rebuilt by rule. The format leaves the block's indentation in the trivia before it, so only its first line gets it from there; the rule puts it back on every later line (through 4.7 the later items came back at column 0 and fell out of the list's shape).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "Intro.\n\n  - one\n    cont\n  - two\n"
+              }
+            ]
+          }
+        },
+        {
+          "apply": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "ops": [
+              {
+                "op": "insert",
+                "to": {
+                  "parent": "b_1",
+                  "at": "end"
+                },
+                "markdown": "three"
+              }
+            ],
+            "origin": {
+              "actor": "agent:test",
+              "reason": "fixture"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 4
+              }
+            }
+          ],
+          {
+            "results": [
+              {
+                "ids": [
+                  "b_5"
+                ]
+              }
+            ],
+            "revisions": [
+              {
+                "_id": "d_0",
+                "_path": "a.md",
+                "_hash": "06969ec760e946547ce3de93fb1ab76a1568faa6674a97a73cf26288529c7214"
+              }
+            ],
+            "committed": true
+          }
+        ],
+        "files": {
+          "a.md": "Intro.\n\n  - one\n    cont\n  - two\n  - three\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "a.md",
+            "format": "markdown",
+            "head": "r_1",
+            "file_hash": "06969ec760e946547ce3de93fb1ab76a1568faa6674a97a73cf26288529c7214",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": null,
+            "frontmatter_trivia": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "Intro.",
+            "raw": "Intro.",
+            "raw_hash": "f5718c9c750dfad9513889d331bc83f66f51b7021e781e49eaed2ec9823d2231",
+            "norm_hash": "f5718c9c750dfad9513889d331bc83f66f51b7021e781e49eaed2ec9823d2231",
+            "trivia": "\n\n  ",
+            "trivia_hash": "4308ef96ad0e86f35c795a177206056556333e814e65bfc9cd04bb164f8d61eb",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "one cont two three",
+            "raw": "- one\n    cont\n  - two\n  - three",
+            "raw_hash": "0d730024e703eea98f95259518d2d73af7d3eac95beac038f8d8322016b6dc28",
+            "norm_hash": "77691b7522c1bdd914021374282cc7795c858e3d0e33024c552dc6d61b267df3",
+            "trivia": "\n",
+            "trivia_hash": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_2",
+            "doc_id": "d_0",
+            "parent_block": "b_1",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_1/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "one cont",
+            "raw": "- one\n    cont",
+            "raw_hash": "bbbc09f27c23f2a19a5e0de9dbd89e3b26fb217e9a3666c3e9a7818e8943f202",
+            "norm_hash": "d4d281a738ba4800ac757501b4fc4847beba4cc09570c8292793b1ff6a18b33f",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_3",
+            "doc_id": "d_0",
+            "parent_block": "b_1",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_1/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "two",
+            "raw": "- two",
+            "raw_hash": "9bd7b8eb63ca9dc53bb85ee36933297a19e9afc45dc33ed369db066ee2cd0e32",
+            "norm_hash": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_5",
+            "doc_id": "d_0",
+            "parent_block": "b_1",
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 1,
+            "ancestor_path": "/b_1/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "three",
+            "raw": "- three",
+            "raw_hash": "658d2a8430253c99dd4988d74130ab339774779e307f798f7b6a5ba7fd593133",
+            "norm_hash": "8b5b9db0c13db24256c829aa364aa90c6d2eba318b9232a4ab9313b954d3555f",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_1",
+            "epoch": "ep_0",
+            "seq": 2,
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "ops": null
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "commit_id": "c_1",
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "plan_id": null
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_0",
+            "hash": "8c2b412ce6d1dd0b61feaef2133c888756296e6e7214da16e36be108b160788e",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_1",
+            "hash": "06969ec760e946547ce3de93fb1ab76a1568faa6674a97a73cf26288529c7214",
+            "kind": "changed",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "03459e3f4df0d48891ca1f296e2c3b4cacde4b77815787e87738dbdef6dd204f",
+            "frontmatter_blob": null,
+            "rendered_hash": "8c2b412ce6d1dd0b61feaef2133c888756296e6e7214da16e36be108b160788e",
+            "path": "a.md",
+            "commit_id": "c_0",
+            "archive": null
+          },
+          {
+            "rev_id": "r_1",
+            "doc_id": "d_0",
+            "seq": 2,
+            "root_tree": "d20f9d0abc3bd8c0f9a76374b5bfea450a75ba667622cfce18250ee33b8cddd3",
+            "frontmatter_blob": null,
+            "rendered_hash": "06969ec760e946547ce3de93fb1ab76a1568faa6674a97a73cf26288529c7214",
+            "path": "a.md",
+            "commit_id": "c_1",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_2",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_3",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_1",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_5",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
+    },
+    {
+      "name": "insert-list-after-nested-list-keeps-them-apart",
+      "notes": "§2.1 (4.8): the list-edge disambiguation runs in every sibling list, not only at the top level. A list inserted into an item right after the item's nested list takes another bullet, so the two stay the lists the op made (through 4.7 the new list re-merged with its neighbor on reparse and the ids after the merge point shifted).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "- one\n  - sub\n- two\n"
+              }
+            ]
+          }
+        },
+        {
+          "apply": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "ops": [
+              {
+                "op": "insert",
+                "to": {
+                  "parent": "b_1",
+                  "at": "end"
+                },
+                "markdown": "- x"
+              }
+            ],
+            "origin": {
+              "actor": "agent:test",
+              "reason": "fixture"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 6
+              }
+            }
+          ],
+          {
+            "results": [
+              {
+                "ids": [
+                  "b_6"
+                ]
+              }
+            ],
+            "revisions": [
+              {
+                "_id": "d_0",
+                "_path": "a.md",
+                "_hash": "60813c49fd37a216c022f9facc9729dd40d27cfad1c314dacb0cccd68dee6320"
+              }
+            ],
+            "committed": true
+          }
+        ],
+        "files": {
+          "a.md": "- one\n  - sub\n  * x\n- two\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "a.md",
+            "format": "markdown",
+            "head": "r_1",
+            "file_hash": "60813c49fd37a216c022f9facc9729dd40d27cfad1c314dacb0cccd68dee6320",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": null,
+            "frontmatter_trivia": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "one sub x two",
+            "raw": "- one\n  - sub\n  * x\n- two",
+            "raw_hash": "536b2ca1bf6303c6847dd54f0cab38f72da0d038e5d4b1f07686a5efd173b53a",
+            "norm_hash": "31113dcf38e3a71c0f805ac53dc753eb569d2468f526ca55f329426830a823c7",
+            "trivia": "\n",
+            "trivia_hash": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "one sub x",
+            "raw": "- one\n  - sub\n  * x",
+            "raw_hash": "e1c40f763cc927e9657b5655b4ac50f0c37345d69d55e39b2209a51b40a288a1",
+            "norm_hash": "4bc3b998889d5e7d3ea6d8835d6fa35b257bac9576d99fe94788cad817414389",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_2",
+            "doc_id": "d_0",
+            "parent_block": "b_1",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 2,
+            "ancestor_path": "/b_0/b_1/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "one",
+            "raw": "one",
+            "raw_hash": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+            "norm_hash": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_3",
+            "doc_id": "d_0",
+            "parent_block": "b_1",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 2,
+            "ancestor_path": "/b_0/b_1/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "sub",
+            "raw": "- sub",
+            "raw_hash": "5406a2ebb6c9275494c3d5287029804956b152a221ca2ef53c0bdec95a366727",
+            "norm_hash": "ddc6e2b224d0fd821669202258386936fc9ce2899e215eec6322b95f8dd96d6a",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_4",
+            "doc_id": "d_0",
+            "parent_block": "b_3",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 3,
+            "ancestor_path": "/b_0/b_1/b_3/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "sub",
+            "raw": "- sub",
+            "raw_hash": "5406a2ebb6c9275494c3d5287029804956b152a221ca2ef53c0bdec95a366727",
+            "norm_hash": "ddc6e2b224d0fd821669202258386936fc9ce2899e215eec6322b95f8dd96d6a",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_6",
+            "doc_id": "d_0",
+            "parent_block": "b_1",
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 2,
+            "ancestor_path": "/b_0/b_1/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "x",
+            "raw": "* x",
+            "raw_hash": "c11cc9bf50960744f1d28f3c53465e5632c9fed66e0a980a12803be87cfcd9e3",
+            "norm_hash": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_7",
+            "doc_id": "d_0",
+            "parent_block": "b_6",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 3,
+            "ancestor_path": "/b_0/b_1/b_6/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "x",
+            "raw": "* x",
+            "raw_hash": "c11cc9bf50960744f1d28f3c53465e5632c9fed66e0a980a12803be87cfcd9e3",
+            "norm_hash": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_5",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "two",
+            "raw": "- two",
+            "raw_hash": "9bd7b8eb63ca9dc53bb85ee36933297a19e9afc45dc33ed369db066ee2cd0e32",
+            "norm_hash": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_1",
+            "epoch": "ep_0",
+            "seq": 2,
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "ops": null
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "commit_id": "c_1",
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "plan_id": null
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_0",
+            "hash": "da76d3a14e3406f7c774f87708e0b3f720943d463e531cea5c08587313717d4d",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_1",
+            "hash": "60813c49fd37a216c022f9facc9729dd40d27cfad1c314dacb0cccd68dee6320",
+            "kind": "changed",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "a9971306375baf51e183b7cce20f01cd7b747edbe2ce0784afa6091354b1a2fd",
+            "frontmatter_blob": null,
+            "rendered_hash": "da76d3a14e3406f7c774f87708e0b3f720943d463e531cea5c08587313717d4d",
+            "path": "a.md",
+            "commit_id": "c_0",
+            "archive": null
+          },
+          {
+            "rev_id": "r_1",
+            "doc_id": "d_0",
+            "seq": 2,
+            "root_tree": "8790196b0be9bbee539913f2a27db7dba71f88861811ee6a256dbd9a7d141c9e",
+            "frontmatter_blob": null,
+            "rendered_hash": "60813c49fd37a216c022f9facc9729dd40d27cfad1c314dacb0cccd68dee6320",
+            "path": "a.md",
+            "commit_id": "c_1",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_2",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_3",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_4",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_5",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_0",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_1",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_6",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_7",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
     }
   ]
 }

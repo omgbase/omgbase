@@ -139,10 +139,25 @@ Since 1.1 (§10: the reference defined the hash and checked it nowhere).
 
 Every op runs against the in-memory tree; `op_index` is its position in the
 changeset. Content supplied to an op is parsed per `spec/format` after
-ensuring a trailing `\n`; a parsed block's trivia defaults to the format's
-separator when empty (`\n\n` for Markdown); a `frontmatter` block in
+ensuring a trailing line ending; a parsed block's trivia defaults to the
+**separator** when empty; a `frontmatter` block in
 op-supplied content is dropped; every parsed block gets a **freshly minted
 `b` id**, pre-order, at parse time (§10 on mint order).
+
+**Line endings (4.8).** A Markdown document's **line ending** is `\r\n`
+when the first `\n` of its bytes — `leading_trivia`, `frontmatter_raw`,
+then each top-level block's raw and trivia, as the tree holds them — is
+preceded by `\r`, else `\n`. The **separator** is that line ending twice
+(`,\n` for JSON, `\n` for YAML, whatever their bytes); trivia **separates
+blocks** when it holds a blank line, `\n\n` or `\n\r\n` (non-empty, for
+the other formats); and the line ending ensured at the end of op content is
+the document's (content that brings its own keeps it). Every rule of §3
+that writes a line ending writes the document's. Through 4.7 all of these
+were `\n`: a CRLF document got bare `\n` from every rebuild, a seam written
+`\r\n\r\n` did not count as separating — so a `move` rewrote every
+top-level seam of the document to `\n\n` — and a CRLF loose list came back
+tight (`render::rebuild-keeps-crlf`, `::top-level-seams-keep-crlf`,
+`::loose-list-crlf-stays-loose`).
 
 ### 2.1 `insert { doc?, to, markdown }` → `{ ids }`
 
@@ -151,9 +166,10 @@ parsed `list` contributes its items, any other parsed block is wrapped as a
 `list_item` with raw `"- " + raw` (fresh id, `dirty`); splice the items at
 the index; mark the list dirty; `ids` = the items' ids. Otherwise: when the
 target is the **top level**, heal the seams — if `index > 0` and the
-preceding block's trivia does not separate blocks (`\n\n` absent, for
-Markdown), set it to the separator; if the run lands before an existing
+preceding block's trivia does not separate blocks (§2), set it to the
+separator; if the run lands before an existing
 block and the run's last trivia does not separate, set it to the separator;
+then, at the top level and in a nested target alike (4.8),
 **disambiguate a colliding list edge** (below); splice; a nested target
 marks its owner dirty. `ids` = the parsed blocks' ids in order. An empty
 parse inserts nothing (`ids: []`).
@@ -163,7 +179,11 @@ parse inserts nothing (`ids: []`).
 marker — CommonMark re-merges them into one list on reparse regardless of
 the trivia between them (a changed bullet or ordered delimiter is what
 starts a new list). Left alone, the inserted run's list and an existing
-top-level list it now sits against would render as one list; the NEXT
+list it now sits against — at the top level, in a list item, in a quote
+(4.8; top level only through 4.7, so a list inserted into an item after
+the item's nested list fused with it,
+`render::insert-list-after-nested-list-keeps-them-apart`) — would render as
+one list; the NEXT
 commit's known-id resolver assigns ids by position, so that reparse would
 silently fuse the two lists' items under one id and shift every id after
 the merge point — the carried list's items, and everything that followed
@@ -202,12 +222,16 @@ indentation (`render::nested-update-content-written-as-raw`,
 said this way: container-free content for a block in a quote whose every
 later line begins with `>` — it reads as raw.
 
-- **Markdown, the block is a `list_item`**: the content must parse to
+- **Markdown, the block is a `list_item` or a `task`** (a `task` since 4.8;
+  through 4.7 it took the next rule and became a `list` inside its list):
+  the content must parse to
   exactly one block, else `type_mismatch`. A `list` → the first item's raw
   and children replace the target's (the id stays), further items become
   new siblings after it; a non-list → raw becomes `"- " + raw`, children
-  cleared. Mark the item and its list dirty; the item's `leads` become
-  empty and its `rebuild` false (its raw is the op's).
+  cleared. The item's `rebuild` becomes false. An item that stays ONE item
+  is **replaced in place under the marker it has** (§3.2, 4.8) and nothing
+  is marked; otherwise the item and its list are marked dirty and the
+  item's `leads` become empty (its raw is the op's).
 - **Markdown, other**: parse; zero blocks → `type_mismatch`; more than one
   block with `child_ids` → `type_mismatch`. The first parsed block's
   `raw`/`type`/`attrs`/`children` replace the target's (id kept); when
@@ -222,11 +246,13 @@ later line begins with `>` — it reads as raw.
 - **Other formats**: raw replaced verbatim, children cleared, block dirty.
 - `attrs` merge over the current attrs. When `checked` is among them and the
   block is a `task` or `list_item`, the first `[ ]`/`[x]`/`[X]` in the raw
-  is rewritten to `[x]`/`[ ]`, the type becomes `task`, the block is dirty.
+  is rewritten to `[x]`/`[ ]` and the type becomes `task`; the item's new
+  raw replaces the old one in place (§3.2, 4.8 — three bytes of the file
+  change), or, when it cannot, the block is dirty.
 - `trivia`, when given, replaces the block's trivia verbatim (no dirty).
 - Extra siblings: the target's trivia moves to the last extra block; at the
   top level every seam inside the run that does not separate is set to the
-  separator, and the same list-edge disambiguation as `insert` (§2.1) runs
+  separator; at any level (4.8) the same list-edge disambiguation as `insert` (§2.1) runs
   against the run's two outer edges (the retargeted block, which may now be
   a `list`, and the last extra sibling) and their pre-existing neighbors;
   the owner is marked dirty. `ids` = `[block, ...extra ids]`.
@@ -283,7 +309,7 @@ pieces that are whitespace-only (empty after the trim); fewer than two →
 `type_mismatch`. The first piece stays in the block (dirty); each further
 piece becomes a new sibling right after, same `type`, a copy of `attrs`,
 dirty. **Seams**: the block's trailing trivia moves to the last piece; every
-earlier piece (the first included) gets the format separator (`\n\n`)
+earlier piece (the first included) gets the separator (§2)
 unless its trivia already separates blocks — so splitting a document's last
 block never jams the pieces into one (§10: the reference left the first
 piece's lone `\n`). `ids` = `[block, ...new]`.
@@ -304,30 +330,43 @@ the raws joined by `separator` (dirty); the others are removed;
 its `raw` **container-free** (§3.1 — verbatim for a top-level block, whose
 raw carries no prefix). Otherwise, by type:
 
-- **`list`**: items joined by `\n\n` if the list's container-free raw
-  contains `\n\n`, else
-  `\n`; each item rendered by `render_item` with the marker `"<bullet> "` for
-  an unordered list (`attrs.bullet`, default `"-"`) or `"<start + i><delim> "`
-  for an ordered one (`start`/`attrs.delim`, defaults 1 and `"."`) — ordered
-  lists renumber. `bullet`/`delim` are set only by `insert`/`update`'s
-  list-edge disambiguation (§2.1); an untouched list never carries them and
-  renders its default marker.
-- **`blockquote`**: children rendered (depth + 1) and joined by `\n\n`, then
-  every line prefixed `"> "` (a blank line becomes `">"`).
+- **`list`**: items joined by a blank line (the line ending twice) if the
+  list's container-free raw holds one (`\n\r?\n`), else by the line
+  ending; each item rendered by `render_item` with the marker `"<bullet> "` for
+  an unordered list or `"<start + i><delim> "`
+  for an ordered one (`start`, default 1) — ordered
+  lists renumber. The bullet and the delimiter are **the list's own** (4.8):
+  what `^(\s*)([-*+]|\d+[.)])(\s+)` finds at the start of the list's raw —
+  the bullet character, or the last character of an ordered marker — and
+  `"-"` / `"."` when it finds neither; `attrs.bullet` / `attrs.delim`, set
+  only by `insert`/`update`'s list-edge disambiguation (§2.1), override
+  them. Through 4.7 the rule wrote `-` and `.` whatever the list was
+  written with (`render::list-rebuild-keeps-its-own-marker`).
+- **`blockquote`**: children rendered (depth + 1) and joined by a blank
+  line, then every line prefixed `"> "` (an empty line — nothing, or only
+  its `\r` — gets `">"`).
 - **`table`**: rows rendered; if the second line of the table's
   container-free raw is a delimiter row
-  (`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`) it is re-inserted after the
-  first row; joined by `\n`.
+  (`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`) it is re-inserted (without
+  a trailing `\r`) after the first row; joined by the line ending.
 - **anything else** (a `list_item` outside a list): children rendered and
-  joined by `\n`, each indented by two spaces per depth.
+  joined by the line ending, each indented by two spaces per depth.
+
+"The line ending" is the document's (§2, 4.8). **A top-level block rebuilt
+by one of these rules gets its own indentation back** (4.8): the spaces
+after the last `\n` of the trivia before it (§3.1), put before every line
+after its first that is not blank — the format leaves a block's
+indentation in the trivia, so the first line has it from there and the
+rule has to supply the rest. Through 4.7 the later lines came back at
+column 0 (`render::rebuild-keeps-top-level-indentation`).
 
 `render_item(item, marker)`: if the item's `rebuild` flag is set and it has
 children (4.7), or a child has a dirty descendant, the body is
 the children rendered (`list` children via the list rule), each joined to
-the one before it by `\n` when the item is **tight** — its container-free
+the one before it by the line ending when the item is **tight** — its container-free
 raw holds no blank line (`\n[ \t]*\r?\n`) — and the child is a `list`,
 `code_fence`, `blockquote`, `heading` or `thematic_break` that does not
-follow an `html_block`, and by `\n\n` otherwise (4.7: a paragraph after one
+follow an `html_block`, and by a blank line otherwise (4.7: a paragraph after one
 line ending would fold into the block before it; through 4.6 every join was
 `\n`), **prefixed by the item's checkbox** (4.5) — `^\[[ xX]\][ \t]` matched on the
 item's own first line after its marker, taken verbatim, nothing when the
@@ -336,11 +375,18 @@ raw (the child paragraph's is the text after it), so through 4.4 any write
 beneath a task — an insert into its nested list, an edit of a nested item —
 rebuilt `- [ ] parent` as `- parent` (`render::task-item-rebuild-keeps-
 checkbox`, `-verbatim`);
+else, when the item's container-free raw already begins with that marker —
+`^(\s*)([-*+]|\d+[.)])(\s+)` matches with nothing before the marker, no
+line ending in the blanks after it, and the marker text followed by one
+space equal to `marker` — the item is that raw, **verbatim** (4.8: the
+blanks after its marker and the indentation of its later lines are its
+own; through 4.7 every item of a rebuilt list was re-marked);
 else the body is the item's container-free raw with its leading marker
 stripped
-(`^(\s*)([-*+]|\d+[.)])(\s+)` on the first line; continuation lines lose the
+(the same pattern on the first line; continuation lines lose the
 same width when it is blank). Then the marker is applied: first line
-prefixed, every non-empty later line indented by the marker's width.
+prefixed, every later line that is not empty (nothing, or only its `\r`)
+indented by the marker's width.
 
 **The two flags.** `dirty` on a block whose raw an op supplied means that
 raw is exact; on a container it means its children changed. A list item is
@@ -398,8 +444,8 @@ paragraph, an update of a sibling, a checked task (§10;
 
 ### 3.2 Replacing a nested block in place (4.7)
 
-An `update { markdown }` of a nested Markdown block that is not a
-`list_item`, whose content parses to **one** block, does not rebuild its
+An `update { markdown }` of a nested Markdown block that is not a list
+item, whose content parses to **one** block, does not rebuild its
 container: the block's new bytes take the old ones' place in the raw of
 every ancestor, and nothing is marked dirty — an update changes the bytes
 of the block it names and no others (a quote written `>text`, a lazy line
@@ -408,7 +454,7 @@ in a sibling, a `*` list keep their bytes;
 
 1. **Conditions.** No block of the top-level ancestor's subtree is dirty
    (else the raws no longer tile the source), and the block's parent is not
-   a `list` (whose items the list rule re-marks). Otherwise — and when a
+   a `list` (items are replaced as "A list item" below says). Otherwise — and when a
    step below fails — the update falls back to marking the owning container
    dirty (§2.2).
 2. **Finding a child in its parent's raw.** The children are found in
@@ -429,7 +475,10 @@ in a sibling, a `*` list keep their bytes;
    `frontmatter_raw` for the first), if they are all spaces and tabs, else
    empty.
 4. **The continuation prefix** is read off the head, left to right:
-   `[ \t]*>` and one following space are kept; `[ \t]*([-*+]|\d{1,9}[.)])[ \t]+`
+   `[ \t]*>` is kept and followed by one space — the head's own, or one
+   supplied when the marker is written without (4.8: the parser takes the
+   first blank after `>` as the marker's, so without it the first column
+   of the content's indentation would be lost); `[ \t]*([-*+]|\d{1,9}[.)])[ \t]+`
    becomes as many spaces (its blanks kept as they are); anything else ends
    it, a run of leading blanks first kept — so a checkbox is not part of
    it.
@@ -442,6 +491,30 @@ in a sibling, a `*` list keep their bytes;
 
 A top-level block's raw an op supplied is emitted verbatim, as before:
 an updated list keeps its exact bytes.
+
+**A list item (4.8).** An `update { markdown }` of a `list_item`/`task`
+whose content yields ONE item (§2.2), and an `update { attrs: { checked } }`
+of one, replace the item in place the same way — conditions as step 1
+except that the parent IS a list; steps 2–5 as written. A `markdown` update
+additionally needs the item's current raw to begin with a marker
+(`^(\s*)([-*+]|\d+[.)])(\s+)` with nothing before the marker and no line
+ending in its blanks) and so the new raw; then, before step 5, the new raw
+is **re-marked**: its marker stripped and the OLD marker — the whole match,
+blanks included — applied, as `render_item` strips and applies one (§3),
+and every line after the first of every block of the item's new subtree
+that is not empty trades the new marker's width for the old one's (it
+loses that many leading characters when they are blank, and gets the old
+marker's width in spaces). The subtree's leads are then those of §3.1
+under the re-marked raw. So a `*` list keeps its bullets, an ordered list
+its delimiter and whatever numbers it was written with, an item its
+marker's blanks — an update changes the item it names
+(`render::list-item-update-keeps-list-markers`,
+`::list-item-update-in-quote-keeps-list-markers`,
+`::task-update-and-check-keep-list-markers`). A checked task's new raw is
+its old raw with the checkbox rewritten; it is spliced as is. Through 4.7
+both rebuilt the whole list by rule. An item update that yields several
+items adds siblings and rebuilds the list (§3), which now keeps the list's
+own marker.
 
 ## 4. Changesets
 
@@ -1055,7 +1128,9 @@ Suites: `ops.json` (each op, each error), `render.json` (list renumbering,
 blockquote rebuild, table delimiter, tight/loose lists, nested items; 4.7:
 the `nested-update-*` cases of §2.2 "Nested content" and §3.2, a block
 placed into and removed from a list item, a folded item un-folding, a
-quote rebuilt around a two-line child),
+quote rebuilt around a two-line child; 4.8: list markers kept by an item's
+update, a task's check and a rebuild, CRLF joints and seams, a CRLF loose
+list, an indented top-level list, a list inserted after a nested list),
 `changesets.json` (placeholders, multi-doc, cross-doc move, dry run,
 atomicity on error), `commit.json` (api dispositions, known ids, deleted
 prior ids pooled, file-CAS `sync_conflict` after a `disk` step),
@@ -1131,6 +1206,20 @@ composition=<name>: compared=<n> mapped=<n> skipped=<n>` for
 
 ## 10. Reference oddities surfaced while specifying, and decisions
 
+- **Fixed (4.8) — a write to one list item rewrote the whole list.** An
+  item's `update` and a task's check marked the list dirty, and the list
+  rule re-marked every item with `-` or `<n>.` and one space: a `*` list
+  became a `-` list, `1)` became `1.`, a list numbered `1. 1. 1.` was
+  renumbered, `-   wide` lost its blanks — on the commonest writes there
+  are. Fixed twice over: an item that stays one item is replaced in place
+  (§3.2), and the rule, where it still runs, uses the list's own marker
+  and leaves an item that already has it alone (§3).
+- **Fixed (4.8) — the rules wrote `\n` whatever the document's line ending,
+  and did not see a CRLF blank line.** §2 "Line endings".
+- **Fixed (4.8) — a rebuilt top-level block lost its indentation after the
+  first line**, so the later items of an indented list fell out of it (§3).
+- **Fixed (4.8) — the list-edge disambiguation ran only at the top level**
+  (§2.1).
 - **Fixed (4.7) — a write inside a list item was committed and not
   rendered.** `render_item` rebuilt an item from its children only when a
   CHILD had a dirty descendant. The ops that change an item's children —
@@ -2170,6 +2259,22 @@ bytes stay), `::unset-fm-keeps-comments-and-fences`.
 
 ## Decisions
 
+- 2026-12-02, mutate 4.8: **a write does not alter bytes outside the block
+  it names — the list rules too.** Five leftovers of 4.7, one principle.
+  (1) A list item's update and a task's check replace the item in place,
+  under the marker it has (§3.2); the weak point was the commonest write of
+  all, and the rule it ran through normalized markers nobody had asked to
+  change. (2) Where a list is still rebuilt — an item added, removed,
+  moved — it is rebuilt in its own bullet or delimiter, and an item the
+  rule would not change is not rewritten; ordered lists still renumber,
+  because an inserted item has to take a number. (3) A document has a line
+  ending and the kernel writes it: joints, separators, the blank-line
+  tests (§2). (4) A top-level block's indentation, which the format keeps
+  in trivia, is put back on a rebuild (§3). (5) Two same-marker lists must
+  not be made adjacent anywhere, not only at the top level (§2.1). A `task`
+  now takes the list-item rule of `update` (§2.2). No fixture of 4.7 moved;
+  the old marker rule was pinned only by the prose of §3. Changes to what
+  ops render, no shape changed: a minor.
 - 2026-12-02, mutate 4.7: **a nested block is written where it stands.**
   Two defects found through `docs_move` — a link in a list item's child
   block reported as retargeted and not written, a link on the second line

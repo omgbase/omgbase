@@ -1,5 +1,5 @@
 import { sha256 } from "../core/hash.js";
-import { containerFree, leadOf, type Lead } from "./nested.js";
+import { containerFree, leadOf, reprefix, type Lead } from "./nested.js";
 
 // Mutable document tree for the kernel. Blocks carry id + raw bytes + trivia so
 // the tree can be re-rendered by splice (03 §2.2) after ops. This is the
@@ -144,13 +144,58 @@ export function markChildrenChanged(owner: MutBlock): void {
 // — e.g. a task checkbox toggle inside a list — surface without disturbing
 // untouched siblings.
 export function renderDoc(doc: MutDoc): string {
-  const out: string[] = [doc.leadingTrivia];
-  if (doc.frontmatterRaw !== null) out.push(doc.frontmatterRaw);
+  return doc.leadingTrivia + (doc.frontmatterRaw ?? "") + renderBlocks(doc);
+}
+
+/** The top-level blocks and their trivia as `renderDoc` emits them — the document without its leading trivia and frontmatter. */
+export function renderBlocks(doc: MutDoc): string {
+  const out: string[] = [];
+  const eol = eolOf(doc);
+  let before = doc.leadingTrivia + (doc.frontmatterRaw ?? "");
   for (const b of doc.children) {
-    out.push(renderBlock(b, 0));
+    // §3: a top-level block rebuilt by rule gets its own indentation back on
+    // every line after the first — the format leaves it in the trivia before
+    // the block, so only the first line has it from there.
+    const rebuilt = b.children.length > 0 && hasDirtyDescendant(b);
+    const text = renderBlock(b, 0, eol);
+    out.push(rebuilt ? reprefix(text, indentationAfter(before)) : text);
     out.push(b.trivia);
+    before = b.trivia;
   }
   return out.join("");
+}
+
+/** The spaces that end `before` after its last line ending — a top-level block's indentation, which the format leaves in the trivia before it; `""` when anything else stands there. */
+export function indentationAfter(before: string): string {
+  const tail = before.slice(before.lastIndexOf("\n") + 1);
+  return /^ +$/.test(tail) ? tail : "";
+}
+
+/**
+ * The document's line ending (§3): `\r\n` when the first line ending of its
+ * bytes — leading trivia, frontmatter, then each top-level block's raw and
+ * trivia — is one, else `\n`. What every rule that has to write a line ending
+ * writes.
+ */
+export function eolOf(doc: MutDoc): string {
+  let prev = "";
+  const first = (s: string): string | null => {
+    const at = s.indexOf("\n");
+    if (at < 0) { if (s !== "") prev = s; return null; }
+    return (at > 0 ? s[at - 1] === "\r" : prev.endsWith("\r")) ? "\r\n" : "\n";
+  };
+  const pieces = [doc.leadingTrivia, doc.frontmatterRaw ?? ""];
+  for (const b of doc.children) pieces.push(b.raw, b.trivia);
+  for (const piece of pieces) {
+    const found = first(piece);
+    if (found !== null) return found;
+  }
+  return "\n";
+}
+
+/** A line with nothing on it but, perhaps, its `\r`. */
+function isEmptyLine(ln: string): boolean {
+  return ln === "" || ln === "\r";
 }
 
 export function hasDirtyDescendant(b: MutBlock): boolean {
@@ -160,7 +205,7 @@ export function hasDirtyDescendant(b: MutBlock): boolean {
 
 // Render one block. Leaf or fully-clean subtree ⇒ retained raw. Otherwise
 // reconstruct from children (a container with a dirty descendant).
-function renderBlock(b: MutBlock, depth: number): string {
+function renderBlock(b: MutBlock, depth: number, eol: string): string {
   // What a container prefixes by its own rule is container-free: a raw cut
   // from inside a container carries that container's prefixes on its
   // continuation lines (§3.1), and prefixing those again would double them.
@@ -170,48 +215,50 @@ function renderBlock(b: MutBlock, depth: number): string {
   // lists renumber after a reorder/insert) and join with the list's own
   // tight/loose separator. This matches the canonical renderer, which treats a
   // top-level block's raw as the authoritative source for its whole subtree.
-  if (b.type === "list") return renderList(b);
+  if (b.type === "list") return renderList(b, eol);
   // A blockquote's `> ` markers live only in the container raw, so a rebuild
   // must re-prefix every line of every child (blank separator lines become a
   // bare `>`), or the quote silently degrades to plain paragraphs.
-  if (b.type === "blockquote") return renderBlockquote(b, depth);
+  if (b.type === "blockquote") return renderBlockquote(b, depth, eol);
   // A table's delimiter row (`| --- | --- |`) is not a child node (mdast keeps
   // only header/body rows), so re-insert the retained delimiter line after the
   // header row when rebuilding from rows.
-  if (b.type === "table") return renderTable(b, depth);
+  if (b.type === "table") return renderTable(b, depth, eol);
   // Other containers (a list_item outside a list): fall back to the
   // child-indent rebuild. Lists are the common mutable container.
   const indent = "  ".repeat(depth);
-  return b.children.map((c) => indent + renderBlock(c, depth + 1).replace(/\n/g, "\n" + indent)).join("\n");
+  return b.children.map((c) => indent + renderBlock(c, depth + 1, eol).replace(/\n/g, "\n" + indent)).join(eol);
 }
 
-function renderBlockquote(bq: MutBlock, depth: number): string {
-  const body = bq.children.map((c) => renderBlock(c, depth + 1)).join("\n\n");
-  return body.split("\n").map((ln) => (ln.length ? `> ${ln}` : ">")).join("\n");
+function renderBlockquote(bq: MutBlock, depth: number, eol: string): string {
+  const body = bq.children.map((c) => renderBlock(c, depth + 1, eol)).join(eol + eol);
+  return body.split("\n").map((ln) => (isEmptyLine(ln) ? `>${ln}` : `> ${ln}`)).join("\n");
 }
 
-function renderTable(t: MutBlock, depth: number): string {
-  const rows = t.children.map((c) => renderBlock(c, depth + 1));
+function renderTable(t: MutBlock, depth: number, eol: string): string {
+  const rows = t.children.map((c) => renderBlock(c, depth + 1, eol));
   const lines = free(t).split("\n");
   const delimiter = lines.length >= 2 && /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/.test(lines[1]!) ? lines[1]! : null;
-  if (delimiter !== null && rows.length >= 1) rows.splice(1, 0, delimiter);
-  return rows.join("\n");
+  if (delimiter !== null && rows.length >= 1) rows.splice(1, 0, delimiter.replace(/\r$/, ""));
+  return rows.join(eol);
 }
 
-const MARKER_RE = /^(\s*)([-*+]|\d+[.)])(\s+)/;
+export const MARKER_RE = /^(\s*)([-*+]|\d+[.)])(\s+)/;
 
 // Reconstruct a markdown list from its (possibly reordered / edited / added /
 // removed) items. Item raws are self-contained (marker + text + nested); we
 // only re-derive the leading marker so an ordered list renumbers correctly.
-// `attrs.bullet` ("-" default) / `attrs.delim` ("." default) let a caller pick
-// a non-default marker — see disambiguateListMarker below.
-function renderList(list: MutBlock): string {
+// The marker is the list's OWN — the bullet or ordered delimiter its raw is
+// written with (4.8; `-` / `.` when the raw has none) — unless `attrs.bullet` /
+// `attrs.delim` pick another: see disambiguateListMarker below.
+function renderList(list: MutBlock, eol: string): string {
   const ordered = Boolean(list.attrs.ordered);
   const start = typeof list.attrs.start === "number" ? list.attrs.start : 1;
-  const bullet = typeof list.attrs.bullet === "string" ? list.attrs.bullet : "-";
-  const delim = typeof list.attrs.delim === "string" ? list.attrs.delim : ".";
-  const sep = free(list).includes("\n\n") ? "\n\n" : "\n";
-  return list.children.map((item, i) => renderItem(item, ordered ? `${start + i}${delim} ` : `${bullet} `)).join(sep);
+  const own = MARKER_RE.exec(list.raw)?.[2] ?? "";
+  const bullet = typeof list.attrs.bullet === "string" ? list.attrs.bullet : /^[-*+]$/.test(own) ? own : "-";
+  const delim = typeof list.attrs.delim === "string" ? list.attrs.delim : /^\d/.test(own) ? own.slice(-1) : ".";
+  const sep = /\n\r?\n/.test(free(list)) ? eol + eol : eol;
+  return list.children.map((item, i) => renderItem(item, ordered ? `${start + i}${delim} ` : `${bullet} `, eol)).join(sep);
 }
 
 const UNORDERED_BULLETS = ["-", "*", "+"] as const;
@@ -269,7 +316,7 @@ export function disambiguateListMarker(list: MutBlock, neighbors: MutBlock[]): v
 // numbers follow the current position. An item with a dirty descendant is
 // rebuilt from its child blocks, marker on the first line and continuations
 // indented by the marker width.
-function renderItem(item: MutBlock, marker: string): string {
+function renderItem(item: MutBlock, marker: string, eol: string): string {
   if ((item.rebuild && item.children.length > 0) || item.children.some(hasDirtyDescendant)) {
     // Tight where the item is tight and the child is a kind that may follow a
     // line directly; a blank line otherwise — before a paragraph always (one
@@ -278,8 +325,8 @@ function renderItem(item: MutBlock, marker: string): string {
     const loose = /\n[ \t]*\r?\n/.test(free(item));
     let body = "";
     item.children.forEach((c, i) => {
-      if (i > 0) body += !loose && TIGHT_AFTER.has(c.type) && item.children[i - 1]!.type !== "html_block" ? "\n" : "\n\n";
-      body += c.type === "list" ? renderList(c) : renderBlock(c, 0);
+      if (i > 0) body += !loose && TIGHT_AFTER.has(c.type) && item.children[i - 1]!.type !== "html_block" ? eol : eol + eol;
+      body += c.type === "list" ? renderList(c, eol) : renderBlock(c, 0, eol);
     });
     // (4.5) A task's checkbox is the ITEM's, not its first child's: the child
     // paragraph's raw is the text after it, so a rebuild from the children
@@ -288,7 +335,12 @@ function renderItem(item: MutBlock, marker: string): string {
     // into `- x`. Taken verbatim from the item's own first line.
     return applyMarker(checkboxOf(item) + body, marker);
   }
-  return applyMarker(stripMarker(free(item)), marker);
+  // (4.8) An item already written with the marker the rule gives it keeps its
+  // bytes — the blanks after its marker, its continuation lines' indentation.
+  const own = free(item);
+  const m = MARKER_RE.exec(own);
+  if (m && m[1] === "" && !m[3]!.includes("\n") && m[2] + " " === marker) return own;
+  return applyMarker(stripMarker(own), marker);
 }
 
 /** The kinds an item's rebuild may put on the line right after the block before them (they start a block where a paragraph line would continue one). */
@@ -312,7 +364,7 @@ function checkboxOf(item: MutBlock): string {
 
 // Remove a leading list marker + its indentation from the first line, and the
 // same indent width from continuation lines, yielding the marker-free body.
-function stripMarker(raw: string): string {
+export function stripMarker(raw: string): string {
   const lines = raw.split("\n");
   const m = MARKER_RE.exec(lines[0] ?? "");
   if (!m) return raw;
@@ -324,9 +376,9 @@ function stripMarker(raw: string): string {
 
 // Prepend a marker to a marker-free body: marker on the first line, the rest
 // indented by the marker width so nested content stays under the item.
-function applyMarker(body: string, marker: string): string {
+export function applyMarker(body: string, marker: string): string {
   const pad = " ".repeat(marker.length);
-  return body.split("\n").map((ln, i) => (i === 0 ? marker + ln : ln.length ? pad + ln : ln)).join("\n");
+  return body.split("\n").map((ln, i) => (i === 0 ? marker + ln : isEmptyLine(ln) ? ln : pad + ln)).join("\n");
 }
 
 /** Ordered ids of a parent's direct children (for parent_children_hash CAS). */

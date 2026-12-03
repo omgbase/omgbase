@@ -49,6 +49,7 @@ describe("container prefixes", () => {
     expect(reprefix("a\nb", "")).toBe("a\nb");
     expect(continuationOf("> ")).toBe("> ");
     expect(continuationOf("> - ")).toBe(">   ");
+    expect(continuationOf(">")).toBe("> ");
     expect(continuationOf("- [ ] ")).toBe("  ");
     expect(continuationOf(">   > ")).toBe(">   > ");
     expect(continuationOf("  12. ")).toBe("      ");

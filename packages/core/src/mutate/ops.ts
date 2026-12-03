@@ -2,8 +2,8 @@ import { mintId } from "../core/ids.js";
 import { parseTree } from "../core/parse/tree.js";
 import { adapterForFormat, isContainerBlock } from "../format/index.js";
 import { codeUnitIndexOf } from "../core/utf8.js";
-import { MutationError, locate, rawHashHex, parentChildrenHash, markContainerDirty, markChildrenChanged, ownerOf, listsWouldMerge, disambiguateListMarker, assignTopLeads, hasDirtyDescendant, itemBodyOffset, type MutBlock, type MutDoc } from "./tree.js";
-import { continuationOf, leadOf, nestedContent, reprefix } from "./nested.js";
+import { MutationError, locate, rawHashHex, parentChildrenHash, markContainerDirty, markChildrenChanged, ownerOf, listsWouldMerge, disambiguateListMarker, assignLeads, assignTopLeads, hasDirtyDescendant, itemBodyOffset, eolOf, MARKER_RE, stripMarker, applyMarker, type MutBlock, type MutDoc } from "./tree.js";
+import { continuationOf, leadOf, nestedContent, reprefix, type Lead } from "./nested.js";
 
 // Kernel ops (04 §1). Six operations over a MutDoc. Ops mutate the tree in
 // place and return minted ids where relevant. Placement addressing per §1.1.
@@ -25,6 +25,13 @@ function defaultTrivia(format: string): string {
   return "\n\n";
 }
 
+/** The separator an op writes between two blocks of `doc` (§2.1): for Markdown a blank line in the document's own line ending (4.8). */
+export function separatorOf(doc: MutDoc): string {
+  if (doc.format !== "markdown") return defaultTrivia(doc.format);
+  const eol = eolOf(doc);
+  return eol + eol;
+}
+
 // Parse op-supplied content into MutBlocks (ids minted). Uses the format's
 // adapter when available; falls back to markdown. The parsed blocks are CLEAN:
 // a freshly parsed block's raw is the byte-exact source for its whole subtree,
@@ -33,11 +40,15 @@ function defaultTrivia(format: string): string {
 // (`> ` markers live only in the container raw) or a table (the delimiter row
 // is not a child node) — the op that splices these blocks in is responsible
 // for invalidating the CONTAINER it lands in (markContainerDirty).
-function parseContentToBlocks(content: string, format: string): MutBlock[] {
+function parseContentToBlocks(content: string, doc: MutDoc): MutBlock[] {
+  const format = doc.format;
   const adapter = adapterForFormat(format);
-  const normalized = content.endsWith("\n") ? content : content + "\n";
+  // (4.8) The line ending the content lacks, and the separator a parsed block
+  // without trivia gets, are the document's.
+  const eol = format === "markdown" ? eolOf(doc) : "\n";
+  const normalized = content.endsWith("\n") ? content : content + eol;
   const tree = adapter ? adapter.parse(normalized) : parseTree(normalized);
-  const trivia = defaultTrivia(format);
+  const trivia = separatorOf(doc);
   const toMut = (b: { type: string; raw: string; trivia: string; attrs: Record<string, unknown>; children: unknown[] }): MutBlock => ({
     id: mintId("b"),
     type: b.type,
@@ -70,6 +81,33 @@ export function unfoldItem(doc: MutDoc, siblings: MutBlock[]): boolean {
   const lead = leadOf(owner.type, owner.raw);
   siblings.push({ id: mintId("b"), type: "paragraph", raw: body, trivia: "", attrs: {}, children: [], dirty: false, leads: [...(owner.leads ?? []), ...(lead === null ? [] : [lead])] });
   return true;
+}
+
+/** §3.2: each ancestor's raw takes `text` where the block's old `length` bytes were. */
+function spliceUp(place: Place, length: number, text: string): void {
+  for (let k = place.path.length - 2; k >= 0; k--) {
+    const parent = place.path[k]!;
+    const next = parent.raw.slice(0, place.at[k]!) + text + parent.raw.slice(place.at[k]! + length);
+    length = parent.raw.length;
+    parent.raw = next;
+    text = next;
+  }
+}
+
+/**
+ * §3.2: the block and its re-parsed subtree take the place's prefix on their
+ * continuation lines (their raws are slices of the source again) and the
+ * block's former leads before their own; each ancestor's raw takes the block's
+ * new bytes. Nothing goes dirty: every raw is exact.
+ */
+function settleInPlace(block: MutBlock, place: Place, oldLength: number, oldLeads: Lead[]): void {
+  const settle = (b: MutBlock): void => {
+    b.raw = reprefix(b.raw, place.prefix);
+    b.leads = [...oldLeads, ...(b.leads ?? [])];
+    b.children.forEach(settle);
+  };
+  settle(block);
+  spliceUp(place, oldLength, block.raw);
 }
 
 /** The blocks from a top-level block down to `target`, or null. */
@@ -108,11 +146,14 @@ function childOffset(parent: MutBlock, child: MutBlock): number | null {
  * replaced in place — a block of its top-level ancestor's subtree is already
  * dirty (the raws no longer tile), or a child cannot be found.
  */
-function nestedPlace(doc: MutDoc, block: MutBlock): { path: MutBlock[]; at: number[]; prefix: string } | null {
+interface Place { path: MutBlock[]; at: number[]; prefix: string }
+
+function nestedPlace(doc: MutDoc, block: MutBlock, item = false): Place | null {
   const path = pathTo(doc.children, block);
   if (!path || path.length < 2 || hasDirtyDescendant(path[0]!)) return null;
-  // A list's children are its items, which the list re-marks by rule (§3).
-  if (path[path.length - 2]!.type === "list") return null;
+  // A list's children are its items: only an item's own update or check asks
+  // for one (`item`), and re-marks what it places.
+  if ((path[path.length - 2]!.type === "list") !== item) return null;
   // What precedes the top-level block on its own line: its indentation, which
   // the format leaves in the trivia before it.
   const i = doc.children.indexOf(path[0]!);
@@ -277,7 +318,7 @@ export function opInsert(doc: MutDoc, to: To, markdown: string, expect?: Expect,
   // §1.2: the destination parent's order CAS — `siblings` IS the resolved parent
   // list (a section scope or a `{ doc: true }` anchor both name the top level).
   checkParentChildrenHash(siblings, expect, opIndex);
-  let blocks = parseContentToBlocks(markdown, doc.format);
+  let blocks = parseContentToBlocks(markdown, doc);
   // Inserting into a list: the content must land as list ITEMS, not a nested
   // list. Markdown `- x` parses to a `list` wrapping a `list_item`; unwrap it to
   // its items (a bare block is wrapped as one item). Then mark the list dirty so
@@ -295,7 +336,7 @@ export function opInsert(doc: MutDoc, to: To, markdown: string, expect?: Expect,
   // re-emitted from children with single-newline joins, so their trivia is
   // inert); confine separator normalization to that list.
   if (siblings === doc.children) {
-    const sep = defaultTrivia(doc.format);
+    const sep = separatorOf(doc);
     // Separator BEFORE the run: the block now preceding it must end at a real
     // block boundary, or the two render jammed together — e.g. appending a
     // heading at the end of a section whose last paragraph carried only a
@@ -325,19 +366,22 @@ export function opInsert(doc: MutDoc, to: To, markdown: string, expect?: Expect,
     // new, so there is no carried identity to lose. `priorIds === undefined`
     // (bare kernel calls with no changeset context) defaults to protecting
     // every existing neighbor, the conservative choice.
-    if (doc.format === "markdown" && blocks.length > 0) {
-      const isPrior = (b: MutBlock): boolean => priorIds === undefined || priorIds.has(b.id);
-      const prevList = index > 0 && isPrior(siblings[index - 1]!) ? siblings[index - 1]! : null;
-      const nextList = index < siblings.length && isPrior(siblings[index]!) ? siblings[index]! : null;
-      const first = blocks[0]!;
-      const last = blocks[blocks.length - 1]!;
-      if (first === last) {
-        const against = [prevList, nextList].filter((n): n is MutBlock => n !== null && listsWouldMerge(first, n));
-        if (against.length > 0) disambiguateListMarker(first, against);
-      } else {
-        if (prevList && listsWouldMerge(first, prevList)) disambiguateListMarker(first, [prevList]);
-        if (nextList && listsWouldMerge(last, nextList)) disambiguateListMarker(last, [nextList]);
-      }
+  }
+  // (4.8) In EVERY sibling list, not only the top level: two same-marker lists
+  // side by side in a list item or a quote re-merge exactly as two at the top
+  // level do.
+  if (doc.format === "markdown" && blocks.length > 0) {
+    const isPrior = (b: MutBlock): boolean => priorIds === undefined || priorIds.has(b.id);
+    const prevList = index > 0 && isPrior(siblings[index - 1]!) ? siblings[index - 1]! : null;
+    const nextList = index < siblings.length && isPrior(siblings[index]!) ? siblings[index]! : null;
+    const first = blocks[0]!;
+    const last = blocks[blocks.length - 1]!;
+    if (first === last) {
+      const against = [prevList, nextList].filter((n): n is MutBlock => n !== null && listsWouldMerge(first, n));
+      if (against.length > 0) disambiguateListMarker(first, against);
+    } else {
+      if (prevList && listsWouldMerge(first, prevList)) disambiguateListMarker(first, [prevList]);
+      if (nextList && listsWouldMerge(last, nextList)) disambiguateListMarker(last, [nextList]);
     }
   }
   // §1.1: a folded item un-folds before it takes a block (after the content
@@ -355,7 +399,7 @@ export function opInsert(doc: MutDoc, to: To, markdown: string, expect?: Expect,
 // continuation, jamming an ATX heading onto the previous paragraph); other
 // formats only need the separator to be non-empty.
 function separatesBlocks(trivia: string, format: string): boolean {
-  return format === "markdown" ? trivia.includes("\n\n") : trivia !== "";
+  return format === "markdown" ? /\n\r?\n/.test(trivia) : trivia !== "";
 }
 
 export function opUpdate(doc: MutDoc, blockId: string, opIndex: number, markdown?: string, attrs?: Record<string, unknown>, expect?: Expect, trivia?: string, childIds?: Record<string, string>, priorIds?: Set<string>): { ids: string[] } {
@@ -377,21 +421,29 @@ export function opUpdate(doc: MutDoc, blockId: string, opIndex: number, markdown
   // with its containers' prefixes on the lines after the first.
   if (markdown !== undefined && doc.format === "markdown") markdown = nestedContent(markdown, found.block.leads, found.block.raw);
   if (markdown !== undefined) {
-    if (doc.format === "markdown" && found.block.type === "list_item") {
+    if (doc.format === "markdown" && (found.block.type === "list_item" || found.block.type === "task")) {
       // A list item can't be re-parsed as a standalone block (`- x` parses to a
       // list, `x` loses the marker). Unwrap: accept a list (its first item
       // replaces this one, further items become following siblings) or a bare
       // block (wrap it), keep this block a list_item, and mark the containing
       // list dirty so it re-renders from its items.
-      const parsed = parseContentToBlocks(markdown, doc.format);
+      const parsed = parseContentToBlocks(markdown, doc);
       if (parsed.length !== 1) {
         throw new MutationError("type_mismatch", "list-item update content must be ONE list (`- a\\n- b`: first item replaces, the rest follow as siblings) or ONE bare block", {
           op_index: opIndex, block: blockId, hint: "to put mixed content under an item, update the item then blocks_insert the rest with `to` = the item",
         });
       }
       const only = parsed[0]!;
+      if (only.type === "list" && only.children.length === 0) throw new MutationError("type_mismatch", "list-item update must yield at least one item", { op_index: opIndex, block: blockId });
+      // §3.2 (4.8): an item that stays one item is replaced IN PLACE, under
+      // the marker it already has — its list keeps its markers, numbering and
+      // spacing. Resolved before the tree changes.
+      const oneItem = only.type !== "list" || only.children.length === 1;
+      const oldMarker = MARKER_RE.exec(found.block.raw);
+      const place = oneItem && oldMarker && oldMarker[1] === "" && !oldMarker[3]!.includes("\n") ? nestedPlace(doc, found.block, true) : null;
+      const oldLength = found.block.raw.length;
+      const oldLeads = found.block.leads ?? [];
       if (only.type === "list") {
-        if (only.children.length === 0) throw new MutationError("type_mismatch", "list-item update must yield at least one item", { op_index: opIndex, block: blockId });
         found.block.raw = only.children[0]!.raw;
         found.block.children = only.children[0]!.children;
         extra.push(...only.children.slice(1));
@@ -402,10 +454,29 @@ export function opUpdate(doc: MutDoc, blockId: string, opIndex: number, markdown
       // The raw is the op's: container-free, and exact for its children.
       found.block.leads = [];
       found.block.rebuild = false;
-      found.block.dirty = true;
-      markContainerDirty(doc, found.siblings);
+      const newMarker = MARKER_RE.exec(found.block.raw);
+      if (place && newMarker && !newMarker[3]!.includes("\n")) {
+        // Re-mark: the item's lines, and its children's lines after their
+        // first, trade the new marker's width for the old marker's.
+        const from = newMarker[0].length;
+        const marker = oldMarker![0];
+        const pad = " ".repeat(marker.length);
+        const shift = (b: MutBlock): void => {
+          b.raw = b.raw.split("\n").map((ln, i) => (i === 0 || ln === "" || ln === "\r" ? ln : pad + (ln.slice(0, from).trim() === "" ? ln.slice(from) : ln))).join("\n");
+          b.children.forEach(shift);
+        };
+        found.block.children.forEach(shift);
+        found.block.raw = applyMarker(stripMarker(found.block.raw), marker);
+        const lead = leadOf(found.block.type, found.block.raw);
+        assignLeads(found.block.children, lead === null ? [] : [lead]);
+        markSubtreeClean(found.block);
+        settleInPlace(found.block, place, oldLength, oldLeads);
+      } else {
+        found.block.dirty = true;
+        markContainerDirty(doc, found.siblings);
+      }
     } else if (doc.format === "markdown") {
-      const parsed = parseContentToBlocks(markdown, doc.format);
+      const parsed = parseContentToBlocks(markdown, doc);
       if (parsed.length === 0) throw new MutationError("type_mismatch", "update content must contain at least one block", { op_index: opIndex, block: blockId });
       if (parsed.length > 1 && childIds !== undefined) throw new MutationError("type_mismatch", "update with childIds must be a single block", { op_index: opIndex, block: blockId });
       extra.push(...parsed.slice(1));
@@ -441,25 +512,7 @@ export function opUpdate(doc: MutDoc, blockId: string, opIndex: number, markdown
       // it lives in (a nested update), which is invalidated instead.
       markSubtreeClean(found.block);
       if (place) {
-        // The block and its re-parsed subtree take the place's prefix on their
-        // continuation lines (their raws are slices of the source again), and
-        // each ancestor's raw the block's new bytes. Nothing goes dirty: every
-        // raw is exact.
-        const settle = (b: MutBlock): void => {
-          b.raw = reprefix(b.raw, place.prefix);
-          b.leads = [...oldLeads, ...(b.leads ?? [])];
-          b.children.forEach(settle);
-        };
-        settle(found.block);
-        let text = found.block.raw;
-        let length = oldLength;
-        for (let k = place.path.length - 2; k >= 0; k--) {
-          const parent = place.path[k]!;
-          const next = parent.raw.slice(0, place.at[k]!) + text + parent.raw.slice(place.at[k]! + length);
-          length = parent.raw.length;
-          parent.raw = next;
-          text = next;
-        }
+        settleInPlace(found.block, place, oldLength, oldLeads);
       } else {
         markContainerDirty(doc, found.siblings);
       }
@@ -477,9 +530,14 @@ export function opUpdate(doc: MutDoc, blockId: string, opIndex: number, markdown
     // attr-only edits (e.g. task checkbox) re-render the marker: mark dirty and
     // rewrite the raw checkbox if present.
     if ("checked" in attrs && (found.block.type === "task" || found.block.type === "list_item")) {
+      // (4.8) In place when the item's raw still tiles its ancestors': the
+      // three bytes of the checkbox change and nothing else of the list.
+      const place = nestedPlace(doc, found.block, true);
+      const oldLength = found.block.raw.length;
       found.block.raw = found.block.raw.replace(/\[[ xX]\]/, attrs.checked ? "[x]" : "[ ]");
       found.block.type = "task";
-      found.block.dirty = true;
+      if (place) spliceUp(place, oldLength, found.block.raw);
+      else found.block.dirty = true;
     }
   }
   // Trailing trivia (positional tiling): set verbatim. No content change, no
@@ -492,9 +550,11 @@ export function opUpdate(doc: MutDoc, blockId: string, opIndex: number, markdown
     // only — nested containers re-render from their children).
     const tail = found.block.trivia;
     if (found.siblings === doc.children) {
-      const sep = defaultTrivia(doc.format);
+      const sep = separatorOf(doc);
       if (!separatesBlocks(found.block.trivia, doc.format)) found.block.trivia = sep;
       for (const b of extra.slice(0, -1)) if (!separatesBlocks(b.trivia, doc.format)) b.trivia = sep;
+    }
+    {
       // Same list-merge hazard opInsert guards against: the run's two outer
       // edges (the retargeted block, now possibly a list, and the run's last
       // new sibling) must not share a marker with a neighbor that PRE-EXISTED
@@ -571,8 +631,8 @@ export function opMove(doc: MutDoc, blockIds: string[], to: To, opIndex: number,
   // soft-merge with its new neighbour (two paragraphs → one). Both the source
   // gap and the destination seam are re-tiled. Only the top-level list renders
   // from trivia (nested containers re-emit from children), so confine to it.
-  if (siblings === doc.children) healTopLevelSeams(doc.children, doc.format);
-  if (dstSiblings === doc.children && dstSiblings !== siblings) healTopLevelSeams(doc.children, doc.format);
+  if (siblings === doc.children) healTopLevelSeams(doc);
+  if (dstSiblings === doc.children && dstSiblings !== siblings) healTopLevelSeams(doc);
   return { ids: blockIds };
 }
 
@@ -581,8 +641,9 @@ export function opMove(doc: MutDoc, blockIds: string[], to: To, opIndex: number,
 // document is already well-formed) and never touches the last block's trailing
 // trivia (that is the document's trailing bytes). Exact target trivia is the
 // planner's job via `update { trivia }`; this only guarantees well-formedness.
-export function healTopLevelSeams(children: MutBlock[], format: string): void {
-  const sep = defaultTrivia(format);
+export function healTopLevelSeams(doc: MutDoc): void {
+  const { children, format } = doc;
+  const sep = separatorOf(doc);
   for (let i = 0; i < children.length - 1; i++) {
     const b = children[i]!;
     if (!separatesBlocks(b.trivia, format)) b.trivia = sep;
@@ -682,9 +743,10 @@ export function opSplit(doc: MutDoc, blockId: string, at: number[], opIndex: num
   // First fragment carries the id (authored intent, 04 §1); rest minted.
   found.block.raw = nonEmpty[0]!;
   found.block.dirty = true;
+  const sep = separatorOf(doc);
   const newBlocks: MutBlock[] = nonEmpty.slice(1).map((p) => ({
     // A piece is a slice of the block's raw: it carries the same prefixes.
-    id: mintId("b"), type: found.block.type, raw: p, trivia: "\n\n", attrs: { ...found.block.attrs }, children: [], dirty: true, leads: found.block.leads ?? [],
+    id: mintId("b"), type: found.block.type, raw: p, trivia: doc.format === "markdown" ? sep : "\n\n", attrs: { ...found.block.attrs }, children: [], dirty: true, leads: found.block.leads ?? [],
   }));
   // Seams exactly as opUpdate's extra-sibling path (spec/mutate §2.5): the
   // target's trailing trivia is the document's tiling AFTER the whole run, so it
@@ -693,7 +755,6 @@ export function opSplit(doc: MutDoc, blockId: string, at: number[], opIndex: num
   // soft-join the pieces into one paragraph and lose the minted ids.
   const tail = found.block.trivia;
   if (found.siblings === doc.children) {
-    const sep = defaultTrivia(doc.format);
     if (!separatesBlocks(found.block.trivia, doc.format)) found.block.trivia = sep;
     for (const b of newBlocks.slice(0, -1)) if (!separatesBlocks(b.trivia, doc.format)) b.trivia = sep;
   }

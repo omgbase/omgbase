@@ -13,9 +13,12 @@ use serde_json::{Map, Value, json};
 
 use crate::error::{ErrorCode, MutationError, Result};
 use crate::nested::{Lead, continuation_of, lead_of, nested_content, reprefix};
-use crate::render::{disambiguate_list_marker, item_body_offset, lists_would_merge};
+use crate::render::{
+    MARKER_RE, apply_marker, disambiguate_list_marker, eol_of, item_body_offset, lists_would_merge,
+    slice_from, slice_to, strip_marker,
+};
 use crate::tree::{
-    BlockPath, MutBlock, MutDoc, assign_top_leads, parent_children_hash, raw_hash_hex,
+    BlockPath, MutBlock, MutDoc, assign_leads, assign_top_leads, parent_children_hash, raw_hash_hex,
 };
 
 /// Whether `b` existed before this changeset (`prior_ids`, threaded from the
@@ -144,7 +147,7 @@ pub fn default_trivia(format: &str) -> &'static str {
 #[must_use]
 pub fn separates_blocks(trivia: &str, format: &str) -> bool {
     if format == "markdown" {
-        trivia.contains("\n\n")
+        trivia.contains("\n\n") || trivia.contains("\n\r\n")
     } else {
         !trivia.is_empty()
     }
@@ -182,13 +185,46 @@ fn to_mut(b: &Block, trivia_default: &str, minter: &mut dyn Minter) -> MutBlock 
 /// document's `format` (the reference's `adapterForFormat`); a `frontmatter`
 /// block is dropped (§10 mint order).
 pub fn parse_content(content: &str, format: &str, minter: &mut dyn Minter) -> Vec<MutBlock> {
+    parse_content_with(content, format, "\n", default_trivia(format), minter)
+}
+
+/// The separator an op writes between two blocks of `doc` (§2.1): for
+/// Markdown a blank line in the document's own line ending (4.8).
+#[must_use]
+pub fn separator_of(doc: &MutDoc) -> String {
+    if doc.format == "markdown" {
+        let eol = eol_of(doc);
+        format!("{eol}{eol}")
+    } else {
+        default_trivia(&doc.format).to_owned()
+    }
+}
+
+/// [`parse_content`] for content headed into `doc` (4.8): the line ending
+/// the content lacks, and the separator a parsed block without trivia gets,
+/// are the document's.
+fn parse_content_in(content: &str, doc: &MutDoc, minter: &mut dyn Minter) -> Vec<MutBlock> {
+    let eol = if doc.format == "markdown" {
+        eol_of(doc)
+    } else {
+        "\n"
+    };
+    parse_content_with(content, &doc.format, eol, &separator_of(doc), minter)
+}
+
+fn parse_content_with(
+    content: &str,
+    format: &str,
+    eol: &str,
+    trivia: &str,
+    minter: &mut dyn Minter,
+) -> Vec<MutBlock> {
     let normalized = if content.ends_with('\n') {
         content.to_owned()
     } else {
-        format!("{content}\n")
+        format!("{content}{eol}")
     };
     let tree = parse_format(format, &normalized);
-    let trivia = default_trivia(format);
     let mut blocks: Vec<MutBlock> = tree
         .children
         .iter()
@@ -278,11 +314,13 @@ struct Place {
 /// top-level ancestor's subtree is already dirty (the raws no longer tile),
 /// its parent is a list (which re-marks its items by rule), or a child
 /// cannot be found.
-fn nested_place(doc: &MutDoc, path: &[usize]) -> Option<Place> {
+fn nested_place(doc: &MutDoc, path: &[usize], item: bool) -> Option<Place> {
     if path.len() < 2 || doc.children[path[0]].has_dirty_descendant() {
         return None;
     }
-    if doc.block(&path[..path.len() - 1]).kind == "list" {
+    // A list's children are its items: only an item's own update or check
+    // asks for one (`item`), and re-marks what it places.
+    if (doc.block(&path[..path.len() - 1]).kind == "list") != item {
         return None;
     }
     // What precedes the top-level block on its own line: its indentation,
@@ -319,6 +357,48 @@ fn nested_place(doc: &MutDoc, path: &[usize]) -> Option<Place> {
         at,
         prefix: continuation_of(&head),
     })
+}
+
+/// §3.2: each ancestor's raw takes `text` where the block's old `length`
+/// bytes were.
+fn splice_up(doc: &mut MutDoc, path: &[usize], place: &Place, mut length: usize, mut text: String) {
+    for k in (1..path.len()).rev() {
+        let ancestor = doc.block_mut(&path[..k]);
+        let at = place.at[k - 1];
+        let next = format!(
+            "{}{}{}",
+            &ancestor.raw[..at],
+            text,
+            &ancestor.raw[at + length..]
+        );
+        length = ancestor.raw.len();
+        ancestor.raw.clone_from(&next);
+        text = next;
+    }
+}
+
+/// §3.2 (4.8), re-marking an item: a line after the first of a block under
+/// the item trades the new marker's width (`from`) for the old marker's
+/// (`pad`), as the item's own lines do.
+fn shift(b: &mut MutBlock, from: usize, pad: &str) {
+    b.raw = b
+        .raw
+        .split('\n')
+        .enumerate()
+        .map(|(i, ln)| {
+            if i == 0 || ln.is_empty() || ln == "\r" {
+                ln.to_owned()
+            } else if slice_to(ln, from).trim().is_empty() {
+                format!("{pad}{}", slice_from(ln, from))
+            } else {
+                format!("{pad}{ln}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    for c in &mut b.children {
+        shift(c, from, pad);
+    }
 }
 
 /// §3.2: a block replaced in place and its re-parsed subtree take the
@@ -669,7 +749,7 @@ pub fn op_insert(
     // §1.2: the destination parent's order CAS — `parent` IS the resolved
     // sibling list (a section scope or a `{ doc: true }` anchor name the top level).
     check_children_hash(doc.siblings(&parent), expect, op_index)?;
-    let mut blocks = parse_content(markdown, &doc.format, minter);
+    let mut blocks = parse_content_in(markdown, doc, minter);
     let owner_is_list = doc.owner_of(&parent).is_some_and(|o| o.kind == "list");
     if owner_is_list && doc.format == "markdown" {
         let mut items = Vec::new();
@@ -690,7 +770,7 @@ pub fn op_insert(
     }
     let format = doc.format.clone();
     if parent.is_empty() {
-        let sep = default_trivia(&format);
+        let sep = separator_of(doc);
         if index > 0 {
             let prev = &mut doc.children[index - 1];
             if !separates_blocks(&prev.trivia, &format) {
@@ -714,45 +794,50 @@ pub fn op_insert(
         // changeset (`is_prior`) — a neighbor minted earlier THIS changeset
         // (the row-template "rollup" pattern) is left free to merge: both
         // sides are new, so there is no carried identity to lose.
+    }
+    // (4.8) In EVERY sibling list, not only the top level: two same-marker
+    // lists side by side in a list item or a quote re-merge exactly as two
+    // at the top level do.
+    {
+        let sibs = doc.siblings(&parent);
         if format == "markdown" && !blocks.is_empty() {
-            let prev_list = if index > 0 && is_prior(prior_ids, &doc.children[index - 1]) {
+            let prev_list = if index > 0 && is_prior(prior_ids, &sibs[index - 1]) {
                 Some(index - 1)
             } else {
                 None
             };
-            let next_list =
-                if index < doc.children.len() && is_prior(prior_ids, &doc.children[index]) {
-                    Some(index)
-                } else {
-                    None
-                };
+            let next_list = if index < sibs.len() && is_prior(prior_ids, &sibs[index]) {
+                Some(index)
+            } else {
+                None
+            };
             let first_is_last = blocks.len() == 1;
             if first_is_last {
                 let mut against: Vec<&MutBlock> = Vec::new();
                 if let Some(pi) = prev_list
-                    && lists_would_merge(&blocks[0], &doc.children[pi])
+                    && lists_would_merge(&blocks[0], &sibs[pi])
                 {
-                    against.push(&doc.children[pi]);
+                    against.push(&sibs[pi]);
                 }
                 if let Some(ni) = next_list
-                    && lists_would_merge(&blocks[0], &doc.children[ni])
+                    && lists_would_merge(&blocks[0], &sibs[ni])
                 {
-                    against.push(&doc.children[ni]);
+                    against.push(&sibs[ni]);
                 }
                 if !against.is_empty() {
                     disambiguate_list_marker(&mut blocks[0], &against);
                 }
             } else {
                 if let Some(pi) = prev_list
-                    && lists_would_merge(&blocks[0], &doc.children[pi])
+                    && lists_would_merge(&blocks[0], &sibs[pi])
                 {
-                    disambiguate_list_marker(&mut blocks[0], &[&doc.children[pi]]);
+                    disambiguate_list_marker(&mut blocks[0], &[&sibs[pi]]);
                 }
                 let last_idx = blocks.len() - 1;
                 if let Some(ni) = next_list
-                    && lists_would_merge(&blocks[last_idx], &doc.children[ni])
+                    && lists_would_merge(&blocks[last_idx], &sibs[ni])
                 {
-                    disambiguate_list_marker(&mut blocks[last_idx], &[&doc.children[ni]]);
+                    disambiguate_list_marker(&mut blocks[last_idx], &[&sibs[ni]]);
                 }
             }
         }
@@ -825,9 +910,9 @@ pub fn op_update(
         }
     });
     if let Some(markdown) = &markdown {
-        let is_item = doc.block(&path).kind == "list_item";
+        let is_item = matches!(doc.block(&path).kind.as_str(), "list_item" | "task");
         if format == "markdown" && is_item {
-            let mut parsed = parse_content(markdown, &format, minter);
+            let mut parsed = parse_content_in(markdown, doc, minter);
             if parsed.len() != 1 {
                 return Err(err_data(
                     ErrorCode::TypeMismatch,
@@ -840,15 +925,30 @@ pub fn op_update(
                 ));
             }
             let only = parsed.remove(0);
+            if only.kind == "list" && only.children.is_empty() {
+                return Err(err_data(
+                    ErrorCode::TypeMismatch,
+                    "list-item update must yield at least one item",
+                    json!({ "op_index": op_index, "block": block_id }),
+                ));
+            }
+            // §3.2 (4.8): an item that stays one item is replaced IN PLACE,
+            // under the marker it already has — its list keeps its markers,
+            // numbering and spacing. Resolved before the tree changes.
+            let one_item = only.kind != "list" || only.children.len() == 1;
+            let old_marker: Option<String> = MARKER_RE
+                .captures(&doc.block(&path).raw)
+                .filter(|c| c[1].is_empty() && !c[3].contains('\n'))
+                .map(|c| c[0].to_owned());
+            let place = if one_item && old_marker.is_some() {
+                nested_place(doc, &path, true)
+            } else {
+                None
+            };
             let block = doc.block_mut(&path);
+            let old_length = block.raw.len();
+            let old_leads = std::mem::take(&mut block.leads);
             if only.kind == "list" {
-                if only.children.is_empty() {
-                    return Err(err_data(
-                        ErrorCode::TypeMismatch,
-                        "list-item update must yield at least one item",
-                        json!({ "op_index": op_index, "block": block_id }),
-                    ));
-                }
                 let mut items = only.children.into_iter();
                 let first = items.next().expect("non-empty");
                 block.raw = first.raw;
@@ -859,12 +959,32 @@ pub fn op_update(
                 block.children = Vec::new();
             }
             // The raw is the op's: container-free, and exact for its children.
-            block.leads = Vec::new();
             block.rebuild = false;
-            block.dirty = true;
-            doc.mark_container_dirty(&parent);
+            let new_width = MARKER_RE
+                .captures(&block.raw)
+                .filter(|c| !c[3].contains('\n'))
+                .map(|c| c[0].len());
+            if let (Some(place), Some(marker), Some(from)) = (place, old_marker, new_width) {
+                // Re-mark: the item's lines, and its children's lines after
+                // their first, trade the new marker's width for the old
+                // marker's.
+                let pad = " ".repeat(marker.chars().count());
+                for c in &mut block.children {
+                    shift(c, from, &pad);
+                }
+                block.raw = apply_marker(&strip_marker(&block.raw), &marker);
+                let lead: Vec<Lead> = lead_of(&block.kind, &block.raw).into_iter().collect();
+                assign_leads(&mut block.children, &lead);
+                block.mark_subtree_clean();
+                settle(block, &place.prefix, &old_leads);
+                let text = block.raw.clone();
+                splice_up(doc, &path, &place, old_length, text);
+            } else {
+                block.dirty = true;
+                doc.mark_container_dirty(&parent);
+            }
         } else if format == "markdown" {
-            let mut parsed = parse_content(markdown, &format, minter);
+            let mut parsed = parse_content_in(markdown, doc, minter);
             if parsed.is_empty() {
                 return Err(err_data(
                     ErrorCode::TypeMismatch,
@@ -887,7 +1007,7 @@ pub fn op_update(
             // container moves. Resolved before the tree changes; `None`
             // leaves the container to rebuild from its children by rule (§3).
             let place = if extra.is_empty() && !parent.is_empty() {
-                nested_place(doc, &path)
+                nested_place(doc, &path, false)
             } else {
                 None
             };
@@ -942,12 +1062,24 @@ pub fn op_update(
         if let Some(checked) = attrs.get("checked")
             && (block.kind == "task" || block.kind == "list_item")
         {
+            // (4.8) In place when the item's raw still tiles its ancestors':
+            // the three bytes of the checkbox change and nothing else of the
+            // list.
+            let place = nested_place(doc, &path, true);
+            let block = doc.block_mut(&path);
+            let old_length = block.raw.len();
             let replacement = if truthy(checked) { "[x]" } else { "[ ]" };
             if let Some(pos) = find_checkbox(&block.raw) {
                 block.raw.replace_range(pos..pos + 3, replacement);
             }
             block.kind = "task".to_owned();
-            block.dirty = true;
+            match place {
+                Some(place) => {
+                    let text = block.raw.clone();
+                    splice_up(doc, &path, &place, old_length, text);
+                }
+                None => block.dirty = true,
+            }
         }
     }
     if let Some(trivia) = &args.trivia {
@@ -957,17 +1089,19 @@ pub fn op_update(
     if !extra.is_empty() {
         let tail = doc.block(&path).trivia.clone();
         if parent.is_empty() {
-            let sep = default_trivia(&format);
+            let sep = separator_of(doc);
             let block = doc.block_mut(&path);
             if !separates_blocks(&block.trivia, &format) {
-                block.trivia = sep.to_owned();
+                block.trivia.clone_from(&sep);
             }
             let n = extra.len();
             for b in &mut extra[..n - 1] {
                 if !separates_blocks(&b.trivia, &format) {
-                    b.trivia = sep.to_owned();
+                    b.trivia.clone_from(&sep);
                 }
             }
+        }
+        {
             // Same list-merge hazard op_insert guards against: the run's two
             // outer edges (the retargeted block, now possibly a list, and the
             // run's last new sibling) must not share a marker with a neighbor
@@ -1028,11 +1162,11 @@ fn truthy(v: &Value) -> bool {
 /// the separator.
 fn heal_top_level_seams(doc: &mut MutDoc) {
     let format = doc.format.clone();
-    let sep = default_trivia(&format);
+    let sep = separator_of(doc);
     let n = doc.children.len();
     for b in doc.children.iter_mut().take(n.saturating_sub(1)) {
         if !separates_blocks(&b.trivia, &format) {
-            b.trivia = sep.to_owned();
+            b.trivia.clone_from(&sep);
         }
     }
 }
@@ -1308,13 +1442,19 @@ pub fn op_split(
         block.dirty = true;
         (block.kind.clone(), block.attrs.clone(), block.leads.clone())
     };
+    let sep = separator_of(doc);
+    let piece_trivia = if doc.format == "markdown" {
+        sep.clone()
+    } else {
+        "\n\n".to_owned()
+    };
     let mut new_blocks: Vec<MutBlock> = pieces[1..]
         .iter()
         .map(|p| MutBlock {
             id: minter.mint(),
             kind: kind.clone(),
             raw: (*p).to_owned(),
-            trivia: "\n\n".to_owned(),
+            trivia: piece_trivia.clone(),
             attrs: attrs.clone(),
             children: Vec::new(),
             dirty: true,
@@ -1332,15 +1472,14 @@ pub fn op_split(
     let format = doc.format.clone();
     let tail_trivia = doc.block(&path).trivia.clone();
     if parent.is_empty() {
-        let sep = default_trivia(&format);
         let block = doc.block_mut(&path);
         if !separates_blocks(&block.trivia, &format) {
-            block.trivia = sep.to_owned();
+            block.trivia.clone_from(&sep);
         }
         let n = new_blocks.len();
         for b in &mut new_blocks[..n - 1] {
             if !separates_blocks(&b.trivia, &format) {
-                b.trivia = sep.to_owned();
+                b.trivia.clone_from(&sep);
             }
         }
     }

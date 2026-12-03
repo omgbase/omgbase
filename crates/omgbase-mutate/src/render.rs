@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Value, json};
 
+use crate::nested::reprefix;
 use crate::tree::{MutBlock, MutDoc};
 
 /// §3 `render(doc)`.
@@ -18,17 +19,107 @@ pub fn render(doc: &MutDoc) -> String {
     if let Some(fm) = &doc.frontmatter_raw {
         out.push_str(fm);
     }
+    out.push_str(&render_blocks(doc));
+    out
+}
+
+/// The top-level blocks and their trivia as [`render`] emits them — the
+/// document without its leading trivia and frontmatter.
+#[must_use]
+pub fn render_blocks(doc: &MutDoc) -> String {
+    let mut out = String::new();
+    let eol = eol_of(doc);
+    let mut before = format!(
+        "{}{}",
+        doc.leading_trivia,
+        doc.frontmatter_raw.as_deref().unwrap_or("")
+    );
     for b in &doc.children {
-        out.push_str(&render_block(b, 0));
+        // §3: a top-level block rebuilt by rule gets its own indentation back
+        // on every line after the first — the format leaves it in the trivia
+        // before the block, so only the first line has it from there.
+        let rebuilt = !b.children.is_empty() && b.has_dirty_descendant();
+        let text = render_block_eol(b, 0, eol);
+        if rebuilt {
+            out.push_str(&reprefix(&text, indentation_after(&before)));
+        } else {
+            out.push_str(&text);
+        }
         out.push_str(&b.trivia);
+        before.clone_from(&b.trivia);
     }
     out
 }
 
-/// §3 `render_block(b, depth)`: a leaf or a clean subtree emits its raw;
-/// otherwise the container is rebuilt by type.
+/// The spaces that end `before` after its last line ending — a top-level
+/// block's indentation, which the format leaves in the trivia before it;
+/// `""` when anything else stands there.
+#[must_use]
+pub fn indentation_after(before: &str) -> &str {
+    let tail = before.rfind('\n').map_or(before, |i| &before[i + 1..]);
+    if !tail.is_empty() && tail.bytes().all(|c| c == b' ') {
+        tail
+    } else {
+        ""
+    }
+}
+
+/// The line ending of a run of pieces: `\r\n` when the first line ending
+/// in them is one, else `\n`.
+fn eol_of_pieces<'a>(pieces: impl IntoIterator<Item = &'a str>) -> &'static str {
+    let mut prev_cr = false;
+    for s in pieces {
+        if let Some(at) = s.find('\n') {
+            let cr = if at > 0 {
+                s.as_bytes()[at - 1] == b'\r'
+            } else {
+                prev_cr
+            };
+            return if cr { "\r\n" } else { "\n" };
+        }
+        if !s.is_empty() {
+            prev_cr = s.ends_with('\r');
+        }
+    }
+    "\n"
+}
+
+/// The document's line ending (§3): `\r\n` when the first line ending of
+/// its bytes — leading trivia, frontmatter, then each top-level block's raw
+/// and trivia — is one, else `\n`. What every rule that has to write a line
+/// ending writes.
+#[must_use]
+pub fn eol_of(doc: &MutDoc) -> &'static str {
+    let head = [
+        doc.leading_trivia.as_str(),
+        doc.frontmatter_raw.as_deref().unwrap_or(""),
+    ];
+    eol_of_pieces(
+        head.into_iter().chain(
+            doc.children
+                .iter()
+                .flat_map(|b| [b.raw.as_str(), b.trivia.as_str()]),
+        ),
+    )
+}
+
+/// A line with nothing on it but, perhaps, its `\r`.
+fn is_empty_line(ln: &str) -> bool {
+    ln.is_empty() || ln == "\r"
+}
+
+/// §3 `render_block(b, depth)` for a block on its own: the line ending the
+/// rules write is the block's (its raw's and trivia's first), `\n` when it
+/// has none. [`render_blocks`] renders a document's blocks under the
+/// document's.
 #[must_use]
 pub fn render_block(b: &MutBlock, depth: usize) -> String {
+    render_block_eol(b, depth, eol_of_pieces([b.raw.as_str(), b.trivia.as_str()]))
+}
+
+/// §3 `render_block(b, depth)`: a leaf or a clean subtree emits its raw;
+/// otherwise the container is rebuilt by type, joined with `eol`.
+fn render_block_eol(b: &MutBlock, depth: usize, eol: &str) -> String {
     // What a container prefixes by its own rule is container-free: a raw cut
     // from inside a container carries that container's prefixes on its
     // continuation lines (§3.1), and prefixing those again would double them.
@@ -36,34 +127,35 @@ pub fn render_block(b: &MutBlock, depth: usize) -> String {
         return b.free();
     }
     match b.kind.as_str() {
-        "list" => render_list(b),
-        "blockquote" => render_blockquote(b, depth),
-        "table" => render_table(b, depth),
+        "list" => render_list(b, eol),
+        "blockquote" => render_blockquote(b, depth, eol),
+        "table" => render_table(b, depth, eol),
         _ => {
             let indent = "  ".repeat(depth);
             b.children
                 .iter()
                 .map(|c| {
-                    let inner = render_block(c, depth + 1).replace('\n', &format!("\n{indent}"));
+                    let inner =
+                        render_block_eol(c, depth + 1, eol).replace('\n', &format!("\n{indent}"));
                     format!("{indent}{inner}")
                 })
                 .collect::<Vec<_>>()
-                .join("\n")
+                .join(eol)
         }
     }
 }
 
-fn render_blockquote(bq: &MutBlock, depth: usize) -> String {
+fn render_blockquote(bq: &MutBlock, depth: usize, eol: &str) -> String {
     let body = bq
         .children
         .iter()
-        .map(|c| render_block(c, depth + 1))
+        .map(|c| render_block_eol(c, depth + 1, eol))
         .collect::<Vec<_>>()
-        .join("\n\n");
+        .join(&format!("{eol}{eol}"));
     body.split('\n')
         .map(|ln| {
-            if ln.is_empty() {
-                ">".to_owned()
+            if is_empty_line(ln) {
+                format!(">{ln}")
             } else {
                 format!("> {ln}")
             }
@@ -84,41 +176,58 @@ fn table_delimiter(raw: &str) -> Option<&str> {
     DELIMITER_ROW.is_match(second).then_some(second)
 }
 
-fn render_table(t: &MutBlock, depth: usize) -> String {
+fn render_table(t: &MutBlock, depth: usize, eol: &str) -> String {
     let mut rows: Vec<String> = t
         .children
         .iter()
-        .map(|c| render_block(c, depth + 1))
+        .map(|c| render_block_eol(c, depth + 1, eol))
         .collect();
     let free = t.free();
     if let Some(delim) = table_delimiter(&free)
         && !rows.is_empty()
     {
-        rows.insert(1, delim.to_owned());
+        rows.insert(1, delim.strip_suffix('\r').unwrap_or(delim).to_owned());
     }
-    rows.join("\n")
+    rows.join(eol)
 }
 
 /// §3 list rule: items re-marked and joined by the list's own separator.
-/// `attrs.bullet` (`"-"` default) / `attrs.delim` (`"."` default) let a
-/// caller pick a non-default marker — see `disambiguate_list_marker` below.
-fn render_list(list: &MutBlock) -> String {
+/// The marker is the list's OWN — the bullet or ordered delimiter its raw is
+/// written with (4.8; `-` / `.` when the raw has none) — unless
+/// `attrs.bullet` / `attrs.delim` pick another: see
+/// `disambiguate_list_marker` below.
+fn render_list(list: &MutBlock, eol: &str) -> String {
     let ordered = list.attrs.get("ordered").is_some_and(truthy);
     let start = list.attrs.get("start").and_then(Value::as_i64).unwrap_or(1);
+    let own = MARKER_RE
+        .captures(&list.raw)
+        .and_then(|c| c.get(2))
+        .map_or("", |m| m.as_str());
+    let own_bullet = if matches!(own, "-" | "*" | "+") {
+        own
+    } else {
+        "-"
+    };
+    let own_delim = if own.starts_with(|c: char| c.is_ascii_digit()) {
+        &own[own.len() - 1..]
+    } else {
+        "."
+    };
     let bullet = list
         .attrs
         .get("bullet")
         .and_then(Value::as_str)
-        .unwrap_or("-");
+        .unwrap_or(own_bullet);
     let delim = list
         .attrs
         .get("delim")
         .and_then(Value::as_str)
-        .unwrap_or(".");
-    let sep = if list.free().contains("\n\n") {
-        "\n\n"
+        .unwrap_or(own_delim);
+    let loose = BLANK_LINE_RE.is_match(&list.free());
+    let sep = if loose {
+        format!("{eol}{eol}")
     } else {
-        "\n"
+        eol.to_owned()
     };
     list.children
         .iter()
@@ -129,11 +238,15 @@ fn render_list(list: &MutBlock) -> String {
             } else {
                 format!("{bullet} ")
             };
-            render_item(item, &marker)
+            render_item(item, &marker, eol)
         })
         .collect::<Vec<_>>()
-        .join(sep)
+        .join(&sep)
 }
+
+/// A blank line: two line endings with nothing between them.
+static BLANK_LINE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\n\r?\n").expect("valid regex"));
 
 const UNORDERED_BULLETS: [&str; 3] = ["-", "*", "+"];
 const ORDERED_DELIMS: [&str; 2] = [".", ")"];
@@ -228,7 +341,7 @@ fn truthy(v: &Value) -> bool {
 
 /// §3 `render_item`: a rebuilt body when a child changed, else the raw with
 /// its marker stripped; then the marker applied.
-fn render_item(item: &MutBlock, marker: &str) -> String {
+fn render_item(item: &MutBlock, marker: &str, eol: &str) -> String {
     if (item.rebuild && !item.children.is_empty())
         || item.children.iter().any(MutBlock::has_dirty_descendant)
     {
@@ -243,12 +356,15 @@ fn render_item(item: &MutBlock, marker: &str) -> String {
                 let tight = !loose
                     && TIGHT_AFTER.contains(&c.kind.as_str())
                     && item.children[i - 1].kind != "html_block";
-                body.push_str(if tight { "\n" } else { "\n\n" });
+                body.push_str(eol);
+                if !tight {
+                    body.push_str(eol);
+                }
             }
             if c.kind == "list" {
-                body.push_str(&render_list(c));
+                body.push_str(&render_list(c, eol));
             } else {
-                body.push_str(&render_block(c, 0));
+                body.push_str(&render_block_eol(c, 0, eol));
             }
         }
         // (4.5) A task's checkbox is the ITEM's, not its first child's: the
@@ -256,7 +372,19 @@ fn render_item(item: &MutBlock, marker: &str) -> String {
         // children puts it back, verbatim from the item's own first line.
         return apply_marker(&format!("{}{body}", checkbox_of(item)), marker);
     }
-    apply_marker(&strip_marker(&item.free()), marker)
+    // (4.8) An item already written with the marker the rule gives it keeps
+    // its bytes — the blanks after its marker, its continuation lines'
+    // indentation.
+    let own = item.free();
+    if let Some(c) = MARKER_RE.captures(&own)
+        && c.get(1).is_some_and(|g| g.as_str().is_empty())
+        && c.get(3).is_some_and(|g| !g.as_str().contains('\n'))
+        && c.get(2)
+            .is_some_and(|g| marker.strip_suffix(' ') == Some(g.as_str()))
+    {
+        return own;
+    }
+    apply_marker(&strip_marker(&own), marker)
 }
 
 /// A blank line inside an item's container-free raw: the item is loose.
@@ -299,7 +427,7 @@ fn checkbox_of(item: &MutBlock) -> String {
         .unwrap_or_default()
 }
 
-static MARKER_RE: LazyLock<Regex> =
+pub(crate) static MARKER_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(\s*)([-*+]|[0-9]+[.)])(\s+)").expect("valid regex"));
 
 /// Remove the leading marker (and its indentation) from the first line, and
@@ -327,11 +455,11 @@ pub fn strip_marker(raw: &str) -> String {
 
 /// `s[width..]` in characters, clamped (JavaScript `slice(width)` on a
 /// string whose marker match is ASCII, so bytes and chars agree there).
-fn slice_from(s: &str, width: usize) -> String {
+pub(crate) fn slice_from(s: &str, width: usize) -> String {
     s.chars().skip(width).collect()
 }
 
-fn slice_to(s: &str, width: usize) -> String {
+pub(crate) fn slice_to(s: &str, width: usize) -> String {
     s.chars().take(width).collect()
 }
 
@@ -345,8 +473,8 @@ pub fn apply_marker(body: &str, marker: &str) -> String {
         .map(|(i, ln)| {
             if i == 0 {
                 format!("{marker}{ln}")
-            } else if ln.is_empty() {
-                String::new()
+            } else if is_empty_line(ln) {
+                (*ln).to_owned()
             } else {
                 format!("{pad}{ln}")
             }
@@ -405,10 +533,12 @@ mod tests {
             Some(3),
         );
         loose.dirty = true;
-        assert_eq!(render_block(&loose, 0), "3. a\n\n4. b\n\n5. c");
+        assert_eq!(render_block(&loose, 0), "3) a\n\n4) b\n\n5) c");
         let mut bullets = list("* a", vec![item("a", "* a\n  cont")], false, None);
         bullets.dirty = true;
-        assert_eq!(render_block(&bullets, 0), "- a\n  cont");
+        // (4.8) The list's own marker, and an item that already has it keeps
+        // its bytes.
+        assert_eq!(render_block(&bullets, 0), "* a\n  cont");
     }
 
     #[test]

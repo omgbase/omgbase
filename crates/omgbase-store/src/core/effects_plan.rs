@@ -61,7 +61,7 @@ use omgbase_mutate::frontmatter_parts::{
 };
 use omgbase_mutate::{
     At, Effect, ErrorCode, Expect, MutBlock, MutDoc, MutationError, Op, Parent, SummaryLookup, To,
-    parse_document, render, render_block, summarize_effect, visible_text_of,
+    parse_document, render, render_blocks, summarize_effect, visible_text_of,
 };
 use omgbase_reconcile::Config;
 use rusqlite::{OptionalExtension, params};
@@ -1703,11 +1703,7 @@ impl Store {
         let after = compose_file(body, Some(merged));
         let d = p.runner.ensure_doc(self, doc_id)?;
         let doc = &mut p.runner.loaded[d].doc;
-        let mut blocks: String = doc
-            .children
-            .iter()
-            .map(|b| format!("{}{}", render_block(b, 0), b.trivia))
-            .collect();
+        let mut blocks = render_blocks(doc);
         if !after.ends_with(&blocks) {
             let with_newline = format!("{blocks}\n");
             match doc.children.last_mut() {

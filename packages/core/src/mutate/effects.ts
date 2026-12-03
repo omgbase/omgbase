@@ -13,7 +13,7 @@ import { linksRepair, nodeSet, type LinkRepairCount, type RetargetHit } from "./
 import type { At, Expect, To } from "./ops.js";
 import type { IdentityPreview } from "./opset.js";
 import { planUpdate } from "./plan-update.js";
-import { MutationError, rawHashHex, renderDoc, type MutBlock, type MutDoc } from "./tree.js";
+import { MutationError, rawHashHex, renderBlocks, renderDoc, type MutBlock } from "./tree.js";
 import { fixRequest, withMember, type FixRequest } from "./canonical.js";
 import { joinFrontmatterParts, leadOf, lineEndingOf, splitFrontmatterRaw, splitFrontmatterTrivia } from "./frontmatter-parts.js";
 import { stringify as stringifyYaml } from "yaml";
@@ -1299,7 +1299,7 @@ function patchFrontmatterKey(ctx: LoweringContext, docId: string, key: string, s
 function patchFrontmatter(ctx: LoweringContext, docId: string, merged: Record<string, unknown>, body: string): void {
   const d = ctx.planner.ensureDoc(docId);
   const after = composeFile(body, merged);
-  let blocks = d.children.map((b) => renderBlockExact(d, b)).join("");
+  let blocks = renderBlocks(d);
   if (!after.endsWith(blocks)) {
     const last = d.children[d.children.length - 1];
     if (last && after.endsWith(blocks + "\n")) {
@@ -1312,12 +1312,6 @@ function patchFrontmatter(ctx: LoweringContext, docId: string, merged: Record<st
   const head = after.slice(0, after.length - blocks.length);
   ctx.planner.setHead(docId, head);
   ctx.heads.set(docId, head);
-}
-
-// A top-level block as `renderDoc` emits it (its subtree may be dirty from an earlier op).
-function renderBlockExact(d: MutDoc, b: MutBlock): string {
-  const solo: MutDoc = { ...d, leadingTrivia: "", frontmatterRaw: null, children: [b] };
-  return renderDoc(solo);
 }
 
 /** Shift a kernel op's `$n.ids[i]` placeholders by `offset` (an opset planned alone, spliced into a longer op list). */

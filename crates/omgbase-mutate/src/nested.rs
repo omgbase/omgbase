@@ -208,6 +208,11 @@ pub fn continuation_of(head: &str) -> String {
     loop {
         if let Some(m) = HEAD_QUOTE.find(rest) {
             out.push_str(m.as_str());
+            // A marker written without its space still gets one: the parser
+            // takes the first blank after `>` as the marker's.
+            if !m.as_str().ends_with(' ') {
+                out.push(' ');
+            }
             rest = &rest[m.end()..];
             continue;
         }
@@ -289,6 +294,7 @@ mod tests {
         assert_eq!(reprefix("a\nb", ""), "a\nb");
         assert_eq!(continuation_of("> "), "> ");
         assert_eq!(continuation_of("> - "), ">   ");
+        assert_eq!(continuation_of(">"), "> ");
         assert_eq!(continuation_of("- [ ] "), "  ");
         assert_eq!(continuation_of(">   > "), ">   > ");
         assert_eq!(continuation_of("  12. "), "      ");

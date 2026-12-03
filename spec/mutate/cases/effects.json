@@ -60709,6 +60709,323 @@
         "resurrection_pool": [],
         "pending_materializations": []
       }
+    },
+    {
+      "name": "set-markdown-and-checked-on-task",
+      "notes": "§2.2, §11.3 (4.8): `set markdown` and `set _attrs.checked` on one task — what `blocks_update { markdown, checked }` sends. The task takes the list-item rule of `update`, so it is still a task when the check runs and both land: `* [x] rewritten`, the `*` list untouched. Through 4.7 the markdown update turned the task into a `list` block inside its list and the check that followed found no task to check — the file kept `[ ]`.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "* [ ] one\n* [ ] two\n"
+              }
+            ]
+          }
+        },
+        {
+          "apply_effects": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "effects": [
+              {
+                "op": "set",
+                "target": {
+                  "kind": "block",
+                  "_id": "b_1"
+                },
+                "field": "markdown",
+                "value": "- [ ] rewritten"
+              },
+              {
+                "op": "set",
+                "target": {
+                  "kind": "block",
+                  "_id": "b_1"
+                },
+                "field": "_attrs.checked",
+                "value": true
+              }
+            ],
+            "origin": {
+              "actor": "agent:test",
+              "reason": "fixture"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 3
+              }
+            }
+          ],
+          {
+            "receipt": {
+              "plan_id": "f104c1a255a1f19130399171abd9233052a43be87ee911322f066a64d1ec2374",
+              "commit": "c_1",
+              "revisions": [
+                {
+                  "_id": "d_0",
+                  "_path": "a.md",
+                  "_hash": "db8017e292570bf11e6efcf054c533230da3b5274eded590a86f83a0247a593b"
+                }
+              ],
+              "new_ids": {
+                "$new.0": "b_3",
+                "$new.1": "b_4"
+              },
+              "committed": true,
+              "summary": [
+                "set markdown of task b_1 in /a.md",
+                "check task b_1 in /a.md"
+              ],
+              "frontmatter_dropped": []
+            }
+          }
+        ],
+        "files": {
+          "a.md": "* [x] rewritten\n* [ ] two\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "a.md",
+            "format": "markdown",
+            "head": "r_1",
+            "file_hash": "db8017e292570bf11e6efcf054c533230da3b5274eded590a86f83a0247a593b",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": null,
+            "frontmatter_trivia": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "rewritten two",
+            "raw": "* [x] rewritten\n* [ ] two",
+            "raw_hash": "12d8cddafb96a6c748ca7eb6355b1fc2d4073b9c9e9c3a49f418bf731e1efe36",
+            "norm_hash": "94a0ce51e4cd4f03ca8d53860c635cad9395a7d79b45206e4544789ce1e29c56",
+            "trivia": "\n",
+            "trivia_hash": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "task",
+            "attrs": {
+              "checked": true
+            },
+            "text": "rewritten",
+            "raw": "* [x] rewritten",
+            "raw_hash": "cdb2cba25cc96b8e0090630eca66f4a15ec0683e174c05556338dde73bd43bfd",
+            "norm_hash": "04d96d8a91ea74aa0ec9adb2f390d4f025b3a4517bae57226f0903962de682b0",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_2",
+            "doc_id": "d_0",
+            "parent_block": "b_0",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_0/",
+            "type": "task",
+            "attrs": {
+              "checked": false
+            },
+            "text": "two",
+            "raw": "* [ ] two",
+            "raw_hash": "879280e22eb6ff1880eb90581fa495ba940d894b2a843cf5c77130610b069a65",
+            "norm_hash": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_1",
+            "epoch": "ep_0",
+            "seq": 2,
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "ops": "{\"effects\":[{\"field\":\"markdown\",\"op\":\"set\",\"target\":{\"_id\":\"b_1\",\"kind\":\"block\"},\"value\":\"- [ ] rewritten\"},{\"field\":\"_attrs.checked\",\"op\":\"set\",\"target\":{\"_id\":\"b_1\",\"kind\":\"block\"},\"value\":true}],\"plan_id\":\"f104c1a255a1f19130399171abd9233052a43be87ee911322f066a64d1ec2374\",\"v\":1}"
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "commit_id": "c_1",
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:test",
+            "reason": "fixture",
+            "batch_id": "c_1",
+            "plan_id": "f104c1a255a1f19130399171abd9233052a43be87ee911322f066a64d1ec2374"
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_0",
+            "hash": "ad4300095406c352d75a2100039c9d5a3e55e51c42d189db1659e4da58bacef0",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_1",
+            "hash": "db8017e292570bf11e6efcf054c533230da3b5274eded590a86f83a0247a593b",
+            "kind": "changed",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "2f7df03795be938a1c798e0f238f40a0b169a1dd31ad8c79e8d1007682593e03",
+            "frontmatter_blob": null,
+            "rendered_hash": "ad4300095406c352d75a2100039c9d5a3e55e51c42d189db1659e4da58bacef0",
+            "path": "a.md",
+            "commit_id": "c_0",
+            "archive": null
+          },
+          {
+            "rev_id": "r_1",
+            "doc_id": "d_0",
+            "seq": 2,
+            "root_tree": "da790f423b6aea1e7dd47419e72eea899b55c1c7ea51db817edd781353799a5c",
+            "frontmatter_blob": null,
+            "rendered_hash": "db8017e292570bf11e6efcf054c533230da3b5274eded590a86f83a0247a593b",
+            "path": "a.md",
+            "commit_id": "c_1",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_2",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_0",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_1",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
     }
   ]
 }

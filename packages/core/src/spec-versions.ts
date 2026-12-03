@@ -18,7 +18,7 @@ export const SPEC_VERSIONS = {
   properties: "2.2",
   graph: "3.5",
   search: "3.0",
-  mutate: "4.7",
+  mutate: "4.8",
   sync: "4.6",
   surface: "6.17",
   cli: "5.7",

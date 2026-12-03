@@ -444,8 +444,8 @@ function crossDocMove(src: MutDoc, dst: MutDoc, blockIds: string[], to: To, opIn
   // Heal both documents' top-level seams (spec/mutate §2.3): a block that was
   // last in its source carries a lone "\n" that would soft-join it to its new
   // neighbour, and the source's new last block may now be followed by nothing.
-  healTopLevelSeams(src.children, src.format);
-  healTopLevelSeams(dst.children, dst.format);
+  healTopLevelSeams(src);
+  healTopLevelSeams(dst);
   return { ids: blockIds };
 }
 

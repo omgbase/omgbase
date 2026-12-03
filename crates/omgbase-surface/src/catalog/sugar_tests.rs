@@ -840,7 +840,9 @@ fn effect_driven_sugar_tools_match_the_kernel_oracle_over_the_alchemy_corpus() {
         "blocks_update",
         json!({ "_id": tasks[0], "markdown": "- [ ] rewritten", "checked": true }),
     );
-    assert_eq!(raw(&p.sugar, &tasks[0]), "- [ ] rewritten");
+    // `spec/mutate` 4.8: the task is still a task after its markdown update,
+    // so the check that follows lands (through 4.7 it found a `list` block).
+    assert_eq!(raw(&p.sugar, &tasks[0]), "- [x] rewritten");
     p.err(
         "update-stale-content",
         "blocks_update",
