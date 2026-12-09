@@ -1959,6 +1959,38 @@
         "cursor": null,
         "consumer": "collect"
       }
+    },
+    {
+      "name": "keys-and-size-of-a-property-bag",
+      "notes": "OQX 0.35 `keys(x)` over `_frontmatter` / `_inline` (§1.2) lists the bag's authored keys, and `size` counts them — in both engines. Through 6.17 the reference counted its lazy handle's own fields (3) instead.",
+      "query": "docs { select fk: keys(_frontmatter), fsize: size(_frontmatter), ik: keys(_inline), isize: size(_inline) where _path == \"/substances/salt.md\" }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_14",
+            "_path": "/substances/salt.md",
+            "fk": [
+              "element",
+              "layer",
+              "slug",
+              "tags",
+              "tradition",
+              "type",
+              "verified"
+            ],
+            "fsize": 7,
+            "ik": [
+              "soluble",
+              "symbol",
+              "toxic"
+            ],
+            "isize": 3
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
     }
   ]
 }

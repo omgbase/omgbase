@@ -244,7 +244,7 @@ export function rebase(e: Expr, name: string): Expr {
     case "unary": case "required": case "present": case "deref": return { ...e, expr: r(e.expr) };
     case "binary": case "logical": case "in": return { ...e, left: r(e.left), right: r(e.right) };
     case "range": return { ...e, lo: e.lo ? r(e.lo) : null, hi: e.hi ? r(e.hi) : null };
-    case "tuple": return { ...e, items: e.items.map(r) };
+    case "tuple": case "list": return { ...e, items: e.items.map(r) };
     case "template": return { ...e, parts: e.parts.map((p): TemplatePart => (typeof p === "string" ? p : r(p))) };
     case "op": return { ...e, receiver: r(e.receiver) };
   }
@@ -332,11 +332,9 @@ export function toValue(e: DExpr, ctx: Ctx): Typed {
     case "duration": ctx.features.add("dates"); return { expr: call(null, "dur", [lit(e.text)]), kind: "duration", literal: e.text };
     case "link":
       throw unsupported("[[link]] literal", "a link is a value only in FROM and in contains(file.inlinks | file.outlinks, [[note]]); OQX has no link type", at(ctx, e));
-    case "list": {
-      if (e.items.length === 0) throw unsupported("[] (empty list)", "OQX has no list literal", at(ctx, e));
-      if (e.items.length === 1) return { expr: call(null, "list", [toValue(e.items[0]!, ctx).expr]), kind: "list" };
-      return { expr: build.tuple(e.items.map((i) => toValue(i, ctx).expr)), kind: "list" };
-    }
+    // A Dataview list literal is an OQX list literal (oqx 0.35): every length,
+    // each element as written, nothing flattened.
+    case "list": return { expr: build.list(e.items.map((i) => toValue(i, ctx).expr)), kind: "list" };
     case "object": throw unsupported("{…} (object literal)", "OQX has no object literal", at(ctx, e));
     case "lambda": throw unsupported("lambda", "(x) => … has no OQX counterpart", at(ctx, e));
     case "paren": return toValue(e.expr, ctx);

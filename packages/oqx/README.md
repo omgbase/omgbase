@@ -786,7 +786,7 @@ q('@"/jobs/1" { title }');                            // { title: "dev" } — a 
   resolved object, `@x!` requires the resolved value, `@jobs { … }` is a block
   over the resolved jobs. The operand is a string, a template literal
   (`` @`/co/${slug}.md` ``), a name, an outer reference (`@^owner`), a binding
-  (`@${address}`), a parenthesized expression or a tuple, or another dereference
+  (`@${address}`), a parenthesized expression, a list expression or a list literal, or another dereference
   (`@@x`). Anything else takes parentheses: `@(customer.path)`,
   `@(first(refs))`. `@ x`, `@5`, `@true` and `@f(x)` are parse errors.
 - **Missing is absent.** An absent operand is absent (the host is not asked),
@@ -1039,7 +1039,7 @@ The rule reads the record and nothing else, so:
 - a row the host names keeps the host's id whatever `$key` member it carries,
   and an entry is known by its key.
 
-### 9b. Cardinality and tuples (0.20)
+### 9b. Cardinality, list expressions and list literals (0.20, 0.35)
 
 In row position an **array** is a collection and a non-array **object** is one
 row: a block over it yields **one record** (or absent, when the row is filtered
@@ -1058,16 +1058,29 @@ oqx`${[settings]} { theme }`;           // [{ theme: "dark" }]    (a collection 
 oqx`list(${settings}) { }`;             // [settings]             (the explicit one-element collection)
 ```
 
-A **tuple** `(e1, e2, …)` — two or more expressions in parentheses — is a value
-and a receiver: its elements concatenated with one level of flattening (a
-collection contributes its items, a row itself; an absent element nothing, a
-`null` is kept; duplicates kept). One parenthesized expression is grouping.
+A **list expression** `(e1, e2, …)` or `(e,)` — a comma after the first
+expression in parentheses — is a value and a receiver: each element treated as
+a list (`list(x)`: a collection is itself, absent — `null` or missing — is
+empty, anything else one element) and the lists concatenated, duplicates kept.
+`(a,)` is the one-element form; a trailing comma is allowed. One parenthesized
+expression with no comma is grouping.
+
+A **list literal** `[e1, e2, …]` (0.35) is a plain list: one element per
+expression, as written, nothing flattened, absent kept. `[]` is the empty list.
+A `[` after a value is still the index/filter bracket.
+
+`x in y` (0.35) is **collection membership**: some element of `list(y)` equals
+`x`. A string, number or object haystack is one element, so `"ell" in "hello"`
+is false (use `.contains()` or `~`) and `"k" in obj` is false (use
+`"k" in keys(obj)`); `x in null` is false.
 
 ```js
 oqx`${people} { select n: size((tags, aliases)) }`;                 // one count over both lists
-oqx`${people} { select name where "x" in (tags, aliases) }`;        // membership in the union
-oqx`${people} { select n: (mom, dad, siblings) { name values } }`;  // one block over the union
-oqx`${g} { select id follow (before, after) { depth 2 } }`;         // one destination over the union
+oqx`${people} { select name where "x" in (tags, aliases) }`;        // membership in either list
+oqx`${people} { select name where "x" in (tags,) }`;                // tags may be a scalar or a list
+oqx`${docs} { select path where path in ["/a.md", "/b.md"] }`;      // a list literal
+oqx`${people} { select n: (mom, dad, siblings) { name values } }`;  // one block over the concatenation
+oqx`${g} { select id follow (before, after) { depth 2 } }`;         // one destination over the concatenation
 ```
 
 ### 9c. Template literals (0.21)
@@ -1189,10 +1202,11 @@ entries(rel) exists { … }                        a free-function call may be a
 order by expr desc, expr2                        ordering
 limit n / offset n                               bound the row set (after where/order/distinct, before the consumer)
 follow rel { where … frontier … depth n }       recursion ($depth/$stop/$leaf/$frontier/$key); the brace is the destination's block, `^name` in its where the frontier row
-follow before, after  /  follow (before, after)  several destinations: the union of their rows (per step, by identity) / one tuple destination
+follow before, after  /  follow (before, after)  several destinations: the union of their rows (per step, by identity) / one list-expression destination
 follow ^people { manager == ^id }               a destination block: successors computed per frontier row (`^` = that row; `collect` implicit, 0.20)
 $key  /  $key: expr                              the identity a row is known by (the host's, else the record's own $key, else structural) / give the rows a block yields that identity — it stays with the record (0.34)
-(a, b)  /  rel distinct { … }                   a tuple: the elements, one level flat (a value and a receiver) / collect distinct (0.20)
+(a, b)  /  (a,)  /  [a, b]                      a list expression (each term as a list, concatenated) / its one-element form / a list literal (as written; 0.35)
+rel distinct { … }                              collect distinct (0.20)
 `${title} (${era})`                             a template literal: text + string forms; absent anywhere → absent; a list/record → error (0.21)
 obj { title }                                   one object → one record (or absent); a collection → a list; a scalar → an error (0.20)
 ${source} <collect|exists|none|count|first|single> { … }   whole-query consumer

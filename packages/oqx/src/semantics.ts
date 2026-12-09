@@ -17,8 +17,9 @@
 //     when the other side is a string). `+` with a string side concatenates the
 //     operands' string forms.
 //   • Truthiness: absent, false, 0, -0, and "" are falsy; everything else truthy.
-//   • `in`: membership in an array (by ==), substring in a string, OWN key of an
-//     object, or coverage by a range (lo..hi / lo...hi / open-ended).
+//   • `in` (0.35): collection membership — some element of `list(haystack)` is
+//     `==` the needle (a scalar or an object haystack is one element, absent is
+//     empty) — or coverage by a range (lo..hi / lo...hi / open-ended).
 //   • Identity / structural keys: `canonicalKey` — a type-tagged serialization,
 //     so `1` and `"1"` differ and object key order is ignored. Never `String()`.
 
@@ -97,12 +98,11 @@ export function arith(op: string, a: unknown, b: unknown): unknown {
 }
 
 export function membership(needle: unknown, haystack: unknown): boolean {
-  if (haystack == null) return false;
   if (isRange(haystack)) return rangeCovers(haystack, needle);
-  if (Array.isArray(haystack)) return haystack.some((x) => equals(x, needle));
-  if (typeof haystack === "string") { const s = stringForm(needle); return s !== undefined && haystack.includes(s); }
-  if (typeof haystack === "object") { const s = stringForm(needle); return s !== undefined && Object.hasOwn(haystack, s); }
-  return false;
+  // Collection membership only (0.35): the haystack as a list — a collection
+  // is itself, absent is empty, any other value (a string, a number, an
+  // object) is one element — and some element `==` the needle.
+  return toList(haystack).some((x) => equals(x, needle));
 }
 
 /** A Ruby-style range value produced by a `lo..hi` / `lo...hi` expression. A
@@ -172,6 +172,14 @@ function codePointCount(s: string): number {
     if (s.codePointAt(i)! > 0xffff) i++;
   }
   return n;
+}
+
+/** `keys(x)` (0.35): an object's own keys in insertion order (an entry is the
+ * object `{ key, value }`, as `size` counts it); anything else (absent, a
+ * scalar, a list, a range) has none. */
+export function keysOf(v: unknown): string[] {
+  if (v === null || typeof v !== "object" || Array.isArray(v) || isRange(v)) return [];
+  return Object.keys(v);
 }
 
 export function toList(v: unknown): unknown[] {
@@ -298,6 +306,7 @@ export function entriesOf(v: unknown): OqxEntry[] {
 /** Free functions callable as `name(args)`. */
 export const BUILTIN_FUNCTIONS: Record<string, (args: unknown[]) => unknown> = {
   list: (args) => toList(args[0]),
+  keys: (args) => keysOf(args[0]),
   entries: (args) => entriesOf(args[0]),
   size: (args) => sizeOf(args[0]),
   has: (args) => args[0] != null,

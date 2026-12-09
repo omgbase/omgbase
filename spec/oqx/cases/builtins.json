@@ -520,6 +520,67 @@
           }
         ]
       }
+    },
+    {
+      "name": "keys: an object's own keys in insertion order",
+      "tags": [
+        "keys"
+      ],
+      "roots": {
+        "r": [
+          {
+            "o": {
+              "b": 1,
+              "a": null
+            },
+            "e": {}
+          }
+        ]
+      },
+      "query": "r { k: keys(o), e: keys(e), n: keys(nope), s: keys(\"ab\"), l: keys([1]) }",
+      "expect": {
+        "result": [
+          {
+            "k": [
+              "b",
+              "a"
+            ],
+            "e": [],
+            "n": [],
+            "s": [],
+            "l": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "keys of an entry are key and value",
+      "tags": [
+        "keys",
+        "entries"
+      ],
+      "notes": "An entry is the object `{ key, value }` (§21), so `keys` lists its two members, as `size` counts them.",
+      "roots": {
+        "r": [
+          {
+            "o": {
+              "a": 1
+            }
+          }
+        ]
+      },
+      "query": "r { k: keys(e), n: size(e) flatten entries(o) as e }",
+      "expect": {
+        "result": [
+          {
+            "k": [
+              "key",
+              "value"
+            ],
+            "n": 2
+          }
+        ]
+      }
     }
   ]
 }

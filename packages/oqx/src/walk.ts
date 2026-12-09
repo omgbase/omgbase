@@ -115,6 +115,7 @@ export const CHILDREN: { readonly [K in AstKind]: readonly ChildKey[] } = {
   in: [{ key: "left" }, { key: "right" }],
   range: [{ key: "lo" }, { key: "hi" }],
   tuple: [{ key: "items" }],
+  list: [{ key: "items" }],
   // The interpolations; the text parts between them are strings, not nodes.
   template: [{ key: "parts" }],
   // The argument is read on each of the group's rows (0.24); `null` for `count()`.

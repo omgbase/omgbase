@@ -322,7 +322,7 @@ fn children<'a>(node: Node<'a>) -> Vec<Child<'a>> {
                     out.push(child(Node::Expr(h), None, 0));
                 }
             }
-            Expr::Tuple { items, .. } => {
+            Expr::Tuple { items, .. } | Expr::List { items, .. } => {
                 out.extend(items.iter().map(|x| child(Node::Expr(x), None, 0)));
             }
             // A template's interpolated expressions, in order; its texts are not nodes.
@@ -763,6 +763,10 @@ where
                 items: items.iter().map(|x| self.expr(x, clause, depth)).collect(),
                 span: *span,
             },
+            Expr::List { items, span } => Expr::List {
+                items: items.iter().map(|x| self.expr(x, clause, depth)).collect(),
+                span: *span,
+            },
             Expr::Template { parts, span } => Expr::Template {
                 parts: parts
                     .iter()
@@ -953,7 +957,9 @@ fn strip_expr_spans(e: &mut Expr) {
                         strip_expr_spans(b);
                     }
                 }
-                Expr::Tuple { items, .. } => items.iter_mut().for_each(strip_expr_spans),
+                Expr::Tuple { items, .. } | Expr::List { items, .. } => {
+                    items.iter_mut().for_each(strip_expr_spans)
+                }
                 Expr::Template { parts, .. } => parts.iter_mut().for_each(|p| {
                     if let TemplatePart::Expr(x) = p {
                         strip_expr_spans(x);

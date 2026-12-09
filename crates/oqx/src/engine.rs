@@ -2392,18 +2392,31 @@ impl<'e, C: DataContext> Exec<'e, C> {
                 };
                 Ok(Value::from(make_range(lo, hi, *exclusive_end)))
             }
-            // A tuple (SEMANTICS §3b): the elements in order, concatenated with
-            // ONE level of flattening — a collection contributes its items,
-            // anything else itself; an absent (`Undefined`) element contributes
-            // nothing, a `Null` one `Null`; duplicates are kept.
+            // A list expression (SEMANTICS §3b, 0.35): each element's value
+            // treated as a list (`list(x)`) and the lists concatenated in order
+            // — a collection contributes its items, absent (`Null` or
+            // `Undefined`) nothing, anything else itself; duplicates are kept.
             Expr::Tuple { items, .. } => {
                 let mut out = Vec::with_capacity(items.len());
                 for item in items {
                     match self.eval_expr(item, scope)? {
-                        Value::Undefined => {}
+                        Value::Undefined | Value::Null => {}
                         Value::Array(xs) => out.extend(xs),
                         v => out.push(v),
                     }
+                }
+                Ok(Value::Array(out))
+            }
+            // A list literal (SEMANTICS §3c, 0.35): one element per expression,
+            // in order, each value as it is — nothing flattened, absent kept
+            // (as `Null`).
+            Expr::List { items, .. } => {
+                let mut out = Vec::with_capacity(items.len());
+                for item in items {
+                    out.push(match self.eval_expr(item, scope)? {
+                        Value::Undefined => Value::Null,
+                        v => v,
+                    });
                 }
                 Ok(Value::Array(out))
             }
@@ -2735,7 +2748,7 @@ fn expr_has_recur(e: &Expr) -> bool {
         Expr::Range { lo, hi, .. } => {
             lo.as_deref().is_some_and(expr_has_recur) || hi.as_deref().is_some_and(expr_has_recur)
         }
-        Expr::Tuple { items, .. } => items.iter().any(expr_has_recur),
+        Expr::Tuple { items, .. } | Expr::List { items, .. } => items.iter().any(expr_has_recur),
         Expr::Template { parts, .. } => template_exprs(parts).any(expr_has_recur),
         Expr::Lit { .. } | Expr::Binding { .. } | Expr::Outer { .. } => false,
     }
@@ -3944,7 +3957,9 @@ mod tests {
         check(
             r#"x: 2 in xs, y: "b" in "abc", z: "k" in o, w: 3 in 1..5, v: 5 in 1...5 from r"#,
             json!({ "r": [{ "o": { "k": null }, "xs": [1, 2] }] }),
-            json!([{ "x": true, "y": true, "z": true, "w": true, "v": false }]),
+            // Collection membership only (0.35): a string or an object
+            // haystack is one element, not a substring or key test.
+            json!([{ "x": true, "y": false, "z": false, "w": true, "v": false }]),
         );
         // Absent propagates through arithmetic and lower()/upper(); an absent
         // needle is never a substring or a key; an absent x is covered by no range.
@@ -4153,7 +4168,7 @@ mod tests {
             json!([{ "n": 9 }]),
         );
         check(
-            "p exists { \"Magna\" in `${title}` }",
+            "p exists { \"Ars Magna\" in `${title}` }",
             r.clone(),
             json!(true),
         );

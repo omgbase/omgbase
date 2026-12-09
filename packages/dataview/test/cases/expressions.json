@@ -238,7 +238,7 @@
   {
     "name": "list-literal-membership",
     "dql": "LIST WHERE contains([\"open\", \"blocked\"], status)",
-    "oqx": "docs { select _path where status in (\"open\", \"blocked\") }",
+    "oqx": "docs { select _path where status in [\"open\", \"blocked\"] }",
     "render": {
       "type": "list",
       "withoutId": false,
@@ -255,7 +255,7 @@
   {
     "name": "one-element-list",
     "dql": "TABLE [status] FROM \"a\"",
-    "oqx": "docs { select _path, c0: list(status) where _path.startsWith(\"/a/\") or _path == \"/a.md\" }",
+    "oqx": "docs { select _path, c0: [status] where _path.startsWith(\"/a/\") or _path == \"/a.md\" }",
     "render": {
       "type": "table",
       "withoutId": false,
@@ -468,15 +468,26 @@
     }
   },
   {
-    "name": "empty-list-is-unsupported",
+    "name": "empty-list",
     "dql": "TABLE [] FROM \"a\"",
-    "error": {
-      "code": "unsupported",
-      "construct": "[] (empty list)",
-      "message": "[] (empty list): OQX has no list literal (at line 1, column 7)",
-      "line": 1,
-      "column": 7
-    }
+    "oqx": "docs { select _path, c0: [] where _path.startsWith(\"/a/\") or _path == \"/a.md\" }",
+    "render": {
+      "type": "table",
+      "withoutId": false,
+      "grouped": false,
+      "id": {
+        "name": "File",
+        "alias": "_path",
+        "derive": "link"
+      },
+      "columns": [
+        {
+          "name": "[]",
+          "alias": "c0"
+        }
+      ]
+    },
+    "warnings": []
   },
   {
     "name": "link-literal-in-value-position",

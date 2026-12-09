@@ -127,9 +127,17 @@ pub fn range(lo: Option<Expr>, hi: Option<Expr>, exclusive_end: bool) -> Expr {
         span: Span::EMPTY,
     }
 }
-/// `(e1, e2, …)` — a tuple of two or more expressions (SEMANTICS §3b).
+/// `(e1, e2, …)` / `(e,)` — a list expression of one or more expressions
+/// (SEMANTICS §3b).
 pub fn tuple(items: Vec<Expr>) -> Expr {
     Expr::Tuple {
+        items,
+        span: Span::EMPTY,
+    }
+}
+/// `[e1, e2, …]` — a list literal of zero or more expressions (SEMANTICS §3c).
+pub fn list(items: Vec<Expr>) -> Expr {
+    Expr::List {
         items,
         span: Span::EMPTY,
     }

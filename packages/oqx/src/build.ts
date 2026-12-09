@@ -32,8 +32,10 @@ export const binary = (op: BinaryOp, left: Expr, right: Expr): Expr => ({ kind: 
 export const logical = (op: LogicalOp, left: Expr, right: Expr): Expr => ({ kind: "logical", span: span(), op, left, right });
 export const inOp = (left: Expr, right: Expr): Expr => ({ kind: "in", span: span(), left, right });
 export const range = (lo: Expr | null, hi: Expr | null, exclusiveEnd = false): Expr => ({ kind: "range", span: span(), lo, hi, exclusiveEnd });
-/** `(e1, e2, …)` — a tuple of two or more expressions (SEMANTICS §3b). */
+/** `(e1, e2, …)` / `(e,)` — a list expression of one or more expressions (SEMANTICS §3b). */
 export const tuple = (items: Expr[]): Expr => ({ kind: "tuple", span: span(), items });
+/** `[e1, e2, …]` — a list literal of zero or more expressions (SEMANTICS §3c). */
+export const list = (items: Expr[]): Expr => ({ kind: "list", span: span(), items });
 /** `` `text ${expr} …` `` — a template literal (SEMANTICS §7b); `parts` alternates
  * text, expression, text, … (odd length, text first and last). */
 export const template = (parts: TemplatePart[]): Expr => ({ kind: "template", span: span(), parts });

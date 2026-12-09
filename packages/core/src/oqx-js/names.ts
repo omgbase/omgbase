@@ -251,7 +251,7 @@ function kindOfExpr(e: Expr, on: RowKind | null, readDepth: number, byDepth: Rea
       for (const f of e.sub.from) k = k === null ? null : kindOfExpr(f, k, readDepth + 1, byDepth);
       return k;
     }
-    default: return null; // a literal, a binding, a tuple (mixed), a template, an operator
+    default: return null; // a literal, a binding, a list (mixed), a template, an operator
   }
 }
 

@@ -68,7 +68,7 @@ const OR = 1, AND = 2, CMP = 3, RANGE = 4, ADD = 5, MUL = 6, UNARY = 7, POSTFIX 
 
 function prec(e: Expr): number {
   switch (e.kind) {
-    case "lit": case "ident": case "outer": case "binding": case "tuple": case "template": case "deref": return PRIMARY;
+    case "lit": case "ident": case "outer": case "binding": case "tuple": case "list": case "template": case "deref": return PRIMARY;
     case "member": case "lookup": case "call": case "required": case "present": case "op": return POSTFIX;
     case "unary": return UNARY;
     // Comparison, identity and the regex operators (0.22) share the cmp level.
@@ -131,7 +131,7 @@ function query(q: Query): Out {
 // `a in b`, `a or b`) or an aggregate cannot head a receiver.
 function canHeadBlock(e: Expr): boolean {
   switch (e.kind) {
-    case "ident": case "outer": case "binding": case "tuple": case "deref": return true;
+    case "ident": case "outer": case "binding": case "tuple": case "list": case "deref": return true;
     case "call": return e.recv === null || chainHead(e.recv);
     case "member": case "lookup": return chainHead(e.recv);
     case "required": case "present": return chainHead(e.expr);
@@ -143,7 +143,7 @@ function canHeadBlock(e: Expr): boolean {
 // The head of a postfix chain that may take a block: as `canHeadBlock`, but a
 // tuple is a receiver only on its own (`(a, b).x { … }` is not read as one).
 function chainHead(e: Expr): boolean {
-  return e.kind !== "tuple" && canHeadBlock(e);
+  return e.kind !== "tuple" && e.kind !== "list" && canHeadBlock(e);
 }
 
 // The text between a receiver and its block: ` { ` for the bare-brace `collect`
@@ -330,8 +330,11 @@ function expr(e: Expr): Out {
     case "in": return cat(operand(e.left, CMP + 1), " in ", operand(e.right, CMP + 1));
     case "range":
       return cat(e.lo ? operand(e.lo, ADD) : "", e.exclusiveEnd ? "..." : "..", e.hi ? operand(e.hi, ADD) : "");
-    // A tuple is self-delimiting; its elements are full expressions.
-    case "tuple": return cat("(", join(e.items.map(expr), ", "), ")");
+    // A list expression and a list literal are self-delimiting; their elements
+    // are full expressions. A one-element list expression keeps its comma
+    // (`(a,)`), which is what tells it from grouping.
+    case "tuple": return e.items.length === 1 ? cat("(", expr(e.items[0]!), ",)") : cat("(", join(e.items.map(expr), ", "), ")");
+    case "list": return cat("[", join(e.items.map(expr), ", "), "]");
     // A template literal prints as one: its text with the GRAMMAR §1 escapes
     // (`` \` ``, `\\`, `\$` before a `{`, and the control characters), each
     // interpolation as `${…}` around the full expression.
@@ -346,7 +349,7 @@ function expr(e: Expr): Out {
 function isDerefOperand(e: Expr): boolean {
   switch (e.kind) {
     case "lit": return typeof e.value === "string";
-    case "ident": case "outer": case "binding": case "tuple": case "template": case "deref": return true;
+    case "ident": case "outer": case "binding": case "tuple": case "list": case "template": case "deref": return true;
     default: return false;
   }
 }

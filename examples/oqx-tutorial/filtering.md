@@ -185,22 +185,88 @@ Write the rooted form; it is also what a frontmatter reference holds, so the two
 compare directly (see [sugar.md](./sugar.md) for `refs()` and
 `^_path in list(before)`).
 
-## `list()` — one test for scalar-or-list fields
+## Lists and membership: `in`, `[…]` and `(…)`
 
-`tags:` is sometimes a single value and sometimes a list. `list(field)` treats
-both uniformly, so a membership test works regardless of how a document wrote it:
+`x in y` asks whether `x` is an **element** of the collection `y`. A field that
+holds a single value counts as a one-element list, so the same test works
+however a document wrote it. Mercury writes `tags: substance` (a scalar); the
+other substances write a list:
 
 ```console
-$ omg query 'docs { "goal" in list(tags) }'
-d_1rren8z  /substances/philosophers-stone.md
+$ omg query 'docs { "substance" in tags }'
+d_8khm323  /substances/mercury.md
+d_n6bxr8g  /substances/philosophers-stone.md
+d_ysx2n78  /substances/prima-materia.md
+d_ejk8ee5  /substances/salt.md
+d_wsaq0n6  /substances/sulphur.md
 ```
 
-`list()` also reaches **inline fields** — the `key:: value` lines in a document's
+The same holds for **inline fields** — the `key:: value` lines in a document's
 body. Only calcination declares `element:: fire`:
 
 ```console
-$ omg query 'docs { "fire" in list(element) }'
-d_zdac7ww  /processes/calcination.md
+$ omg query 'docs { "fire" in element }'
+d_vszdsqx  /processes/calcination.md
+```
+
+`in` never looks *inside* a string: `"nigr" in stage` asks whether `stage` *is*
+`"nigr"`. For a substring or a pattern, say so with `.contains()` or `~`:
+
+```console
+$ omg query 'docs { "nigr" in stage }'
+  no hits
+$ omg query 'docs { stage ~ "^nigr" }'
+d_vszdsqx  /processes/calcination.md
+d_ttazv6g  /processes/dissolution.md
+```
+
+To test against several values, write them as a **list literal** in brackets.
+One value in brackets is still a list:
+
+```console
+$ omg query 'docs { stage in ["nigredo", "rubedo"] }'
+d_vszdsqx  /processes/calcination.md
+d_wjzgbqn  /processes/coagulation.md
+d_ttazv6g  /processes/dissolution.md
+$ omg query 'docs { stage in ["rubedo"] }'
+d_wjzgbqn  /processes/coagulation.md
+```
+
+A **list expression** in parentheses joins collections instead: each term is
+treated as a list and the lists are concatenated. `(tags, tradition)` is one
+list of a practitioner's tags followed by their tradition, so a single `in`
+searches both fields:
+
+```console
+$ omg query 'docs { select t: (tags, tradition) where _path == "/practitioners/jabir-ibn-hayyan.md" }' --jsonl
+{"_id":"d_1y71jad","_path":"/practitioners/jabir-ibn-hayyan.md","t":["practitioner","theory","method","islamic"]}
+$ omg query 'docs { "islamic" in (tags, tradition) }'
+d_1y71jad  /practitioners/jabir-ibn-hayyan.md
+d_fy37e2e  /texts/emerald-tablet.md
+```
+
+The two spellings differ when an element is itself a list. `[tags]` holds the
+list as **one** element; `(tags,)` — the one-element list expression, the comma
+is what makes it one — unpacks it, and turns mercury's scalar into a list:
+
+```console
+$ omg query 'docs { select one: (tags,), boxed: [tags] where _path in ["/substances/mercury.md", "/substances/salt.md"] }' --jsonl
+{"_id":"d_8khm323","_path":"/substances/mercury.md","one":["substance"],"boxed":["substance"]}
+{"_id":"d_ejk8ee5","_path":"/substances/salt.md","one":["substance","tria-prima"],"boxed":[["substance","tria-prima"]]}
+$ omg query 'docs { "goal" in [tags] }'
+  no hits
+```
+
+The last query compares `"goal"` with each element of `[tags]` — a whole list —
+exactly as JavaScript's `[tags].includes("goal")` or Python's `"goal" in [tags]`
+would. (`list(x)` is the function spelling of `(x,)`.)
+
+Membership is about elements, not keys: to ask whether a record has a key, list
+its keys with `keys()`:
+
+```console
+$ omg query 'docs { select k: keys(_frontmatter) where _path == "/substances/salt.md" }' --jsonl
+{"_id":"d_ejk8ee5","_path":"/substances/salt.md","k":["element","layer","slug","tags","tradition","type","verified"]}
 ```
 
 ## `$it` — the current item itself
@@ -211,7 +277,7 @@ list (the authored `tags` plus any body `#hashtags`, always a list), where a bar
 `tags` reads the authored value as written — a string for mercury's
 `tags: substance`, which a subquery refuses to iterate (`tags` is a string, not
 a collection). So this is the element-wise spelling of `"tria-prima" in
-list(tags)`:
+tags`:
 
 ```console
 $ omg query 'docs { _tags exists { $it == "tria-prima" } }'

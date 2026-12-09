@@ -114,7 +114,8 @@
       }
     },
     {
-      "name": "substring of a string",
+      "name": "a string haystack is one element, not its substrings",
+      "notes": "Since 0.35 `in` is collection membership only: a string haystack is the one-element list `[s]` (`list(s)`). Test a substring with `s.contains(v)` or `s ~ v`.",
       "roots": {
         "r": [
           {
@@ -128,9 +129,9 @@
               "b"
             ],
             "o": {
+              "1": "one",
               "k": 1,
-              "z": null,
-              "1": "one"
+              "z": null
             },
             "s": "hello"
           }
@@ -138,11 +139,11 @@
       },
       "query": "r exists { where \"ell\" in s }",
       "expect": {
-        "result": true
+        "result": false
       }
     },
     {
-      "name": "missing substring",
+      "name": "a string haystack holds itself",
       "roots": {
         "r": [
           {
@@ -156,21 +157,21 @@
               "b"
             ],
             "o": {
+              "1": "one",
               "k": 1,
-              "z": null,
-              "1": "one"
+              "z": null
             },
             "s": "hello"
           }
         ]
       },
-      "query": "r exists { where \"xyz\" in s }",
+      "query": "r exists { where \"hello\" in s }",
       "expect": {
-        "result": false
+        "result": true
       }
     },
     {
-      "name": "the empty string is a substring",
+      "name": "the empty string is not an element of a string",
       "roots": {
         "r": [
           {
@@ -184,9 +185,9 @@
               "b"
             ],
             "o": {
+              "1": "one",
               "k": 1,
-              "z": null,
-              "1": "one"
+              "z": null
             },
             "s": "hello"
           }
@@ -194,24 +195,25 @@
       },
       "query": "r exists { where \"\" in s }",
       "expect": {
-        "result": true
+        "result": false
       }
     },
     {
-      "name": "a number needle in a string uses its text form",
-      "notes": "The needle is rendered as `+` would render it.",
+      "name": "membership over a scalar haystack is strict",
+      "notes": "The haystack is `[\"1\"]` and `==` is typed: `1 == \"1\"` is false. No string form is taken.",
       "roots": {
         "r": [
           {}
         ]
       },
-      "query": "r exists { where 1 in \"a1b\" }",
+      "query": "r exists { where 1 in \"1\" }",
       "expect": {
-        "result": true
+        "result": false
       }
     },
     {
-      "name": "key of an object",
+      "name": "an object haystack is one element, not its keys",
+      "notes": "Since 0.35 an object haystack is the one-element list `[o]`. Test a key with `\"k\" in keys(o)` or `has(o[\"k\"])`.",
       "roots": {
         "r": [
           {
@@ -225,9 +227,9 @@
               "b"
             ],
             "o": {
+              "1": "one",
               "k": 1,
-              "z": null,
-              "1": "one"
+              "z": null
             },
             "s": "hello"
           }
@@ -235,11 +237,11 @@
       },
       "query": "r exists { where \"k\" in o }",
       "expect": {
-        "result": true
+        "result": false
       }
     },
     {
-      "name": "a key with a null value is still a key",
+      "name": "keys(o) holds a key whose value is null",
       "roots": {
         "r": [
           {
@@ -253,21 +255,21 @@
               "b"
             ],
             "o": {
+              "1": "one",
               "k": 1,
-              "z": null,
-              "1": "one"
+              "z": null
             },
             "s": "hello"
           }
         ]
       },
-      "query": "r exists { where \"z\" in o }",
+      "query": "r exists { where \"z\" in keys(o) }",
       "expect": {
         "result": true
       }
     },
     {
-      "name": "missing key",
+      "name": "a missing key is not in keys(o)",
       "roots": {
         "r": [
           {
@@ -281,21 +283,21 @@
               "b"
             ],
             "o": {
+              "1": "one",
               "k": 1,
-              "z": null,
-              "1": "one"
+              "z": null
             },
             "s": "hello"
           }
         ]
       },
-      "query": "r exists { where \"nope\" in o }",
+      "query": "r exists { where \"nope\" in keys(o) }",
       "expect": {
         "result": false
       }
     },
     {
-      "name": "a number needle matches a numeric key",
+      "name": "keys are strings: a number needle matches no key",
       "roots": {
         "r": [
           {
@@ -309,17 +311,22 @@
               "b"
             ],
             "o": {
+              "1": "one",
               "k": 1,
-              "z": null,
-              "1": "one"
+              "z": null
             },
             "s": "hello"
           }
         ]
       },
-      "query": "r exists { where 1 in o }",
+      "query": "r { n: 1 in keys(o), s: \"1\" in keys(o) }",
       "expect": {
-        "result": true
+        "result": [
+          {
+            "n": false,
+            "s": true
+          }
+        ]
       }
     },
     {
@@ -349,27 +356,37 @@
       }
     },
     {
-      "name": "a number is not a container",
+      "name": "a number haystack is one element",
       "roots": {
         "r": [
           {}
         ]
       },
-      "query": "r exists { where \"a\" in 5 }",
+      "query": "r { a: \"a\" in 5, b: 5 in 5 }",
       "expect": {
-        "result": false
+        "result": [
+          {
+            "a": false,
+            "b": true
+          }
+        ]
       }
     },
     {
-      "name": "a boolean is not a container",
+      "name": "a boolean haystack is one element",
       "roots": {
         "r": [
           {}
         ]
       },
-      "query": "r exists { where true in true }",
+      "query": "r { a: true in true, b: false in true }",
       "expect": {
-        "result": false
+        "result": [
+          {
+            "a": true,
+            "b": false
+          }
+        ]
       }
     },
     {
@@ -519,7 +536,7 @@
       }
     },
     {
-      "name": "an inherited name is not a key",
+      "name": "an inherited name is not one of keys(o)",
       "roots": {
         "r": [
           {
@@ -527,13 +544,13 @@
           }
         ]
       },
-      "query": "r exists { where \"toString\" in o || \"constructor\" in o }",
+      "query": "r exists { where \"toString\" in keys(o) || \"constructor\" in keys(o) }",
       "expect": {
         "result": false
       }
     },
     {
-      "name": "an own key named like an inherited property counts",
+      "name": "an own key named like an inherited property is one of keys(o)",
       "roots": {
         "r": [
           {
@@ -543,14 +560,14 @@
           }
         ]
       },
-      "query": "r exists { where \"toString\" in o }",
+      "query": "r exists { where \"toString\" in keys(o) }",
       "expect": {
         "result": true
       }
     },
     {
-      "name": "an absent needle is never a key",
-      "notes": "Absent has no string form, so it matches no key — not even one spelled \"undefined\" or \"null\".",
+      "name": "an absent needle is never one of keys(o)",
+      "notes": "Keys are strings; absent equals no string, not even one spelled \"undefined\" or \"null\".",
       "roots": {
         "r": [
           {
@@ -561,13 +578,13 @@
           }
         ]
       },
-      "query": "r exists { where nope in o }",
+      "query": "r exists { where nope in keys(o) }",
       "expect": {
         "result": false
       }
     },
     {
-      "name": "an absent needle is never a substring",
+      "name": "an absent needle is not an element of a string haystack",
       "roots": {
         "r": [
           {}
@@ -576,6 +593,86 @@
       "query": "r exists { where nope in \"undefined null\" }",
       "expect": {
         "result": false
+      }
+    },
+    {
+      "name": "null in null is false",
+      "notes": "Absent (`null` or missing) where a collection is expected is the empty list, so `x in null` is `x in []`: false for every `x`, `null` included. Inside a real list absent is an element (`null in [1, null]` is true).",
+      "roots": {
+        "r": [
+          {
+            "n": null
+          }
+        ]
+      },
+      "query": "r { a: null in null, b: nope in n, c: n in nope }",
+      "expect": {
+        "result": [
+          {
+            "a": false,
+            "b": false,
+            "c": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "grouping one string is equality, never a substring test",
+      "notes": "Through 0.34 `(\"/projects/a.md\")` was grouping and `in` a substring test, so `/a.md` matched too. Grouping still leaves a string, and a string haystack is one element: only an equal path matches.",
+      "roots": {
+        "docs": [
+          {
+            "p": "/a.md"
+          },
+          {
+            "p": "/projects/a.md"
+          },
+          {
+            "p": "/b.md"
+          }
+        ]
+      },
+      "query": "docs { p where p in (\"/projects/a.md\") }",
+      "expect": {
+        "result": [
+          {
+            "p": "/projects/a.md"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the substring test is contains or ~",
+      "roots": {
+        "r": [
+          {
+            "xs": [
+              1,
+              2,
+              3
+            ],
+            "tags": [
+              "a",
+              "b"
+            ],
+            "o": {
+              "1": "one",
+              "k": 1,
+              "z": null
+            },
+            "s": "hello"
+          }
+        ]
+      },
+      "query": "r { c: s.contains(\"ell\"), m: s ~ \"ell\", i: \"ell\" in s }",
+      "expect": {
+        "result": [
+          {
+            "c": true,
+            "m": true,
+            "i": false
+          }
+        ]
       }
     }
   ]

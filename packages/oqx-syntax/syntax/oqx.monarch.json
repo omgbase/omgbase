@@ -1,6 +1,6 @@
 {
   "languageId": "oqx",
-  "languageVersion": "0.34",
+  "languageVersion": "0.35",
   "defaultToken": "invalid",
   "tokenPostfix": ".oqx",
   "ignoreCase": false,
@@ -32,6 +32,7 @@
   ],
   "callBuiltinFunction": [
     "list",
+    "keys",
     "size",
     "has",
     "range",

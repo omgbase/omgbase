@@ -1,0 +1,538 @@
+{
+  "suite": "list-literals",
+  "cases": [
+    {
+      "name": "an empty list",
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { v: [] }",
+      "expect": {
+        "result": [
+          {
+            "v": []
+          }
+        ]
+      },
+      "tags": [
+        "lists"
+      ]
+    },
+    {
+      "name": "elements in order, each as written",
+      "roots": {
+        "r": [
+          {
+            "a": 1,
+            "b": "two"
+          }
+        ]
+      },
+      "query": "r { v: [a, b, 3] }",
+      "expect": {
+        "result": [
+          {
+            "v": [
+              1,
+              "two",
+              3
+            ]
+          }
+        ]
+      },
+      "tags": [
+        "lists"
+      ]
+    },
+    {
+      "name": "absent elements are kept",
+      "notes": "A list literal keeps every element; absent (missing or `null`) is `null` in the result. Contrast `(a, nope, n)`, which is `[1]`.",
+      "roots": {
+        "r": [
+          {
+            "a": 1,
+            "n": null
+          }
+        ]
+      },
+      "query": "r { v: [a, nope, n] }",
+      "expect": {
+        "result": [
+          {
+            "v": [
+              1,
+              null,
+              null
+            ]
+          }
+        ]
+      },
+      "tags": [
+        "lists"
+      ]
+    },
+    {
+      "name": "nothing is flattened",
+      "roots": {
+        "r": [
+          {
+            "xs": [
+              1,
+              2
+            ],
+            "ys": [
+              3
+            ]
+          }
+        ]
+      },
+      "query": "r { v: [xs, [1, [2]]], n: size([xs, ys]) }",
+      "expect": {
+        "result": [
+          {
+            "v": [
+              [
+                1,
+                2
+              ],
+              [
+                1,
+                [
+                  2
+                ]
+              ]
+            ],
+            "n": 2
+          }
+        ]
+      },
+      "tags": [
+        "lists"
+      ]
+    },
+    {
+      "name": "membership in a list literal",
+      "roots": {
+        "docs": [
+          {
+            "p": "/a.md"
+          },
+          {
+            "p": "/projects/a.md"
+          },
+          {
+            "p": "/b.md"
+          }
+        ]
+      },
+      "query": "docs { p where p in [\"/a.md\", \"/b.md\"] }",
+      "expect": {
+        "result": [
+          {
+            "p": "/a.md"
+          },
+          {
+            "p": "/b.md"
+          }
+        ]
+      },
+      "tags": [
+        "lists"
+      ]
+    },
+    {
+      "name": "a one-element list literal",
+      "roots": {
+        "docs": [
+          {
+            "p": "/a.md"
+          },
+          {
+            "p": "/projects/a.md"
+          },
+          {
+            "p": "/b.md"
+          }
+        ]
+      },
+      "query": "docs { p where p in [\"/projects/a.md\"] }",
+      "expect": {
+        "result": [
+          {
+            "p": "/projects/a.md"
+          }
+        ]
+      },
+      "tags": [
+        "lists"
+      ]
+    },
+    {
+      "name": "an element that is a list is compared as a whole",
+      "notes": "`[tags, aliases]` has two elements, the two lists, as in JavaScript (`includes`) and Python; `(tags, aliases)` is membership in either collection.",
+      "roots": {
+        "people": [
+          {
+            "name": "Ann",
+            "mom": {
+              "name": "Mia"
+            },
+            "dad": {
+              "name": "Dan"
+            },
+            "siblings": [
+              {
+                "name": "Bo"
+              },
+              {
+                "name": "Cy"
+              }
+            ],
+            "tags": [
+              "x",
+              "y"
+            ],
+            "aliases": [
+              "z"
+            ]
+          },
+          {
+            "name": "Eve",
+            "mom": {
+              "name": "Mo"
+            },
+            "siblings": [],
+            "tags": "x",
+            "aliases": []
+          }
+        ]
+      },
+      "query": "people { name, inEither: \"x\" in (tags, aliases), inList: \"x\" in [tags, aliases] }",
+      "expect": {
+        "result": [
+          {
+            "name": "Ann",
+            "inEither": true,
+            "inList": false
+          },
+          {
+            "name": "Eve",
+            "inEither": true,
+            "inList": true
+          }
+        ]
+      },
+      "tags": [
+        "lists"
+      ]
+    },
+    {
+      "name": "null is an element of a list literal",
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { a: null in [1, null], b: nope in [1, null], c: null in [1] }",
+      "expect": {
+        "result": [
+          {
+            "a": true,
+            "b": true,
+            "c": false
+          }
+        ]
+      },
+      "tags": [
+        "lists"
+      ]
+    },
+    {
+      "name": "size and methods",
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { a: size([]), b: [1, 2].size(), c: [1, 2, 3].contains(2) }",
+      "expect": {
+        "result": [
+          {
+            "a": 0,
+            "b": 2,
+            "c": true
+          }
+        ]
+      },
+      "tags": [
+        "lists"
+      ]
+    },
+    {
+      "name": "a list literal as a receiver",
+      "tags": [
+        "lists",
+        "sugar"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "Ann",
+            "mom": {
+              "name": "Mia"
+            },
+            "dad": {
+              "name": "Dan"
+            },
+            "siblings": [
+              {
+                "name": "Bo"
+              },
+              {
+                "name": "Cy"
+              }
+            ],
+            "tags": [
+              "x",
+              "y"
+            ],
+            "aliases": [
+              "z"
+            ]
+          },
+          {
+            "name": "Eve",
+            "mom": {
+              "name": "Mo"
+            },
+            "siblings": [],
+            "tags": "x",
+            "aliases": []
+          }
+        ]
+      },
+      "query": "people { name, parents: [mom, dad] { name } }",
+      "expect": {
+        "result": [
+          {
+            "name": "Ann",
+            "parents": [
+              {
+                "name": "Mia"
+              },
+              {
+                "name": "Dan"
+              }
+            ]
+          },
+          {
+            "name": "Eve",
+            "parents": [
+              {
+                "name": "Mo"
+              },
+              {}
+            ]
+          }
+        ]
+      },
+      "notes": "A list literal keeps an absent element, so Eve's missing `dad` is a row with nothing in it (`{}`). `(mom, dad) { name }` skips it."
+    },
+    {
+      "name": "a list literal in a where leaf",
+      "tags": [
+        "lists",
+        "where"
+      ],
+      "roots": {
+        "people": [
+          {
+            "name": "Ann",
+            "mom": {
+              "name": "Mia"
+            },
+            "dad": {
+              "name": "Dan"
+            },
+            "siblings": [
+              {
+                "name": "Bo"
+              },
+              {
+                "name": "Cy"
+              }
+            ],
+            "tags": [
+              "x",
+              "y"
+            ],
+            "aliases": [
+              "z"
+            ]
+          },
+          {
+            "name": "Eve",
+            "mom": {
+              "name": "Mo"
+            },
+            "siblings": [],
+            "tags": "x",
+            "aliases": []
+          }
+        ]
+      },
+      "query": "people count { where [mom, dad] count { where name ~ \"^M\" } == 1 }",
+      "expect": {
+        "result": 2
+      }
+    },
+    {
+      "name": "a bracket after a list literal is the bracket suffix",
+      "notes": "A `[` that begins a value is a list literal; a `[` after a value is an index or a filter (GRAMMAR §4), as in JavaScript.",
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { i: [10, 20, 30][1], f: [10, 20, 30][$it > 15] }",
+      "expect": {
+        "result": [
+          {
+            "i": 20,
+            "f": 20
+          }
+        ]
+      },
+      "tags": [
+        "lists"
+      ]
+    },
+    {
+      "name": "a dereference of a list literal lifts pointwise",
+      "refs": {
+        "/a": {
+          "t": 1
+        },
+        "/b": {
+          "t": 2
+        }
+      },
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { v: @[\"/a\", \"/b\"] { t } }",
+      "expect": {
+        "result": [
+          {
+            "v": [
+              {
+                "t": 1
+              },
+              {
+                "t": 2
+              }
+            ]
+          }
+        ]
+      },
+      "tags": [
+        "lists"
+      ]
+    },
+    {
+      "name": "a list literal needs its closing bracket",
+      "tags": [
+        "lists",
+        "errors"
+      ],
+      "query": "r { v: [1, 2 }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "expected ']' to close the list"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a lone comma is not an element",
+      "tags": [
+        "lists",
+        "errors"
+      ],
+      "query": "r { v: [,] }",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "expected a value"
+          ]
+        }
+      }
+    },
+    {
+      "name": "AST: a list node and its canonical print",
+      "tags": [
+        "lists",
+        "ast"
+      ],
+      "query": "v: [a, 1, [b]] from r",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "v",
+              "expr": {
+                "kind": "list",
+                "items": [
+                  {
+                    "kind": "ident",
+                    "name": "a"
+                  },
+                  {
+                    "kind": "lit",
+                    "value": 1
+                  },
+                  {
+                    "kind": "list",
+                    "items": [
+                      {
+                        "kind": "ident",
+                        "name": "b"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    }
+  ]
+}

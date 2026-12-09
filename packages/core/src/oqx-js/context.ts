@@ -1372,8 +1372,13 @@ export function makeStoreContext(store: Store, repoId: string, opts: StoreContex
       // handle is lazy (a PropSourceRef, not a plain object), so materialize its
       // property bag as entries here; any other argument falls through to the
       // oqx builtin.
-      if (name === "entries" && (args[0] as PropSourceRef | undefined)?.[PROP_SOURCE]) {
-        return { handled: true, value: sourceEntries(args[0] as PropSourceRef) };
+      // `keys(…)` (oqx 0.35) and `size(…)` read the same bag: its keys, its
+      // key count — never the handle's own fields (the Rust host hands the bag
+      // over as a plain object, so both engines answer alike).
+      if ((args[0] as PropSourceRef | undefined)?.[PROP_SOURCE]) {
+        if (name === "entries") return { handled: true, value: sourceEntries(args[0] as PropSourceRef) };
+        if (name === "keys") return { handled: true, value: (sourceEntries(args[0] as PropSourceRef) as { key: string }[]).map((e) => e.key) };
+        if (name === "size") return { handled: true, value: sourceEntries(args[0] as PropSourceRef).length };
       }
       if (name === "refs") return { handled: true, value: refs(args[0]) };
       // `date(x)` / `dur(x)` (spec/surface §1.3 "Dates and durations", 4.8):

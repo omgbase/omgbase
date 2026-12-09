@@ -51,7 +51,8 @@ guess the default of.
 | `logical` | `&&`, `||` in value position | expressions |
 | `in` | membership | expressions |
 | `range` | `lo..hi`, `lo...hi`, `..hi`, `lo..` | expressions |
-| `tuple` | `(e1, e2, …)` — two or more expressions, a value and a receiver (since 0.20) | expressions |
+| `tuple` | a list expression `(e1, e2, …)` / `(e,)` — one or more expressions, each treated as a list and concatenated; a value and a receiver (since 0.20; one element since 0.35) | expressions |
+| `list` | a list literal `[e1, e2, …]` — zero or more expressions, each one element as written; a value and a receiver (since 0.35) | expressions |
 | `template` | `` `text ${expr} text` `` — a template literal: text parts and interpolated expressions, a string value (since 0.21) | expressions |
 | ~~`aggregate`~~ | **retired in 0.29.** `count($rows)`, `sum(e)` are ordinary `call` nodes — the reduction names are reserved (GRAMMAR §1) but carry no node of their own. Through 0.28 a free call by one of those names parsed to `aggregate` wherever it was written, with `arg: Expr \| null` and a `distinct` flag | — |
 
@@ -127,7 +128,8 @@ as their source words (`"=="`, `"&&"`, `"collect"`).
 | `logical` | `op: "&&" \| "\|\|"`; `left: Expr`; `right: Expr` |
 | `in` | `left: Expr`; `right: Expr` |
 | `range` | `lo: Expr \| null`; `hi: Expr \| null`; `exclusiveEnd: boolean` |
-| `tuple` | `items: Expr[]` (≥ 2) |
+| `tuple` | `items: Expr[]` (≥ 1; one item only from `(e,)`) |
+| `list` | `items: Expr[]` (≥ 0) |
 | `template` | `parts: (string \| Expr)[]` — **strictly alternating**: a text part, an interpolation, a text part, … — so the list has odd length (≥ 1) and begins and ends with a text part, which may be `""` (`` `${a}` `` is `["", a, ""]`, `` `${a}${b}` `` is `["", a, "", b, ""]`, `` `hi` `` is `["hi"]`, `` `` `` is `[""]`). A text part is a **plain JSON string**, not a node (no `kind`, no span), holding the **decoded** text (GRAMMAR §1 escapes resolved, newlines verbatim); an interpolation is any `Expr` (a nested `template` or a value-position `op` included) |
 | ~~`aggregate`~~ | **retired in 0.29** — a reduction is a `call` with its `name` and one `args` entry. A consumer of a 0.24–0.28 tree maps `{ kind: "aggregate", name, arg, distinct }` to `{ kind: "call", name, args: [arg] }`, with `arg: null` (the bare `count()`) becoming `count($rows)` and `distinct: true` becoming a `distinct` on the argument collection |
 
@@ -158,7 +160,7 @@ Shape rules the parser guarantees (and `cases/ast.json`, `cases/group-by.json` p
   on a directive (`jobs[0].pay`) is a `field` whose expression contains the
   `op`. An unaliased `field` keys by the last segment of the navigation under
   any `required`, `present` or `deref` (`name!` → `name`, `name?` → `name`, `jobs[0].pay` → `pay`, `@customer` → `customer`, `@(meta.owner)` → `owner`; since 0.31), and a `lookup` keys by its `name` (`$it["my-property"]` → `my-property`, `prefs["theme"]!` → `theme`; since 0.32) — the one case where an item's `name` need not be an identifier. Parentheses around
-  one expression leave no node; around two or more they are a `tuple`.
+  one expression with no comma leave no node; with a comma after the first expression (`(a, b)`, `(a,)`) they are a `tuple`; a trailing comma leaves no trace (`(a, b,)` ≡ `(a, b)`, `[a,]` ≡ `[a]`).
 - Key lookup (0.32): `x["k"]` and `x['k']` are one tree; `a["b"]["c"]` is a
   `lookup` whose `recv` is a `lookup`, `a["b"].c` a `member` over one,
   `a[0]["k"]` a `lookup` over the `first` op, `a["k"][0]` the `first` op whose
@@ -251,7 +253,7 @@ last:
   `unary` nodes of `is x` span `is x`; the `collect` op of `x { … }` spans `x`
   through `}` as a written directive would;
 - `outer`: the carets (or the `N^`) through the name; `lit`: a string's quotes
-  inclusive; `binding`: its `${n}` marker; `tuple`: its parentheses inclusive;
+  inclusive; `binding`: its `${n}` marker; `tuple`: its parentheses inclusive; `list`: its brackets inclusive;
   `template`: its backticks inclusive, while each interpolated expression spans
   itself (not its `${` `}`), and a text part has no span;
 - a **parenthesized operand** takes the span of its parentheses (`(a + 1) > 2`:
@@ -507,7 +509,7 @@ whether `as` was, and the name is what the later clauses read; since 0.25);
 aliased** as select items are (`group by city: city, lo: age`), then `having`
 (since 0.24); a reduction as the ordinary call it is (`count($rows)`,
 `sum(pay)`), a value-position `count` directive as `$rows count { where
-checked }`; a tuple with its parentheses `(a, b)`; an empty
+checked }`; a tuple with its parentheses `(a, b)`, one item with its comma `(a,)`; a list literal with its brackets `[a, b]`, no trailing comma; an empty
 block as `{ }`; the logical connectives as the **words**
 `and` / `or` (since 0.18; `&&` / `||` parse to the same nodes and the JSON
 `op` stays `"&&"` / `"||"`), the prefix negation as `!`; a **template literal
@@ -529,7 +531,7 @@ parenthesized: `(a ~ b) == true`). A **dereference** (since 0.31) prints as
 `@` followed by its operand with nothing between them, the operand written
 bare when it is one of the primary operand forms — a string literal, a
 template literal, a bare name, an outer reference, a binding (in
-`printTemplate`), a tuple (which carries its own parentheses) or another
+`printTemplate`), a tuple or a list (which carry their own delimiters) or another
 `deref` — and **in parentheses otherwise** (`@(a.b)`, `@(f(x))`, `@(a or b)`,
 `@(x!)`, `@(5)`, `@(jobs first)`); a `deref` is a primary, so a suffix follows
 it bare (`@customer.name`, `@jobs { name: name }`, `@x!`). A **key lookup**
@@ -551,7 +553,7 @@ of `docs["d_14"] { }` and the printer, which sees only the tree, writes
 round-trip law holds because both spellings are one tree.
 
 Form: every query whose source can head a block — a bare name, an outer
-reference, a binding, a tuple, a dereference (0.31), or a postfix chain headed
+reference, a binding, a tuple, a list (0.35), a dereference (0.31), or a postfix chain headed
 by a name, an outer reference, a binding, a dereference or a free call (navigation, key lookups, calls, `!`, a directive: the
 receivers of GRAMMAR §5 and §4) — prints collection-scoped, `S [<consumer>]
 [distinct] { … }` (since 0.26). A source that cannot head a block — a literal,
@@ -616,4 +618,5 @@ document says which `major.minor` produced it.
 | 0.32 | Added (minor): the `lookup` expression node (`recv`, `name`) — `x["name"]`, a bracket whose whole content is one string literal — traversed through `recv`, read by `references` as a segment of its chain, substituted into by `resolveAliases` like any expression, printed `recv["name"]`. Through 0.31 that text parsed to the predicate bracket's `first` op over an always-true `where`. A `field` item's `name` may now be a string that is not an identifier (a `lookup`'s key); the printer writes such an item without an alias. A bracket holding one template literal is now a parse error (reserved). Nothing renamed or removed; a reader of an older minor may meet the new kind. |
 | 0.33 | No node or field added, renamed or removed. A whole query that is a receiver chain ending in a key lookup, with nothing after it, now parses — to the tree of the same receiver with the empty block (`x["k"]` ≡ `x["k"] { }`: `source` the `lookup`, `consumer` `collect`, every clause empty); through 0.32 it was a parse error. The canonical print of that tree is unchanged (`x["k"] { }`). |
 | 0.34 | No node or field added, renamed or removed, and no change to parsing or printing. A semantic change only: a record that carries its own `$key` member is known by it wherever it is later a row (SEMANTICS §16). |
+| 0.35 | Added (minor): the `list` expression node (`items: Expr[]`, ≥ 0) — a list literal `[e1, e2, …]` — traversed, resolved and printed like `tuple`. `tuple` may now hold **one** item (`(a,)`), which the printer writes with its comma. No field renamed or removed. A semantic change too: `in` is collection membership only and a list expression drops a `null` term (SEMANTICS §3b, §9). |
 | 0.29 | **Removed (major): the `aggregate` node.** A reduction is an ordinary `call` (`count($rows)`, `sum(e)`), so `name`/`arg`/`distinct` are gone and a reduction traverses and prints through `args`. The group scope gained the per-row list read for a non-key bare name, and `rows` became the intrinsic **`$rows`**, total (`[$it]` when ungrouped). A consumer of a 0.24–0.28 tree maps `aggregate` → `call` as the field table says. |

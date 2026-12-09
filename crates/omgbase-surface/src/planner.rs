@@ -296,7 +296,7 @@ fn expr_may_raise(e: &Expr, target: Target, root: bool) -> bool {
             lo.as_deref().is_some_and(again) || hi.as_deref().is_some_and(again)
         }
         // A tuple (oqx 0.20) is never pushed down; it raises iff an element does.
-        Expr::Tuple { items, .. } => items.iter().any(again),
+        Expr::Tuple { items, .. } | Expr::List { items, .. } => items.iter().any(again),
         // A template literal (oqx 0.21) is never pushed down; interpolating a
         // list or a record is an eval error only the data decides, so with any
         // interpolation it may raise.

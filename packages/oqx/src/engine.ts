@@ -1142,21 +1142,24 @@ export class InMemoryEngine implements Engine {
         e.lo == null ? null : this.evalExpr(e.lo, scope),
         e.hi == null ? null : this.evalExpr(e.hi, scope),
         e.exclusiveEnd);
-      // A tuple (SEMANTICS §3b): the elements in order, concatenated with ONE
-      // level of flattening — a collection contributes its items, anything else
-      // itself; an absent (`undefined`) element contributes nothing, a `null`
-      // one `null`; duplicates are kept.
+      // A list expression (SEMANTICS §3b, 0.35): each element's value treated
+      // as a list (`list(x)`) and the lists concatenated in order — a
+      // collection contributes its items, absent (`null` or missing) nothing,
+      // anything else itself; duplicates are kept.
       case "tuple": {
         const out: unknown[] = [];
         for (const item of e.items) {
           const v = this.evalExpr(item, scope);
-          if (v === undefined) continue;
+          if (v == null) continue;
           if (Array.isArray(v)) out.push(...v);
           else if (v !== null && typeof v === "object" && !isEntry(v) && !isRange(v) && Symbol.iterator in v) out.push(...(v as Iterable<unknown>));
           else out.push(v);
         }
         return out;
       }
+      // A list literal (SEMANTICS §3c, 0.35): one element per expression, in
+      // order, each value as it is — nothing flattened, absent kept (`null`).
+      case "list": return e.items.map((item) => this.evalExpr(item, scope) ?? null);
       // A template literal (SEMANTICS §7b): the text parts verbatim and each
       // interpolated value's string form (§7), concatenated. Every interpolation
       // is evaluated, in order; a list, a record or a range is an eval error (it
@@ -1429,7 +1432,7 @@ function exprHasRecur(e: Expr): boolean {
     case "unary": case "required": case "present": case "deref": return exprHasRecur(e.expr);
     case "binary": case "logical": case "in": return exprHasRecur(e.left) || exprHasRecur(e.right);
     case "range": return (e.lo != null && exprHasRecur(e.lo)) || (e.hi != null && exprHasRecur(e.hi));
-    case "tuple": return e.items.some(exprHasRecur);
+    case "tuple": case "list": return e.items.some(exprHasRecur);
     case "template": return e.parts.some((p) => typeof p !== "string" && exprHasRecur(p));
     default: return false;
   }

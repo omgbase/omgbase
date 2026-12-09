@@ -3126,6 +3126,57 @@
         "cursor": null,
         "consumer": "collect"
       }
+    },
+    {
+      "name": "list-literal-membership",
+      "notes": "OQX 0.35 (surface 6.18): `[…]` is a list literal; `in` is membership in it. Through 6.17 this was the bracket-list parse error with a `fix`.",
+      "query": "docs { _path where stage in [\"nigredo\", \"albedo\"] }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/processes/calcination.md"
+          },
+          {
+            "_id": "d_9",
+            "_path": "/processes/dissolution.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "list-literal-one-member",
+      "notes": "A one-element list literal is a list (a one-element `( )` is grouping): only an equal value matches.",
+      "query": "docs { _path where stage in [\"nigredo\"] }",
+      "expect": {
+        "hits": [
+          {
+            "_id": "d_7",
+            "_path": "/processes/calcination.md"
+          },
+          {
+            "_id": "d_9",
+            "_path": "/processes/dissolution.md"
+          }
+        ],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
+    },
+    {
+      "name": "in-over-a-scalar-property-is-equality",
+      "notes": "OQX 0.35: `in` is collection membership only; a scalar haystack is one element, so this is `stage == \"nigr\"` (never a substring test) and matches nothing.",
+      "query": "docs { _path where \"nigr\" in stage }",
+      "expect": {
+        "hits": [],
+        "truncated": false,
+        "cursor": null,
+        "consumer": "collect"
+      }
     }
   ]
 }

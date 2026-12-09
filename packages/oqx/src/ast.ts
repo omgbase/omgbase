@@ -112,11 +112,17 @@ export type Expr =
   // (`..5` / `5..`); `exclusiveEnd` distinguishes `1...5` from `1..5`. Evaluates
   // to a runtime range value (see semantics.makeRange); primarily the RHS of `in`.
   | { kind: "range"; span: Span; lo: Expr | null; hi: Expr | null; exclusiveEnd: boolean }
-  // A tuple `(e1, e2, …)` (since 0.20): two or more expressions whose values
-  // concatenate with one level of flattening (SEMANTICS §3b) — a value and a
-  // receiver (`(a, b) { … }`, `follow (a, b) { depth 2 }`). One expression in
-  // parentheses is grouping and leaves no node.
+  // A list expression `(e1, e2, …)` / `(e,)` (the node keeps its 0.20 name,
+  // `tuple`): one or more expressions, a comma after the first, each value
+  // treated as a list (`list(x)`) and the lists concatenated (SEMANTICS §3b,
+  // since 0.35) — a value and a receiver (`(a, b) { … }`, `follow (a, b) {
+  // depth 2 }`). One expression in parentheses with no comma is grouping and
+  // leaves no node.
   | { kind: "tuple"; span: Span; items: Expr[] }
+  // A list literal `[e1, e2, …]` (since 0.35): zero or more expressions, each
+  // value one element as written — nothing flattened, absent kept
+  // (SEMANTICS §3c). A value and a receiver (`[a, b] { … }`).
+  | { kind: "list"; span: Span; items: Expr[] }
   // A template literal `` `text ${expr} text` `` (since 0.21): `parts` alternates
   // strictly — text, interpolation, text, … — so it always has an odd length and
   // begins and ends with a (possibly empty) text part; the text is decoded (the
@@ -304,7 +310,7 @@ export type AstKind = AstNode["kind"];
 
 /** The expression kinds (`Expr["kind"]`), for `isExpr`. */
 const EXPR_KINDS: ReadonlySet<string> = new Set([
-  "lit", "ident", "outer", "binding", "member", "lookup", "call", "unary", "required", "present", "deref", "binary", "logical", "in", "range", "tuple", "template",
+  "lit", "ident", "outer", "binding", "member", "lookup", "call", "unary", "required", "present", "deref", "binary", "logical", "in", "range", "tuple", "list", "template",
 ]);
 
 /** Whether a node is a scalar `Expr` (an `op` in expression position is not: it

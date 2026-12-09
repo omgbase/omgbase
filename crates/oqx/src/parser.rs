@@ -82,8 +82,11 @@
 //! `where`. Any body that has a `follow` may carry `frontier P` too, marking its
 //! seeds (read in the seed's scope, like `where`).
 //!
-//! Tuples (0.20): `(e1, e2, …)` with two or more elements is a `Tuple` node — a
-//! value and a receiver; one expression in parentheses stays grouping.
+//! List expressions (0.20): `(e1, e2, …)` / `(e,)` (one element and a trailing
+//! comma since 0.35) is a `Tuple` node — a value and a receiver; one expression
+//! in parentheses with no comma stays grouping. List literals (0.35): `[e1, e2,
+//! …]` (zero or more, trailing comma allowed) where a value or a receiver
+//! BEGINS is a `List` node; a `[` after a value is still the bracket suffix.
 //!
 //! Grouping (0.24): `group by <key>, …` and `having <pred>` sit after `follow`
 //! in the clause order; a key is shaped like a select item (an expression key
@@ -1260,7 +1263,9 @@ impl Parser {
                 again(right)
             }
             Expr::Range { lo, hi, .. } => [lo, hi].into_iter().flatten().try_for_each(|b| again(b)),
-            Expr::Tuple { items, .. } => items.iter().try_for_each(again),
+            Expr::Tuple { items, .. } | Expr::List { items, .. } => {
+                items.iter().try_for_each(again)
+            }
             Expr::Template { parts, .. } => template_exprs(parts).try_for_each(again),
             Expr::Op(op) => again(&op.receiver),
         }
@@ -1646,12 +1651,15 @@ impl Parser {
         if self.at(TokType::Binding) {
             return Ok(binding_node(&self.next()));
         }
+        if self.at(TokType::LBracket) {
+            return self.parse_list_literal();
+        }
         if self.at(TokType::LParen) {
             if let Some(t) = self.try_tuple()? {
                 return Ok(t);
             }
             return self.fail(
-                "expected a collection navigation (a property/relation name) or a tuple `(a, b)`",
+                "expected a collection navigation (a property/relation name), a list expression `(a, b)` or a list `[a, b]`",
             );
         }
         if self.at(TokType::At) {
@@ -1981,10 +1989,16 @@ impl Parser {
                 break;
             }
         }
-        if self.at(TokType::LParen) {
-            // A tuple (0.20) is a value, not a group: the receiver of a consumer
-            // test (`(a, b) exists { }`) or a scalar operand (`(a, b).size() > 1`).
-            if let Some(tuple) = self.try_tuple()? {
+        if self.at(TokType::LParen) || self.at(TokType::LBracket) {
+            // A list expression (0.20) or a list literal (0.35) is a value, not
+            // a group: the receiver of a consumer test (`(a, b) exists { }`) or
+            // a scalar operand (`(a, b).size() > 1`, `[a, b].size() > 1`).
+            let tuple = if self.at(TokType::LBracket) {
+                Some(self.parse_list_literal()?)
+            } else {
+                self.try_tuple()?
+            };
+            if let Some(tuple) = tuple {
                 if let Some(op) = self.at_block() {
                     let op = self.parse_consumer_block(tuple, op, true, false)?;
                     let op = self.finish_where_op(op)?;
@@ -2220,6 +2234,8 @@ impl Parser {
         let mut scope_err: Option<OqxError> = None;
         let receiver = if self.at(TokType::Binding) {
             binding_node(&self.next())
+        } else if self.at(TokType::LBracket) {
+            self.parse_list_literal()?
         } else if self.at(TokType::LParen) {
             // A tuple receiver, `(a, b) { … }`; a single parenthesized expression
             // is grouping and never a receiver.
@@ -2299,10 +2315,12 @@ impl Parser {
         self.at_consumer_block()
     }
 
-    // A tuple `(e1, e2, …)` at the cursor's `(` (0.20): two or more
-    // comma-separated expressions. A single parenthesized expression is
-    // grouping, not a tuple — the cursor is rewound and `None` returned (also
-    // on a parse error, so the caller's own reading reports its own error).
+    // A list expression `(e1, e2, …)` / `(e,)` at the cursor's `(` (0.20; the
+    // one-element form and a trailing comma since 0.35): one or more
+    // expressions with a comma after the first. A single parenthesized
+    // expression with no comma is grouping, not a list expression — the cursor
+    // is rewound and `None` returned (also on a parse error, so the caller's
+    // own reading reports its own error).
     fn try_tuple(&mut self) -> Result<Option<Expr>> {
         let save = self.pos;
         let lparen = self.next().pos; // '('
@@ -2313,6 +2331,9 @@ impl Parser {
             }
             while self.at(TokType::Comma) {
                 self.next();
+                if self.at(TokType::RParen) {
+                    break;
+                }
                 items.push(self.parse_value_expr()?);
             }
             if !self.at(TokType::RParen) {
@@ -2336,6 +2357,29 @@ impl Parser {
             }
             Err(e) => Err(e),
         }
+    }
+
+    // A list literal `[e1, e2, …]` at the cursor's `[` (0.35): zero or more
+    // comma-separated expressions, a trailing comma allowed. Only where a value
+    // or a receiver BEGINS — a `[` after a value is the bracket suffix.
+    fn parse_list_literal(&mut self) -> Result<Expr> {
+        let lbracket = self.next().pos; // '['
+        let mut items = Vec::new();
+        while !self.at(TokType::RBracket) {
+            items.push(self.parse_value_expr()?);
+            if !self.at(TokType::Comma) {
+                break;
+            }
+            self.next();
+        }
+        if !self.at(TokType::RBracket) {
+            return self.fail("expected ']' to close the list");
+        }
+        self.next();
+        Ok(Expr::List {
+            items,
+            span: Span::new(lbracket, self.end()),
+        })
     }
 
     // The cursor is at a consumer word that opens a VALUE-position block —
@@ -3075,7 +3119,7 @@ impl Parser {
     // spelling. Every suffix (`.name`, `!`, `[…]`, a block) is read by the
     // caller, AFTER the node.
     fn parse_deref(&mut self) -> Result<Expr> {
-        const TAKES: &str = "`@` takes a string, a template literal, a name, an outer reference, a binding, a parenthesized expression or a tuple (`@\"/a.md\"`, `@customer`, `@^owner`, `@(customer.path)`)";
+        const TAKES: &str = "`@` takes a string, a template literal, a name, an outer reference, a binding, a parenthesized expression, a list expression or a list (`@\"/a.md\"`, `@customer`, `@^owner`, `@(customer.path)`)";
         let at = self.next(); // '@'
         let t = self.peek().clone();
         if t.kind == TokType::Eof {
@@ -3118,6 +3162,7 @@ impl Parser {
             | TokType::TmplStart
             | TokType::Binding
             | TokType::LParen
+            | TokType::LBracket
             | TokType::Caret => self.parse_primary()?,
             TokType::Number if self.at_absolute_ref() => self.parse_primary()?,
             _ => {
@@ -3200,14 +3245,19 @@ impl Parser {
             }
             TokType::TmplStart => self.parse_template_literal(),
             TokType::At => self.parse_deref(),
+            TokType::LBracket => self.parse_list_literal(),
             TokType::LParen => {
                 self.next();
                 let e = self.parse_value_expr()?;
                 if self.at(TokType::Comma) {
-                    // A tuple `(e1, e2, …)` (0.20): two or more elements.
+                    // A list expression `(e1, e2, …)` / `(e,)` (0.20; one
+                    // element and a trailing comma since 0.35).
                     let mut items = vec![e];
                     while self.at(TokType::Comma) {
                         self.next();
+                        if self.at(TokType::RParen) {
+                            break;
+                        }
                         items.push(self.parse_value_expr()?);
                     }
                     if !self.at(TokType::RParen) {
@@ -3348,7 +3398,7 @@ fn expr_reads_rows(e: &Expr) -> bool {
             .into_iter()
             .flatten()
             .any(expr_reads_rows),
-        Expr::Tuple { items, .. } => items.iter().any(expr_reads_rows),
+        Expr::Tuple { items, .. } | Expr::List { items, .. } => items.iter().any(expr_reads_rows),
         Expr::Template { parts, .. } => template_exprs(parts).any(expr_reads_rows),
         Expr::Op(op) => expr_reads_rows(&op.receiver),
     }
@@ -3381,7 +3431,9 @@ fn where_idents<'a>(w: &'a Where, out: &mut Vec<&'a Expr>) {
                 .into_iter()
                 .flatten()
                 .for_each(|b| walk(b, out)),
-            Expr::Tuple { items, .. } => items.iter().for_each(|x| walk(x, out)),
+            Expr::Tuple { items, .. } | Expr::List { items, .. } => {
+                items.iter().for_each(|x| walk(x, out))
+            }
             Expr::Template { parts, .. } => template_exprs(parts).for_each(|x| walk(x, out)),
             Expr::Op(op) => walk(&op.receiver, out),
         }

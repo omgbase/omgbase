@@ -161,7 +161,7 @@
         "tuples",
         "absent"
       ],
-      "notes": "Absent (a missing property, `undefined`) adds no element; see the next case for a `null`.",
+      "notes": "Absent (a missing property) adds no element; since 0.35 a `null` adds none either (the next case).",
       "roots": {
         "r": [
           {
@@ -183,12 +183,12 @@
       }
     },
     {
-      "name": "a null element is kept",
+      "name": "a null term adds nothing, like a missing one",
       "tags": [
         "tuples",
         "absent"
       ],
-      "notes": "The one place the two spellings of absent differ (SEMANTICS §3b): a literal `null` and a property holding `null` are elements; a missing property is not.",
+      "notes": "Since 0.35 each term is treated as a list (`list(x)`), and absent, `null` or missing, is the empty list. Write `[null]` for a list that holds null.",
       "roots": {
         "r": [
           {
@@ -197,14 +197,12 @@
           }
         ]
       },
-      "query": "v: (a, null, n) from r",
+      "query": "v: (a, null, n, nope) from r",
       "expect": {
         "result": [
           {
             "v": [
-              1,
-              null,
-              null
+              1
             ]
           }
         ]
@@ -840,6 +838,285 @@
           "groupBy": null,
           "having": null,
           "frontier": null,
+          "distinct": false,
+          "values": false,
+          "limit": null,
+          "offset": null
+        }
+      }
+    },
+    {
+      "name": "(a,) is the one-element list expression",
+      "tags": [
+        "tuples"
+      ],
+      "notes": "The comma after one expression makes a list expression (0.35): a scalar becomes `[a]`, a list stays itself, absent becomes `[]`.",
+      "roots": {
+        "r": [
+          {
+            "a": 1,
+            "xs": [
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      "query": "r { s: (a,), l: (xs,), n: (nope,), z: (null,) }",
+      "expect": {
+        "result": [
+          {
+            "s": [
+              1
+            ],
+            "l": [
+              1,
+              2
+            ],
+            "n": [],
+            "z": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "each term is treated as a list and the lists concatenated",
+      "tags": [
+        "tuples"
+      ],
+      "notes": "A list literal term contributes its elements; a list nested inside it stays a list (one level).",
+      "roots": {
+        "r": [
+          {}
+        ]
+      },
+      "query": "r { v: (1, [2, 3], 4), w: ([1], [], [[2]]) }",
+      "expect": {
+        "result": [
+          {
+            "v": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "w": [
+              1,
+              [
+                2
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a trailing comma is allowed",
+      "tags": [
+        "tuples",
+        "lists"
+      ],
+      "roots": {
+        "r": [
+          {
+            "a": 1,
+            "b": 2
+          }
+        ]
+      },
+      "query": "r { v: (a, b,), w: [a, b,] }",
+      "expect": {
+        "result": [
+          {
+            "v": [
+              1,
+              2
+            ],
+            "w": [
+              1,
+              2
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "(a,) as a receiver",
+      "tags": [
+        "tuples",
+        "sugar"
+      ],
+      "notes": "`(mom,)` is the one-row collection `[mom]`, so the block collects a list.",
+      "roots": {
+        "people": [
+          {
+            "name": "Ann",
+            "mom": {
+              "name": "Mia"
+            },
+            "dad": {
+              "name": "Dan"
+            },
+            "siblings": [
+              {
+                "name": "Bo"
+              },
+              {
+                "name": "Cy"
+              }
+            ],
+            "tags": [
+              "x",
+              "y"
+            ],
+            "aliases": [
+              "z"
+            ]
+          },
+          {
+            "name": "Eve",
+            "mom": {
+              "name": "Mo"
+            },
+            "siblings": [],
+            "tags": "x",
+            "aliases": []
+          }
+        ]
+      },
+      "query": "people { name, kin: (mom,) { name } }",
+      "expect": {
+        "result": [
+          {
+            "name": "Ann",
+            "kin": [
+              {
+                "name": "Mia"
+              }
+            ]
+          },
+          {
+            "name": "Eve",
+            "kin": [
+              {
+                "name": "Mo"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a scalar-or-list property as a list",
+      "tags": [
+        "tuples",
+        "membership"
+      ],
+      "notes": "`tags` is a list on one row and a scalar on the other; `(tags,)` and `in` both treat it as a list.",
+      "roots": {
+        "people": [
+          {
+            "name": "Ann",
+            "mom": {
+              "name": "Mia"
+            },
+            "dad": {
+              "name": "Dan"
+            },
+            "siblings": [
+              {
+                "name": "Bo"
+              },
+              {
+                "name": "Cy"
+              }
+            ],
+            "tags": [
+              "x",
+              "y"
+            ],
+            "aliases": [
+              "z"
+            ]
+          },
+          {
+            "name": "Eve",
+            "mom": {
+              "name": "Mo"
+            },
+            "siblings": [],
+            "tags": "x",
+            "aliases": []
+          }
+        ]
+      },
+      "query": "people { name where \"x\" in (tags,) }",
+      "expect": {
+        "result": [
+          {
+            "name": "Ann"
+          },
+          {
+            "name": "Eve"
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty parentheses are not a list",
+      "tags": [
+        "tuples",
+        "errors"
+      ],
+      "query": "v: () from r",
+      "expect": {
+        "error": {
+          "stage": "parse",
+          "includes": [
+            "expected a value"
+          ]
+        }
+      }
+    },
+    {
+      "name": "AST: a one-element list expression prints with its comma",
+      "tags": [
+        "tuples",
+        "ast"
+      ],
+      "query": "v: (a,) from r",
+      "expect": {
+        "ast": {
+          "kind": "query",
+          "source": {
+            "kind": "ident",
+            "name": "r"
+          },
+          "from": [],
+          "where": null,
+          "select": [
+            {
+              "kind": "field",
+              "name": "v",
+              "expr": {
+                "kind": "tuple",
+                "items": [
+                  {
+                    "kind": "ident",
+                    "name": "a"
+                  }
+                ]
+              },
+              "lift": 0
+            }
+          ],
+          "orderBy": null,
+          "consumer": "collect",
+          "follow": null,
+          "frontier": null,
+          "flatten": [],
+          "groupBy": null,
+          "having": null,
           "distinct": false,
           "values": false,
           "limit": null,

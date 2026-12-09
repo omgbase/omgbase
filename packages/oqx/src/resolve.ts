@@ -306,7 +306,7 @@ function mapExpr(e: Expr, f: (e: Expr) => Expr | null): Expr {
       const hi = e.hi ? go(e.hi) : null;
       return lo === e.lo && hi === e.hi ? e : { ...e, lo, hi };
     }
-    case "tuple": {
+    case "tuple": case "list": {
       const items = mapSame(e.items, go);
       return items === e.items ? e : { ...e, items };
     }

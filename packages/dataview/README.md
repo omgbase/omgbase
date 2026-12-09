@@ -146,7 +146,7 @@ faithful:
 | `&` `\|` `!` (also `and` `or`) | `and` `or` `!` |
 | `+ - * / %` | the same — except on dates, below |
 | `"s"`, `'s'`, `1`, `1.5`, `true`, `null` | the same (strings double-quoted) |
-| `[a, b]` | the tuple `(a, b)`; `[a]` is `list(a)`; `[]` and `{…}` unsupported |
+| `[a, b]` | the OQX list literal `[a, b]` (any length, `[]` included; oqx 0.35); `{…}` unsupported |
 | `x[0]` | `x first { offset 0 }` (the canonical form of `x[0]`); `x["k"]` is `x.k`; negative or computed indexes unsupported |
 | `a.b` | `a.b` |
 | bare field `due` | `due` — the authored key, bare; nothing is reserved, so `title`, `tags`, `path`, `id` are the author's keys too (the engine's are `_title`, `_tags`, `_path`, `_id`). A key that itself begins with `_` is read through the merged authored view, `_data.<k>` (warned) |

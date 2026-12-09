@@ -122,10 +122,10 @@ top-level row's `$path`, and `1^tasks: text` the lift into the top-level row.
 `N ≥ currentDepth` is a parse error. [`absolute-refs`]
 
 **Properties are own properties** (portability). Every property read — a bare
-identifier, `.field`, `^field`, `has(x)`, `"k" in obj`, `entries(obj)`, a lift
+identifier, `.field`, `^field`, `has(x)`, `keys(obj)`, `entries(obj)`, a lift
 name, a named root, a builtin name — consults only the object's **own
 enumerable keys**. A host prototype chain is invisible: `has(toString)` is
-false on `{}`, `"constructor" in {}` is false, `x.constructor()` is an unknown
+false on `{}`, `keys(x)` of an empty object is `[]` (no `constructor`), `x.constructor()` is an unknown
 method, `from toString` is an unknown root. A plain object may of course own a
 key spelled `toString`, and then it is an ordinary property. An **array's** only
 properties are its integer indices (`"0"`, `"1"`, …); `xs.length` is absent —
@@ -174,20 +174,37 @@ relation is single may mark it so and get **absent** from a block over it
 instead of `[]`; the in-memory context cannot tell and yields `[]`. The fixtures
 assume the reference's rule. [`cardinality`, `consumers`, `entries`]
 
-## 3b. Tuples
+## 3b. List expressions
 
-`(e1, e2, …)` — two or more expressions in parentheses (GRAMMAR §4) — evaluates
-its elements in source order and **concatenates them with one level of
-flattening**: an element that is a collection contributes its items; a row,
-object or scalar contributes itself; an **absent** element (a missing property,
-JavaScript `undefined`, Rust `Undefined`) contributes nothing; a `null` element
-(the literal, or a property holding `null`) contributes `null`; duplicates are
-kept. This is the one place the two spellings of absent (§1) are told apart. A
-nested tuple is a collection and flattens one level like any other
-(`(a, (b, c))` is `[a, b…, c…]` with the inner already flat). The result is a
-collection: a tuple is a value (`size((a, b))`, `"x" in (tags, aliases)`) and a
-receiver (`(mom, dad, siblings) { name values }`, `follow (before, after) { depth
-2 }` — one destination over the union, §20). [`tuples`]
+A **list expression** — `(e1, e2, …)` or `(e,)`, a comma after the first
+expression in parentheses (GRAMMAR §4; the AST node is `tuple`) — evaluates its
+elements in source order, **treats each value as a list** exactly as `list(x)`
+does (§11), and **concatenates** the lists: a collection contributes its items;
+**absent** (a missing property, `null`, JavaScript `undefined`, Rust
+`Undefined`) contributes nothing; any other value — a row, an object, a scalar,
+a range — contributes itself; duplicates are kept. So `(1, [2, 3], 4)` is
+`[1, 2, 3, 4]`, `(1, null)` is `[1]`, `(null,)` is `[]` and `(a,)` is `list(a)`.
+Only one level is unpacked: a list inside a collection term stays a list
+(`([1], [[2]])` is `[1, [2]]`), and a nested list expression is a collection
+like any other (`(a, (b, c))` is `[a, b…, c…]`). Through 0.34 a `null` term
+contributed `null` (the one place the two spellings of absent differed); since
+0.35 absent is one value here too. The result is a collection: a list
+expression is a value (`size((a, b))`, `"x" in (tags, aliases)`) and a receiver
+(`(mom, dad, siblings) { name values }`, `follow (before, after) { depth 2 }` —
+one destination over the concatenation, §20). [`tuples`]
+
+## 3c. List literals
+
+A **list literal** `[e1, e2, …]` (GRAMMAR §4, since 0.35) evaluates its
+elements in source order and is the list of their values **as they are**: one
+element per expression, nothing flattened, nothing dropped — an absent element
+is kept (and is `null` in a result). So `[]` is the empty list, `[xs, ys]` has
+two elements whatever they hold, and `[a, nope]` has two (`[1, null]`). It is a
+value and a receiver like any collection (`[mom, dad] { name }` yields a row
+for each element, an absent one included). Contrast the list expression (§3b):
+`"x" in [tags, aliases]` compares `"x"` against the two lists (as `includes`
+does in JavaScript and `in` in Python), while `"x" in (tags, aliases)` is
+membership in either collection. [`list-literals`]
 
 ## 4. Truthiness
 
@@ -379,17 +396,20 @@ so `false && foo()` is `false` even though `foo` is unknown. [`projection`,
 
 ## 9. Membership (`in`)
 
-`x in H` depends on the haystack `H`:
+`x in H` is **collection membership** (since 0.35): `H` is treated as a list
+exactly as `list(H)` does (§11) — a collection is itself, **absent** (`null` or
+missing) is the empty list, and **any other value is one element**, a string,
+a number, a boolean and an object included — and `x in H` is true iff some
+element `== x` (§5: strict and typed; an absent `x` matches a `null` element).
+A **range** is the one other haystack: `x in lo..hi` is coverage (§10).
 
-- a **range** → coverage (§10);
-- an **array** → some element `== x` (strict equality; absent matches a `null`
-  element);
-- a **string** → substring test against `x`'s string form (§7); the empty
-  string is a substring of every string; an absent `x` is never a substring;
-- an **object** → `x`'s string form is one of its **own** keys (§2; a key whose
-  value is `null` still counts; `"toString" in {}` is false); an absent `x` is
-  never a key, not even one spelled `"null"` or `"undefined"`;
-- absent or any other value → false. [`membership`]
+So `"hello" in "hello"` is true and `"ell" in "hello"` false, `1 in "1"` is
+false, `"k" in obj` compares `"k"` with the object (false), `x in null` is
+`x in []` (false for every `x`, `null` included), and `null in [1, null]` is
+true. Through 0.34 a string haystack was a substring test and an object
+haystack a test of its own keys; write `s.contains(v)` or `s ~ v` for a
+substring and `"k" in keys(obj)` (or `has(obj["k"])`, which is false for a key
+holding `null`) for a key. [`membership`]
 
 ## 10. Ranges
 
@@ -417,7 +437,8 @@ Free functions:
 
 | Function | Result |
 | --- | --- |
-| `list(x)` | absent → `[]`; an array → itself; anything else → `[x]` (an object is one element, not iterated) |
+| `list(x)` | absent → `[]`; an array → itself; anything else → `[x]` (an object is one element, not iterated) — the rule a list expression (§3b) and `in` (§9) apply |
+| `keys(x)` | an object's **own** keys (§2) as strings, in insertion order (a key holding `null` included; an entry is the object `{ key, value }`, so `["key", "value"]`, as `size` counts it); anything else → `[]` (since 0.35) |
 | `size(x)` | string → **code-point** count (`size("😀")` is 1); array → length; object → own-key count; absent or any scalar → `0` |
 | `has(x)` | `true` iff `x` is not absent (`has(0)`, `has("")`, `has(false)` are true; `has(toString)` on `{}` is false, §2) |
 | `range(s)` | §10 |
@@ -861,7 +882,7 @@ recurs within one step is kept once, at its first position, and the destination
 that reached it first governs the occurrence (its `frontier`, below). A row with
 no successors is a leaf.
 
-- A **plain destination** (`children`, `doc.out`, `entries(kids)`, a tuple
+- A **plain destination** (`children`, `doc.out`, `entries(kids)`, a list expression
   `(before, after)` — one destination over the union of its elements, §3b) is
   read in the row's own scope, like a body-level `from`; its rows are known by
   the host's identity.
@@ -1264,7 +1285,7 @@ address means, through one optional member of the data-context seam — the
    member**, handed to the host as one value. The results are not recursed
    into and **not flattened** — an address that resolves to a collection
    contributes that collection as one member (`@("/a", "/b")` over two
-   collections is a list of two lists; a tuple, §3b, would flatten them).
+   collections is a list of two lists; a list expression, §3b, would concatenate them).
 5. **Any other value is handed to the host once**; the result is the host's
    answer, absent when it finds nothing.
 6. **The host contract.** Given one present, non-list value, the resolver

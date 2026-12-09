@@ -2876,19 +2876,13 @@ with the list split; since 4.11 a stringified JSON array that is not all
 strings, with the parsed array), since 5.0 the **bare engine-field argument**
 (`{ id }` / `{ path }` / `{ ids }` → the same call with `_id` / `_path` /
 `_ids`, §4 "Arguments"; `reads::bare-id-argument-has-fix`) and, since 4.11,
-**the bracket list**: OQX
-has no list literal — a tuple is the collection (`spec/oqx` SEMANTICS §3b),
-so `_id in ["a", "b"]`, the SQL habit, is the parser's error `unexpected '['
-— expected a value (at offset N)`. When the source at `N` opens a bracketed
-comma list of **literals** closed by `]` — two or more members, each a string
-in either quote, a number, `true`, `false` or `null`, nothing nested — the
-message gains `; a list is written as a tuple: (…)` and the error carries
-`fix`: the same request (every argument as given — `limit`, `bare`, `repo`
-…) with that `[…]` rewritten to `(…)`, the members verbatim. Both `query`
-(`query-errors::bracket-list-*`) and a selector (`spec/mutate` §8, the `select:
-` prefix; `effects::select-bracket-list-is-a-tuple`) compose it; an identifier
-member, a nested bracket, one member (a grouping, not a tuple) or an unclosed
-list is the parser's error as it stands. It is built from the call and what
+**the bracket list** (4.11 through 6.17; retired in 6.18): through `spec/oqx`
+0.34 `_id in ["a", "b"]` was a parse error that gained `; a list is written as
+a tuple: (…)` and a `fix` rewriting `[…]` to `(…)`. Since OQX 0.35 `[…]` is a
+list literal (`spec/oqx` SEMANTICS §3c) and parses, so the rule never fires
+and both engines dropped it; an unclosed list is the parser's error
+(`expected ']' to close the list`, `query-errors::bracket-unclosed-list`) with no
+`fix`. Every other `fix` above is built from the call and what
 the engine saw —
 never a prose template — and both engines compose the same bytes (§6 pins
 it as a data field wherever `data` is recorded; since 4.5 a
@@ -3893,6 +3887,22 @@ both and runs both harnesses.
   reader filters an interval; the fixture stays as the pin.)
 
 ## Decisions
+
+- 2026-12-09, surface 6.18 (`spec/oqx` 0.35, `spec/mutate` 4.11): **lists
+  and collection membership.** OQX 0.35 adds the list literal `[a, b]`, the
+  one-element list expression `(a,)`, and makes `x in y` collection
+  membership only (a string or object haystack is one element; `keys(x)` is
+  the new key list). The surface binds the language as it stands, so every
+  read tool gets it unchanged; two surface rules follow. (1) The bracket-list
+  `fix` of §4 "Error data" (4.11) is retired: a bracket list parses, so
+  `query-errors::bracket-list-*` (seven cases) are gone and
+  `query-errors::bracket-unclosed-list` pins the one bracket error left, with
+  no `fix`; `query-docs::list-literal-*` pin the lists working. (2) The
+  `query_syntax` card teaches `[…]` and `(a,)`, the membership rule and
+  `keys(x)`, and corrects the truthiness note (`[]` and `{}` have been falsy
+  since OQX 0.30). A tool's behavior on a query that used to be an error
+  changed, and `in` over a string or object changed meaning: a minor (the
+  language's breaking change is `spec/oqx`'s).
 
 - 2026-12-02, surface 6.17 (`spec/graph` 3.5, `spec/mutate` 4.6): **a
   reference in a data fence is a link** (§1.6). The graph layer asserts an

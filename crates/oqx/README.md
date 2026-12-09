@@ -245,6 +245,17 @@ function sees only addresses). `run_query_with` / `execute_with` are
 that holds a dereference (`plan::has_deref`), so it is always answered in memory
 under the fallback context, which has the resolver.
 
+## Lists and membership (0.35)
+
+`[a, b]` is a list literal: one element per expression, as written, nothing
+flattened, absent kept (`Value::Null`); `[]` is the empty list (`Expr::List`).
+`(a, b)` and `(a,)` are list expressions (`Expr::Tuple`): each term treated as
+a list (`list(x)`: absent, `Null` included, is empty) and the lists
+concatenated. `x in y` is collection membership: some element of `list(y)`
+equals `x`, so a string, number or object haystack is one element (`"ell" in
+"hello"` is false; a substring is `.contains()` or `~`, a key `"k" in
+keys(obj)`). A range keeps its coverage meaning.
+
 ## Key lookup: `x["name"]`
 
 `x["name"]` (since 0.32, GRAMMAR §4, SEMANTICS §27) — a bracket holding exactly

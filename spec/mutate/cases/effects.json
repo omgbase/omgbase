@@ -24568,12 +24568,12 @@
       }
     },
     {
-      "name": "select-bracket-list-is-a-tuple",
-      "notes": "§11.8 static admission: a selector that fails to parse is `filter_invalid` with `hint: \"selection\"` and the parser's message under `select: `; since 3.5 (spec/surface 4.11) a bracketed comma list of literals — `id in [\"a\", \"b\"]`, the SQL habit; OQX's collection is the tuple — gains the tuple hint and a `fix`: the same request with `[…]` rewritten to `(…)`. No store is read.",
+      "name": "select-unclosed-list-has-no-fix",
+      "notes": "§11.8 static admission: a selector that fails to parse is `filter_invalid` with `hint: \"selection\"` and the parser's message under `select: `. Since 4.11 (OQX 0.35) `[…]` is a list literal, so the 3.5 bracket-list `fix` is retired and the one bracket error left, an unclosed list, carries no `fix`. No store is read.",
       "steps": [
         {
           "plan_effects": {
-            "select": "from docs where stage in [\"nigredo\", \"albedo\"]",
+            "select": "from docs where stage in [\"nigredo\", \"albedo\"",
             "effects": [
               {
                 "op": "set",
@@ -24588,8 +24588,7 @@
         "steps": [
           {
             "error": {
-              "code": "filter_invalid",
-              "fix": "{\"effects\":[{\"field\":\"_frontmatter.rolled_up\",\"op\":\"set\",\"value\":true}],\"select\":\"from docs where stage in (\\\"nigredo\\\", \\\"albedo\\\")\"}"
+              "code": "filter_invalid"
             }
           }
         ],

@@ -5,7 +5,7 @@
   "fileTypes": [
     "oqx"
   ],
-  "version": "0.34",
+  "version": "0.35",
   "patterns": [
     {
       "include": "#expression"
@@ -363,7 +363,7 @@
     },
     "call-builtinFunction": {
       "comment": "call-builtinFunction",
-      "match": "((?:collect|entries|count|first|range|last|list|size|all|any|avg|has|max|min|sum)(?![A-Za-z0-9_$]))(?=[ \\t]*\\()",
+      "match": "((?:collect|entries|count|first|range|keys|last|list|size|all|any|avg|has|max|min|sum)(?![A-Za-z0-9_$]))(?=[ \\t]*\\()",
       "name": "support.function.builtin.oqx"
     },
     "call-hostFunction": {

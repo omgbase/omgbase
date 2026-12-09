@@ -28,11 +28,15 @@ test("ordering comparisons with an absent operand are false", () => {
   assert.equal(relate("<", "a", "b"), true);
 });
 
-test("membership: array / string / object", () => {
+test("membership: collections only — a scalar or object haystack is one element (0.35)", () => {
   assert.equal(membership(2, [1, 2, 3]), true);
-  assert.equal(membership("ell", "hello"), true);
-  assert.equal(membership("k", { k: 1 }), true);
+  assert.equal(membership("ell", "hello"), false);
+  assert.equal(membership("hello", "hello"), true);
+  assert.equal(membership("k", { k: 1 }), false);
+  assert.equal(membership(null, null), false);
+  assert.equal(membership(null, [1, null]), true);
   assert.equal(membership(9, [1, 2]), false);
+  assert.equal(membership(2, new Set([1, 2])), true);
 });
 
 test("range: makeRange / isRange and inclusive vs exclusive coverage", () => {

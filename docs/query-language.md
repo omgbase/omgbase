@@ -509,10 +509,10 @@ data reaches a link, so every field is an engine name and a bare name here is
   `_block._path`, `_block._doc_id` read the row's own columns; a `where` over
   `_block.<k>` pushes down as a probe by `_block_id`.
   `text()`/`semantic()` are unavailable (links carry no text/embedding).
-- There is no list literal: a membership test over several values is a tuple,
-  `_id in ("b_1", "b_2")`. The SQL spelling `_id in ["b_1", "b_2"]` is a parse
-  error whose message ends `; a list is written as a tuple: (…)` and whose
-  `data.fix` is the same call with `[…]` rewritten to `(…)` (surface 4.11).
+- A membership test over several values is a list literal (spec/oqx 0.35),
+  `_id in ["b_1", "b_2"]`, or a list expression, `_id in ("b_1", "b_2")`. (From
+  surface 4.11 through 6.17 the bracket spelling was a parse error carrying a
+  `fix` that rewrote it to parentheses; since 6.18 it parses.)
 
 ### `revisions`
 History as rows (spec/surface 4.7) — one row per stored revision of every
@@ -606,8 +606,11 @@ arithmetic and general `in` are supported.]**
   treats `matches` — never pushed to SQL (no `regexp` UDF), evaluated in memory
   as a residual, and a predicate holding one declines the pushdown of its
   siblings because an invalid pattern must raise.
-- `x in y`: array → typed membership (`"5" in [5]` is false); string → substring;
-  object → key existence; **range → interval coverage** (§3.5).
+- `x in y` (spec/oqx 0.35): **collection membership** — some element of
+  `list(y)` equals `x` (typed: `"5" in [5]` is false). A string, number or
+  object `y` is one element, so `"ell" in "hello"` is false (a substring is
+  `.contains()` or `~`) and `"k" in obj` is false (a key is `"k" in keys(obj)`);
+  `x in null` is false; **range → interval coverage** (§3.5).
 
 ### 3.5 Ranges
 A Ruby-style range is a value, used most often as the right side of `in`:
@@ -639,7 +642,8 @@ parser** (the AST, `print`, the planner and the optimizer see the explicit form)
 | Written | Means |
 | --- | --- |
 | `_nodes { _kind == "md:task" }` | `_nodes collect { where _kind == "md:task" }` — a receiver block without a consumer is `collect`; a block whose *leading* expression is syntactically a predicate (a comparison, `in`, `&&`/`||`, a prefix `!`/`is`/`not`, an infix `is`, a call, a literal, a binding, a parenthesized expression, a consumer test, a bracket chain or `x!` — anything but a bare name, a dotted path or a `^`-lift) is `where`-first. `_nodes { _name }` still projects; `_nodes { is checked }` is the bare-field filter; `{ _name where _kind == "md:task" }` keeps the keyword. Wherever a value stands (spec/oqx 0.20), call arguments included (`size(_children { is checked })`), and after any `follow` destination: `follow _children { depth 2 }` and `follow refs(before) { depth 2 }` are that destination's block. `x distinct { … }` is `x collect distinct { … }`. |
-| `(a, b)` | a tuple (spec/oqx 0.20): two or more expressions, concatenated one level flat — a value (`size((tags, aliases))`, `"x" in (tags, aliases)`) and a receiver (`(mom, dad) { _title }`, `follow (before, after) { depth 2 }`); one parenthesized expression is grouping. |
+| `(a, b)`, `(a,)` | a list expression (spec/oqx 0.20; `(a,)` since 0.35): each term treated as a list (`list(x)`; absent, `null` included, is empty) and the lists concatenated — a value (`size((tags, aliases))`, `"x" in (tags, aliases)`, `"x" in (tags,)` for a key that is a scalar on some docs and a list on others) and a receiver (`(mom, dad) { _title }`, `follow (before, after) { depth 2 }`); one parenthesized expression with no comma is grouping. |
+| `[a, b]`, `[]` | a list literal (spec/oqx 0.35): one element per expression, as written — nothing flattened, absent kept (`_path in ["/a.md", "/b.md"]`). `"x" in [tags, aliases]` compares `"x"` with the two lists; use `(tags, aliases)` for "in either". A `[` after a value is still the index/filter bracket. |
 | `refs(x)[0]`, `refs(x)[${i}]` | `refs(x) first { offset 0 }` — positional (an integer literal or a binding; out of range ⇒ absent); `refs(x)[0]._title` navigates the row |
 | `^docs[_path == ^company]` | `^docs first { where _path == ^company }` — the first match or absent |
 | `@company`, `@"/a.md"`, `@(meta.owner)` | not sugar — the dereference operator (0.31; §5 `@x`): the row the value refers to, absent when nothing is there; `@company._title` is `(@company)._title`. The join `^docs[_path == ^company]` reads the same document |

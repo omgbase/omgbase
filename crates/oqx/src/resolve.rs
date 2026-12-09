@@ -688,6 +688,16 @@ where
                 span,
             }
         }
+        Expr::List { items, span } => {
+            let mut mapped = Vec::with_capacity(items.len());
+            for x in items {
+                mapped.push(*go(Box::new(x))?);
+            }
+            Expr::List {
+                items: mapped,
+                span,
+            }
+        }
         Expr::Template { parts, span } => {
             let mut mapped = Vec::with_capacity(parts.len());
             for p in parts {
@@ -760,7 +770,9 @@ fn alias_refs(it: &SelectItem, index: &HashMap<&str, usize>) -> Vec<String> {
                     visit(b, own, index, out);
                 }
             }
-            Expr::Tuple { items, .. } => items.iter().for_each(|x| visit(x, own, index, out)),
+            Expr::Tuple { items, .. } | Expr::List { items, .. } => {
+                items.iter().for_each(|x| visit(x, own, index, out))
+            }
             Expr::Template { parts, .. } => {
                 template_exprs(parts).for_each(|x| visit(x, own, index, out))
             }

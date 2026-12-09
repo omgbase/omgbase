@@ -27,7 +27,7 @@ Tokens:
 | number | `digits [ "." digits ] [ ("e"\|"E") ["+"\|"-"] digits ]`. A `.` is a decimal point only when a digit follows, so `1..5` lexes as `1`, `..`, `5` and `1.5..2` as `1.5`, `..`, `2`. A **malformed number is a lex error** whose message names `malformed number`: a trailing decimal point (`1.`, `1.x`), an exponent without digits (`1e`, `1e+`), and a leading-dot numeral (`.5` — write `0.5`; `xs.0` is the same error, since a property name cannot be a digit and there is no index access) [`errors-lex`, `lexing`]. A digits-only number **immediately** followed by `^` (no whitespace) heads an absolute scope reference (`0^docs`, §4; since 0.18) |
 | string | `"…"` or `'…'`, the two quotes interchangeable. Escapes: `\n` `\t` `\r` `\0` and `\<c>` for any other character `<c>` itself (`\"`, `\'`, `\\`). An unterminated string is a lex error |
 | template literal | `` `…` `` — a backtick-delimited string with **interpolations** `${expr}` (since 0.21, §4). The text between the backticks and the interpolations is decoded with the **same escapes as a string** (`\n` `\t` `\r` `\0`, `\<c>` for any other `<c>` itself), so `` \` `` keeps a backtick, `\$` a dollar that no longer opens an interpolation (`\${` is text), `\\` a backslash; **newlines are kept verbatim** (a literal may span lines). A `$` not followed by `{`, a `{` or `}` outside an interpolation, and quotes are ordinary text. An interpolation holds one full value expression — braces inside it are balanced, so it may hold a `{ … }` block or another template literal — and is lexed as ordinary source until the `}` that closes it. An unterminated literal (`unterminated template literal at N`) and an unterminated interpolation (`unterminated ${…} interpolation …`) are lex errors; an empty interpolation `${}` is a parse error naming its offset |
-| punctuation | `(` `)` `{` `}` `[` `]` `,` `:` `.` `^` — `[`/`]` since 0.17 (brackets, §4; a bracket holding one string literal is a key lookup since 0.32, which is how a property whose name is not an identifier — `my-property` is a subtraction — is named: `$it["my-property"]`; since 0.33 a chain ending in one is a whole query, §2); `^` is the outer-reference / lift marker, relative (`^^name`) or, after an integer, absolute (`0^name`, §4) |
+| punctuation | `(` `)` `{` `}` `[` `]` `,` `:` `.` `^` — `[`/`]` since 0.17 (brackets, §4; where a value begins, a list literal since 0.35; a bracket holding one string literal is a key lookup since 0.32, which is how a property whose name is not an identifier — `my-property` is a subtraction — is named: `$it["my-property"]`; since 0.33 a chain ending in one is a whole query, §2); `^` is the outer-reference / lift marker, relative (`^^name`) or, after an integer, absolute (`0^name`, §4) |
 | range | `..` (inclusive) and `...` (exclusive high end), scanned before `.` |
 | operator | `==` `!=` `<=` `>=` `<` `>` `&&` `\|\|` `!` `?` `+` `-` `*` `/` `%` and the regex operators `~` `~*` `!~` `!~*` (since 0.22, §4) — scanned **longest first**, so each is one token: `!=` is one token, so `a! == b` (a required value compared) needs the space (`a!==b` lexes as `a`, `!=`, `=`); `!~` and `!~*` win over `!`, so `name!~"B"` is `name !~ "B"` and not a required `name!` (write `name! ~ "B"` for that); `~*` wins over `~`, so `x~*y` is `x ~* y`, while `*` alone is still multiplication (`x*y`) [`regex-operators`]. `?` (since 0.30) competes with nothing — it was a lex error through 0.29, so no existing text changes meaning |
 | binding | a `${…}` interpolation of the tagged-template form; index `n` names the n-th bound value |
@@ -155,7 +155,7 @@ last step is the suffix; `@"/a.md"` alone and a parenthesized `(docs)["a"]` are
 not receiver chains), and a token after the lookup that is not a block, a
 consumer word or a suffix keeps its error (`docs["a"] 1`) [`key-lookup`]. The receiver is a §5 receiver — a bare name, a
 dotted navigation (`cfg.items { … }`), a free-function call (`entries(cfg) { …
-}`), a binding, a tuple, a dereference (`@"/sales/x.md".leads { where … }`,
+}`), a binding, a list expression, a list literal (since 0.35), a dereference (`@"/sales/x.md".leads { where … }`,
 since 0.31) — or a postfix chain headed by one (`modules[id == "x"]
 { name }` reads the one row the lookup yields). A literal cannot head a body
 (`"abc" { }` is `` `"abc"` is a literal, not a collection ``).
@@ -248,7 +248,7 @@ from where frontier depth follow flatten group by having order by limit offset`.
   navigation it resolves (since 0.31): `{ @customer }`, `{ @customer.name }` and
   `{ @(meta.owner) }` are projections, keyed as §3 `select` says, while a
   dereference of anything else (`{ @"/a.md" }`, `{ @(a, b) }`) is a predicate
-  like the literal or tuple it holds. A **key lookup** is a navigation step
+  like the literal or list it holds. A **key lookup** is a navigation step
   (since 0.32): `{ $it["my-property"] }` and `{ meta["created-by"].name }` are
   projections, while one over anything that is not a navigation
   (`{ jobs[0]["k"] }`) is a predicate, as `{ jobs[0].pay }` is. A bare name stays a projection
@@ -294,7 +294,7 @@ scoperef   = "^" { "^" }                                  ; relative: one scope 
   the navigation it resolves — `@customer` is `customer`, `@(meta.owner)` is
   `owner`, `@customer.name` is `name` as any navigation is — and the same rule
   names a `group by` key and a `flatten` (`flatten @jobs` binds `jobs`); a
-  dereference of a literal, a template, a binding or a tuple has no key and
+  dereference of a literal, a template, a binding, a list expression or a list literal has no key and
   needs an alias. A **key lookup** (since 0.32, §4) is keyed by its key, as a
   navigation is by its last segment: `$it["my-property"]` projects
   `my-property`, `prefs["theme"]` projects `theme`, `meta["created-by"].name`
@@ -439,7 +439,7 @@ destination    = receiver                                                   ; a 
 ```
 
 `follow` is a clause when an identifier, a binding, a scope reference (`^`,
-`0^`), a tuple's `(` or a dereference's `@` (since 0.31) follows the word; otherwise it is a field name (`select
+`0^`), a list expression's `(` or a dereference's `@` (since 0.31) follows the word; otherwise it is a field name (`select
 follow from r`). After `follow`, **`distinct` is a keyword**: `follow distinct
 <relation>` sets the flag, and `follow distinct {` or `follow distinct` at the
 end of the input is a parse error `` expected a relation after `follow
@@ -448,7 +448,7 @@ distinct` ``. A relation literally named `distinct` is therefore not supported.
 **Destinations** (since 0.14) are one or more, comma-separated; the walk is
 their union (SEMANTICS §20). A **plain destination** is a relation **of the
 current row** — a receiver (§5): a dotted name, a free-function call
-(`entries(kids)`), a binding, a tuple `(before, after)` (one destination over
+(`entries(kids)`), a binding, a list expression `(before, after)` (one destination over
 the union of its elements, §4), or a dereference (`follow @next` walks to what
 each row's `next` refers to, since 0.31). An outer reference with no block (`follow ^rel`,
 `follow children, ^others`) is a parse error — `` `follow` takes a relation of
@@ -513,7 +513,7 @@ expression (`select as from r` is a field).
   navigation — a bare name, a dotted path, an outer reference, under any `!` —
   which binds its **last segment** (`flatten tags` rebinds `tags` to each
   element; `flatten meta.tags` binds `tags`), the rule of a select item and a
-  group key. Any other expression — a call, a tuple, a block, arithmetic — is
+  group key. Any other expression — a call, a list, a block, arithmetic — is
   the parse error `` `flatten size(tags)` needs a name (`flatten size(tags) as
   <name>`) — only a plain navigation names itself by its last segment ``.
   After `as` the token must be an identifier (`expected a name after `as``);
@@ -628,7 +628,7 @@ grammar; the collection before a body is a receiver (§5), not a value. Preceden
 | mul | `* / %` | left-assoc |
 | unary | `!` `-` `is` `not` | prefix, right-assoc (`--5`); `!` has this same precedence in `where` (§3). `is x` ≡ `!!x`, `not x` ≡ `!x` — pure sugar, desugared in the parser (since 0.17) |
 | postfix | `.name` `x["name"]` `.name(args)` `name(args)` `x!` `x?` `x[…]` `x <consumer> { … }` `x { … }` `x distinct { … }` | navigation, a **key lookup** (`x["name"]`, since 0.32, below), method call, free-function call (a **reduction** call when the name is one of `count sum min max avg collect first last any all` — ordinary calls since 0.29, below), the required operator, the **present** operator (`x?`, since 0.30, below), a bracket lookup, a value-position directive (`collect`/`first`/`single`, and since 0.24 `count`; the bare brace is the implicit `collect`, since 0.20 in every value position) — left to right, tightest of all: `refs(c)[0]!.name` requires the lookup, `refs(c)[0].name!` the name |
-| primary | literal, template literal, identifier, `^…name`, `N^name`, binding, `( expr )`, `( expr, expr, … )`, `@operand` | `@operand` is a **dereference** (below; since 0.31): the sigil binds to the primary it is affixed to, tighter than every suffix; `N^name` is the absolute spelling of an outer reference (below; since 0.18); two or more comma-separated expressions in parentheses are a **tuple** (below; since 0.20), one is grouping; a template literal `` `…${expr}…` `` is a string value (below; since 0.21) |
+| primary | literal, template literal, identifier, `^…name`, `N^name`, binding, `( expr )`, `( expr, … )`, `( expr, )`, `[ expr, … ]`, `@operand` | `@operand` is a **dereference** (below; since 0.31): the sigil binds to the primary it is affixed to, tighter than every suffix; `N^name` is the absolute spelling of an outer reference (below; since 0.18); expressions in parentheses with a comma after the first are a **list expression** (below; since 0.20, the one-element `(e,)` since 0.35), one with no comma is grouping; expressions in brackets are a **list literal** (below; since 0.35); a template literal `` `…${expr}…` `` is a string value (below; since 0.21) |
 
 ```
 expr     = or
@@ -665,12 +665,14 @@ primary  = number | string | "true" | "false" | "null"
                                                      ; `N^name` the scope at depth N (below)
          | binding
          | "(" expr ")"                              ; grouping — no node
-         | "(" expr "," expr { "," expr } ")"        ; a tuple (0.20)
+         | "(" expr "," [ expr { "," expr } [ "," ] ] ")"   ; a list expression (0.20; `(e,)` and a trailing comma 0.35)
+         | "[" [ expr { "," expr } [ "," ] ] "]"     ; a list literal (0.35)
          | deref                                     ; a dereference (0.31)
 deref    = "@" operand                               ; AFFIXED: no whitespace or comment between them
 operand  = string | template | ident | scoperef ident | binding
          | "(" expr ")"                              ; any expression, grouped — no node
-         | "(" expr "," expr { "," expr } ")"        ; a tuple
+         | "(" expr "," [ expr { "," expr } [ "," ] ] ")"   ; a list expression
+         | "[" [ expr { "," expr } [ "," ] ] "]"     ; a list literal
          | deref                                     ; `@@x` resolves twice
 args     = [ expr { "," expr } ]
 template = "`" { text | "${" expr "}" } "`"          ; text: any run of characters other than "`" and "${",
@@ -685,8 +687,8 @@ not begin a value, so `where age in 18.. order by name` parses as intended and
 (`a range needs at least one bound`) rather than a range up to `order`.
 [`ranges`, `where`]
 
-There is no array or object literal; bound values (bindings), named roots and
-tuples are how collections enter a query.
+There is no object literal. Collections enter a query through bound values
+(bindings), named roots, list expressions and (since 0.35) list literals.
 
 ### Reductions (since 0.24; ordinary collection functions since 0.29)
 
@@ -753,10 +755,11 @@ and an `@` with nothing after it is `` expected an operand after `@` ``.
 
 **The operand is a primary** — a string, a template literal, a bare name, an
 outer reference (`@^owner`, `@0^owner`), a binding, a parenthesized expression,
-a tuple, or another dereference (`@@x` resolves twice). A number and the
-literal words are not operands (`@5`, `@true`, `@null`: `` `@` takes a string,
-a template literal, a name, an outer reference, a binding, a parenthesized
-expression or a tuple ``), and neither is a keyword. A call is a head, not a
+a list expression, a list literal (since 0.35; `@["/a", "/b"]`), or another
+dereference (`@@x` resolves twice). A number and the literal words are not
+operands (`@5`, `@true`, `@null`: `` `@` takes a string, a template literal, a
+name, an outer reference, a binding, a parenthesized expression, a list
+expression or a list ``), and neither is a keyword. A call is a head, not a
 primary, so `@` never reaches across a call's parentheses: `@name(args)` is the
 parse error `` `@` binds to the name alone … write `@(name(args))` ``.
 
@@ -817,17 +820,31 @@ and an unaliased item needs an alias. The AST node is `template` (AST.md);
 `print` writes the literal back with the escapes it needs. [`template-literals`,
 `errors-eval`]
 
-### Tuples (since 0.20)
+### List expressions (since 0.20) and list literals (since 0.35)
 
-`(e1, e2, …)` with **two or more** comma-separated expressions is a tuple: a
-value — the elements' values concatenated with one level of flattening
-(SEMANTICS §3b) — and a receiver (§5): `(mom, dad, siblings) { name values }`,
-`"x" in (tags, aliases)`, `size((a, b))`, `follow (before, after) { depth 2 }`,
-`where (a, b) count { } == 2`, `where (tags, aliases).size() > 1`. One expression
-in parentheses is grouping and leaves no node (`(a)` is `a`, `size((xs))` is
-`size(xs)`). A tuple that is not closed is a parse error `` expected ')' to
-close the tuple ``. The AST node is `tuple` (AST.md); `print` keeps the
-parentheses. [`tuples`, `ast`]
+`(e1, e2, …)` — expressions in parentheses with a comma after the first — is a
+**list expression**: a value whose elements are each expression's value treated
+as a list, concatenated (SEMANTICS §3b), and a receiver (§5): `(mom, dad,
+siblings) { name values }`, `"x" in (tags, aliases)`, `size((a, b))`, `follow
+(before, after) { depth 2 }`, `where (a, b) count { } == 2`, `where (tags,
+aliases).size() > 1`. Since 0.35 the **one-element form** is `(e,)` (`"x" in
+(tags,)` reads a property that is a scalar on some rows and a list on others as
+a list) and a **trailing comma** is allowed (`(a, b,)`). One expression in
+parentheses with no comma is grouping and leaves no node (`(a)` is `a`,
+`size((xs))` is `size(xs)`); `()` is a parse error. A list expression that is not
+closed is a parse error `` expected ')' to close the tuple ``. The AST node keeps
+its 0.20 name, `tuple` (AST.md); `print` keeps the parentheses and writes the
+one-element form with its comma, `(a,)`. [`tuples`, `ast`]
+
+`[e1, e2, …]` where a value or a receiver **begins** is a **list literal**
+(since 0.35): zero or more comma-separated expressions, a trailing comma
+allowed, one element per expression as written — nothing flattened, an absent
+element kept (SEMANTICS §3c): `[]`, `p in ["/a.md", "/b.md"]`, `[mom, dad] {
+name }`, `size([xs, ys])`. A `[` **after** a value is the bracket suffix (§4: an
+index, a filter or a key lookup), as in JavaScript, so `[10, 20, 30][1]` is
+`20`. A list literal that is not closed is a parse error `` expected ']' to
+close the list ``. The AST node is `list` (AST.md); `print` writes `[a, b]`.
+[`list-literals`, `ast`]
 
 ### Outer references: relative `^…name` and absolute `N^name` (since 0.18)
 
@@ -1005,14 +1022,15 @@ is deliberately narrower than an expression:
 ```
 receiver = binding
          | [ scoperef ] ident [ "(" args ")" ] { step }
-         | "(" expr "," expr { "," expr } ")"                  ; a tuple (0.20)
+         | "(" expr "," [ expr { "," expr } [ "," ] ] ")"     ; a list expression (0.20)
+         | "[" [ expr { "," expr } [ "," ] ] "]"              ; a list literal (0.35)
          | deref { step }                                      ; a dereference, navigated (0.31)
 step     = "." ident | keylookup                               ; a key lookup is a navigation step (0.32)
 ```
 
 That is: a binding; a dotted navigation whose head is a bare name, an outer
 reference (`^people`, `^^root.rel`, `0^people`, `0^$it.docs`), or a
-free-function call (`entries(prefs)`); a tuple (`(mom, dad) { name }`, §4); or
+free-function call (`entries(prefs)`); a list expression (`(mom, dad) { name }`, §4) or a list literal (`[mom, dad] { name }`, since 0.35); or
 a dereference, optionally navigated (`@jobs { … }`, `@"/a.md".leads count { … }`,
 `follow @next`, §4; since 0.31). A **key lookup** is a navigation step in any of
 them (since 0.32): `prefs["theme"] { c }`, `$it["line-items"] count { }`,
@@ -1040,7 +1058,7 @@ Every failure is an `OqxError` with a `stage`:
   duplicates, missing `where`, projection naming (unnamed and duplicate items),
   a comma after a where-first predicate, misplaced lifts, alias cycles and
   forward references, a `depth` clause outside a destination block or out of
-  range, a `frontier` clause in a body without a `follow`, an unclosed tuple,
+  range, a `frontier` clause in a body without a `follow`, an unclosed list expression or list literal,
   an empty `${}` interpolation or one holding more than one expression (since
   0.21), chained comparisons, a top-level
   `limit ^n`, an absolute reference to a scope that does not enclose the

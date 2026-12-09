@@ -464,7 +464,9 @@ pub fn expr_reads_scope_in(e: &Expr, at: usize, up_to: usize) -> bool {
                     .as_deref()
                     .is_some_and(|x| expr_reads_scope_in(x, at, up_to))
         }
-        Expr::Tuple { items, .. } => items.iter().any(|x| expr_reads_scope_in(x, at, up_to)),
+        Expr::Tuple { items, .. } | Expr::List { items, .. } => {
+            items.iter().any(|x| expr_reads_scope_in(x, at, up_to))
+        }
         Expr::Template { parts, .. } => {
             template_exprs(parts).any(|x| expr_reads_scope_in(x, at, up_to))
         }
@@ -595,7 +597,9 @@ pub fn expr_raise_free(e: &Expr, ctx: &RuleContext) -> bool {
             lo.as_deref().is_none_or(|x| expr_raise_free(x, ctx))
                 && hi.as_deref().is_none_or(|x| expr_raise_free(x, ctx))
         }
-        Expr::Tuple { items, .. } => items.iter().all(|x| expr_raise_free(x, ctx)),
+        Expr::Tuple { items, .. } | Expr::List { items, .. } => {
+            items.iter().all(|x| expr_raise_free(x, ctx))
+        }
         // A template literal raises on a list or record interpolation (§7b),
         // which only the data decides: with an interpolation it is never
         // raise-free.

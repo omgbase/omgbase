@@ -506,11 +506,17 @@ pub enum Expr {
         exclusive_end: bool,
         span: Span,
     },
-    /// A tuple `(e1, e2, …)` (since 0.20): two or more expressions whose values
-    /// concatenate with one level of flattening (SEMANTICS §3b) — a value and a
-    /// receiver (`(a, b) { … }`, `follow (a, b) { depth 2 }`). One expression in
-    /// parentheses is grouping and leaves no node.
+    /// A list expression `(e1, e2, …)` / `(e,)` (the node keeps its 0.20 name,
+    /// `tuple`): one or more expressions, a comma after the first, each value
+    /// treated as a list (`list(x)`) and the lists concatenated (SEMANTICS §3b,
+    /// since 0.35) — a value and a receiver (`(a, b) { … }`, `follow (a, b) {
+    /// depth 2 }`). One expression in parentheses with no comma is grouping and
+    /// leaves no node.
     Tuple { items: Vec<Expr>, span: Span },
+    /// A list literal `[e1, e2, …]` (since 0.35): zero or more expressions,
+    /// each value one element as written — nothing flattened, absent kept
+    /// (SEMANTICS §3c). A value and a receiver (`[a, b] { … }`).
+    List { items: Vec<Expr>, span: Span },
     /// A template literal `` `text ${expr} text` `` (since 0.21): `parts`
     /// alternates strictly — text, interpolation, text, … — so it always has an
     /// odd length and begins and ends with a (possibly empty) text part; the
@@ -555,6 +561,7 @@ impl Expr {
             | Expr::In { span, .. }
             | Expr::Range { span, .. }
             | Expr::Tuple { span, .. }
+            | Expr::List { span, .. }
             | Expr::Template { span, .. } => *span,
             Expr::Op(op) => op.span,
         }
@@ -585,6 +592,7 @@ impl Expr {
             | Expr::In { span, .. }
             | Expr::Range { span, .. }
             | Expr::Tuple { span, .. }
+            | Expr::List { span, .. }
             | Expr::Template { span, .. } => span,
             Expr::Op(op) => &mut op.span,
         }
@@ -610,6 +618,7 @@ impl Expr {
             Expr::In { .. } => "in",
             Expr::Range { .. } => "range",
             Expr::Tuple { .. } => "tuple",
+            Expr::List { .. } => "list",
             Expr::Template { .. } => "template",
         }
     }

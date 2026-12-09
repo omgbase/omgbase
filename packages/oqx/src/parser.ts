@@ -740,7 +740,7 @@ class Parser {
         if (e.lo) this.checkGroupExpr(e.lo, valid, where, inCall);
         if (e.hi) this.checkGroupExpr(e.hi, valid, where, inCall);
         return;
-      case "tuple": e.items.forEach((x) => this.checkGroupExpr(x, valid, where, inCall)); return;
+      case "tuple": case "list": e.items.forEach((x) => this.checkGroupExpr(x, valid, where, inCall)); return;
       case "template": e.parts.forEach((p) => { if (typeof p !== "string") this.checkGroupExpr(p, valid, where, inCall); }); return;
       case "op": this.checkGroupExpr(e.receiver, valid, where, inCall); return;
     }
@@ -962,10 +962,11 @@ class Parser {
   // call (`entries(prefs)`), so a computed collection can be consumed directly.
   private parseReceiver(): Expr {
     if (this.at("binding")) return this.bindingNode(this.next());
+    if (this.at("lbracket")) return this.parseListLiteral();
     if (this.at("lparen")) {
       const t = this.tryTuple();
       if (t) return t;
-      this.fail("expected a collection navigation (a property/relation name) or a tuple `(a, b)`");
+      this.fail("expected a collection navigation (a property/relation name), a list expression `(a, b)` or a list `[a, b]`");
     }
     if (this.at("at")) return this.parseDerefReceiver();
     const start = this.start();
@@ -1155,10 +1156,11 @@ class Parser {
       else if (this.at("kw", "is")) { const p = this.next().pos; notStarts.push(p, p); }
       else break;
     }
-    if (this.at("lparen")) {
-      // A tuple (0.20) is a value, not a group: the receiver of a consumer test
-      // (`(a, b) exists { }`) or a scalar operand (`(a, b).size() > 1`).
-      const tuple = this.tryTuple();
+    if (this.at("lparen") || this.at("lbracket")) {
+      // A list expression (0.20) or a list literal (0.35) is a value, not a
+      // group: the receiver of a consumer test (`(a, b) exists { }`) or a
+      // scalar operand (`(a, b).size() > 1`, `[a, b].size() > 1`).
+      const tuple = this.at("lbracket") ? this.parseListLiteral() : this.tryTuple();
       if (tuple) {
         if (this.atBlock()) return wrapNot(this.finishWhereOp(this.parseConsumerBlock(tuple, this.atBlock()!, true)), notStarts);
         let e = this.parsePostfix(tuple);
@@ -1280,6 +1282,7 @@ class Parser {
     // until the lookahead has decided.
     let scopeErr: OqxError | null = null;
     if (this.at("binding")) receiver = this.bindingNode(this.next());
+    else if (this.at("lbracket")) receiver = this.parseListLiteral();
     else if (this.at("lparen")) {
       // A tuple receiver, `(a, b) { … }`; a single parenthesized expression is
       // grouping and never a receiver.
@@ -1421,17 +1424,19 @@ class Parser {
     };
   }
 
-  // A tuple `(e1, e2, …)` at the cursor's `(` (0.20): two or more comma-separated
-  // expressions. A single parenthesized expression is grouping, not a tuple —
-  // the cursor is rewound and null returned (also on a parse error, so the
-  // caller's own reading reports its own error).
+  // A list expression `(e1, e2, …)` / `(e,)` at the cursor's `(` (0.20; the
+  // one-element form and a trailing comma since 0.35): one or more expressions
+  // with a comma after the first. A single parenthesized expression with no
+  // comma is grouping, not a list expression — the cursor is rewound and null
+  // returned (also on a parse error, so the caller's own reading reports its
+  // own error).
   private tryTuple(): Expr | null {
     const save = this.pos;
     const lparen = this.next().pos; // '('
     try {
       const items = [this.parseValueExpr()];
       if (!this.at("comma")) { this.pos = save; return null; }
-      while (this.at("comma")) { this.next(); items.push(this.parseValueExpr()); }
+      while (this.at("comma")) { this.next(); if (this.at("rparen")) break; items.push(this.parseValueExpr()); }
       if (!this.at("rparen")) this.fail("expected ')' to close the tuple");
       this.next();
       return { kind: "tuple", span: [lparen, this.end()], items };
@@ -1440,6 +1445,22 @@ class Parser {
       this.pos = save;
       return null;
     }
+  }
+
+  // A list literal `[e1, e2, …]` at the cursor's `[` (0.35): zero or more
+  // comma-separated expressions, a trailing comma allowed. Only where a value
+  // or a receiver BEGINS — a `[` after a value is the bracket suffix below.
+  private parseListLiteral(): Expr {
+    const lbracket = this.next().pos; // '['
+    const items: Expr[] = [];
+    while (!this.at("rbracket")) {
+      items.push(this.parseValueExpr());
+      if (!this.at("comma")) break;
+      this.next();
+    }
+    if (!this.at("rbracket")) this.fail("expected ']' to close the list");
+    this.next();
+    return { kind: "list", span: [lbracket, this.end()], items };
   }
 
   // A bracket suffix on `recv` (GRAMMAR §4): `[n]` / `[${…}]` is positional —
@@ -1738,13 +1759,15 @@ class Parser {
     if (t.type === "tmpl_start") return this.parseTemplateLiteral();
     if (t.type === "binding") { this.next(); return this.bindingNode(t); }
     if (t.type === "at") return this.parseDeref();
+    if (t.type === "lbracket") return this.parseListLiteral();
     if (t.type === "lparen") {
       this.next();
       const e = this.parseValueExpr();
       if (this.at("comma")) {
-        // A tuple `(e1, e2, …)` (0.20): two or more elements.
+        // A list expression `(e1, e2, …)` / `(e,)` (0.20; one element and a
+        // trailing comma since 0.35).
         const items = [e];
-        while (this.at("comma")) { this.next(); items.push(this.parseValueExpr()); }
+        while (this.at("comma")) { this.next(); if (this.at("rparen")) break; items.push(this.parseValueExpr()); }
         if (!this.at("rparen")) this.fail("expected ')' to close the tuple");
         this.next();
         return { kind: "tuple", span: [t.pos, this.end()], items };
@@ -1775,7 +1798,7 @@ class Parser {
   private parseDeref(): Expr {
     const at = this.next(); // '@'
     const t = this.peek();
-    const takes = "`@` takes a string, a template literal, a name, an outer reference, a binding, a parenthesized expression or a tuple (`@\"/a.md\"`, `@customer`, `@^owner`, `@(customer.path)`)";
+    const takes = "`@` takes a string, a template literal, a name, an outer reference, a binding, a parenthesized expression, a list expression or a list (`@\"/a.md\"`, `@customer`, `@^owner`, `@(customer.path)`)";
     if (t.type === "eof") this.failAt(at.pos, `expected an operand after \`@\` — ${takes}`);
     if (t.pos !== at.end) {
       this.failAt(at.pos, "`@` is affixed to its operand: no whitespace or comment may stand between `@` and what it dereferences (`@customer`, `@\"/a.md\"`, `@(customer.path)`)");
@@ -1789,7 +1812,7 @@ class Parser {
       }
       this.next();
       operand = { kind: "ident", span: [t.pos, t.end], name: t.value };
-    } else if (t.type === "string" || t.type === "tmpl_start" || t.type === "binding" || t.type === "lparen" || t.type === "caret" || this.atAbsoluteRef()) {
+    } else if (t.type === "string" || t.type === "tmpl_start" || t.type === "binding" || t.type === "lparen" || t.type === "lbracket" || t.type === "caret" || this.atAbsoluteRef()) {
       operand = this.parsePrimary();
     } else {
       this.failAt(at.pos, `${this.tokDesc()} cannot follow \`@\` — ${takes}`);
@@ -1898,7 +1921,7 @@ function exprReadsRows(e: Expr): boolean {
     case "unary": case "required": case "present": case "deref": return exprReadsRows(e.expr);
     case "binary": case "logical": case "in": return exprReadsRows(e.left) || exprReadsRows(e.right);
     case "range": return (e.lo !== null && exprReadsRows(e.lo)) || (e.hi !== null && exprReadsRows(e.hi));
-    case "tuple": return e.items.some(exprReadsRows);
+    case "tuple": case "list": return e.items.some(exprReadsRows);
     case "template": return e.parts.some((p) => typeof p !== "string" && exprReadsRows(p));
     case "op": return exprReadsRows(e.receiver);
   }
@@ -1915,7 +1938,7 @@ function whereIdents(w: Where, out: Expr[]): void {
       case "unary": case "required": case "present": case "deref": walk(e.expr); return;
       case "binary": case "logical": case "in": walk(e.left); walk(e.right); return;
       case "range": if (e.lo) walk(e.lo); if (e.hi) walk(e.hi); return;
-      case "tuple": e.items.forEach(walk); return;
+      case "tuple": case "list": e.items.forEach(walk); return;
       case "template": e.parts.forEach((p) => { if (typeof p !== "string") walk(p); }); return;
       case "op": walk(e.receiver); return;
     }

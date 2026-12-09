@@ -137,6 +137,7 @@ fn prec(e: &Expr) -> u8 {
         | Expr::Outer { .. }
         | Expr::Binding { .. }
         | Expr::Tuple { .. }
+        | Expr::List { .. }
         | Expr::Template { .. }
         | Expr::Deref { .. } => PRIMARY,
         Expr::Member { .. }
@@ -261,6 +262,7 @@ fn can_head_block(e: &Expr) -> bool {
         | Expr::Outer { .. }
         | Expr::Binding { .. }
         | Expr::Tuple { .. }
+        | Expr::List { .. }
         | Expr::Deref { .. } => true,
         Expr::Call { recv, .. } => recv.as_deref().is_none_or(chain_head),
         Expr::Member { recv, .. } | Expr::Lookup { recv, .. } => chain_head(recv),
@@ -273,7 +275,7 @@ fn can_head_block(e: &Expr) -> bool {
 /// The head of a postfix chain that may take a block: as [`can_head_block`], but
 /// a tuple is a receiver only on its own (`(a, b).x { … }` is not read as one).
 fn chain_head(e: &Expr) -> bool {
-    !matches!(e, Expr::Tuple { .. }) && can_head_block(e)
+    !matches!(e, Expr::Tuple { .. } | Expr::List { .. }) && can_head_block(e)
 }
 
 /// The text between a receiver and its block: ` ` for the bare-brace `collect`
@@ -633,11 +635,21 @@ fn expr(e: &Expr) -> Out {
             text(if *exclusive_end { "..." } else { ".." }),
             hi.as_deref().map_or_else(Vec::new, |h| operand(h, ADD)),
         ]),
-        // A tuple is self-delimiting; its elements are full expressions.
+        // A list expression and a list literal are self-delimiting; their
+        // elements are full expressions. A one-element list expression keeps
+        // its comma (`(a,)`), which is what tells it from grouping.
+        Expr::Tuple { items, .. } if items.len() == 1 => {
+            cat(vec![text("("), expr(&items[0]), text(",)")])
+        }
         Expr::Tuple { items, .. } => cat(vec![
             text("("),
             join(items.iter().map(expr).collect(), ", "),
             text(")"),
+        ]),
+        Expr::List { items, .. } => cat(vec![
+            text("["),
+            join(items.iter().map(expr).collect(), ", "),
+            text("]"),
         ]),
         // A template literal: its texts escaped for the backtick form, each
         // interpolation a full expression between `${` and `}`.
@@ -660,7 +672,7 @@ fn expr(e: &Expr) -> Out {
 // A child expression, parenthesized when its level is below `min`.
 // Whether `e` may stand bare after `@` (GRAMMAR §4 `operand`): a string
 // literal, a template literal, a bare name, an outer reference, a binding, a
-// tuple (self-delimiting) or another dereference. Everything else — a number
+// list expression or list literal (self-delimiting) or another dereference. Everything else — a number
 // or a literal word included — is written in parentheses.
 fn is_deref_operand(e: &Expr) -> bool {
     matches!(
@@ -672,6 +684,7 @@ fn is_deref_operand(e: &Expr) -> bool {
             | Expr::Outer { .. }
             | Expr::Binding { .. }
             | Expr::Tuple { .. }
+            | Expr::List { .. }
             | Expr::Template { .. }
             | Expr::Deref { .. }
     )

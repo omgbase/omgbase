@@ -380,19 +380,16 @@ pub fn arith(op: &str, a: &Value, b: &Value) -> Result<Value> {
 
 // ---- membership and ranges --------------------------------------------------
 
-/// `needle in haystack`: an absent haystack is false; a range routes to
-/// [`range_covers`]; an array holds `needle` if some element [`equals`] it; a
-/// string contains the needle's [`string_form`] as a substring; an object has
-/// it as an own key. An absent needle is never a substring or a key (not even
-/// one spelled `"null"` or `"undefined"`). Numbers and booleans hold nothing.
+/// `needle in haystack` (0.35: collection membership only): a range routes to
+/// [`range_covers`]; otherwise some element of [`to_list`]`(haystack)` — a
+/// collection is itself, absent is empty, any other value (a string, a
+/// number, an object) is one element — [`equals`] the needle. So
+/// `"ell" in "hello"` and `"k" in {k: 1}` are false; `null in [1, null]` is
+/// true (an absent needle equals an absent element).
 pub fn membership(needle: &Value, haystack: &Value) -> bool {
     match haystack {
-        Value::Undefined | Value::Null => false,
         Value::Range(r) => range_covers(r, needle),
-        Value::Array(xs) => xs.iter().any(|x| equals(x, needle)),
-        Value::Str(s) => string_form(needle).is_some_and(|n| s.contains(n.as_ref())),
-        Value::Object(o) => string_form(needle).is_some_and(|n| o.contains_key(&n)),
-        Value::Bool(_) | Value::Number(_) => false,
+        _ => to_list(haystack).iter().any(|x| equals(x, needle)),
     }
 }
 
@@ -586,6 +583,17 @@ impl From<Entry> for Value {
     }
 }
 
+/// `keys(x)` (0.35): an object's own keys in insertion order; anything else
+/// (absent, a scalar, a list, a range) has none. An entry here is its plain
+/// `{ key, value }` object, so it has the keys `key` and `value` (the
+/// reference's hidden entry tag is not modelled; see [`Entry::from_value_shape`]).
+pub fn keys_of(v: &Value) -> Vec<String> {
+    match v {
+        Value::Object(o) => o.keys().map(str::to_owned).collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// The entries of a value: object → its (key, value) pairs in insertion order,
 /// keys as strings; array → (index, element) with numeric indices; anything
 /// else (absent, scalars, ranges) → none.
@@ -607,7 +615,7 @@ pub fn entries_of(v: &Value) -> Vec<Entry> {
 // ---- builtins ---------------------------------------------------------------
 
 /// The names of the free functions [`builtin_function`] handles.
-pub const BUILTIN_FUNCTION_NAMES: &[&str] = &["list", "entries", "size", "has", "range"];
+pub const BUILTIN_FUNCTION_NAMES: &[&str] = &["list", "keys", "entries", "size", "has", "range"];
 
 /// The names of the methods [`builtin_method`] handles.
 pub const BUILTIN_METHOD_NAMES: &[&str] = &[
@@ -630,6 +638,7 @@ fn arg(args: &[Value], i: usize) -> &Value {
 /// or report an unknown function.
 ///
 /// * `list(x)` — [`to_list`] as an array.
+/// * `keys(x)` — [`keys_of`] as an array of strings.
 /// * `entries(x)` — [`entries_of`] as an array of `{ key, value }` records.
 /// * `size(x)` — [`size_of`].
 /// * `has(x)` — true when `x` is present (not absent). `has(0)`, `has("")`,
@@ -641,6 +650,7 @@ pub fn builtin_function(name: &str, args: &[Value]) -> Option<Result<Value>> {
     let x = arg(args, 0);
     let v = match name {
         "list" => Value::Array(to_list(x).into_owned()),
+        "keys" => Value::Array(keys_of(x).into_iter().map(Value::Str).collect()),
         "entries" => Value::Array(entries_of(x).into_iter().map(Value::from).collect()),
         "size" => Value::Number(size_of(x)),
         "has" => Value::Bool(!x.is_absent()),
@@ -786,13 +796,16 @@ mod tests {
     }
 
     #[test]
-    fn membership_array_string_object() {
+    fn membership_collections_only_a_scalar_or_object_haystack_is_one_element() {
         assert!(membership(
             &num(2.0),
             &arr(vec![num(1.0), num(2.0), num(3.0)])
         ));
-        assert!(membership(&s("ell"), &s("hello")));
-        assert!(membership(&s("k"), &obj(&[("k", num(1.0))])));
+        assert!(!membership(&s("ell"), &s("hello")));
+        assert!(membership(&s("hello"), &s("hello")));
+        assert!(!membership(&s("k"), &obj(&[("k", num(1.0))])));
+        assert!(!membership(&Value::Null, &Value::Null));
+        assert!(membership(&Value::Null, &arr(vec![num(1.0), Value::Null])));
         assert!(!membership(&num(9.0), &arr(vec![num(1.0), num(2.0)])));
     }
 
@@ -1201,27 +1214,18 @@ mod tests {
             &arr(vec![num(1.0)]),
             &arr(vec![arr(vec![num(1.0)])])
         ));
-        // substring and key tests use the needle's string form
-        assert!(membership(&num(1.0), &s("a1b")));
-        assert!(membership(&num(1.0), &obj(&[("1", s("x"))])));
-        assert!(!membership(&s("toString"), &obj(&[])));
-        assert!(membership(&s(""), &s("anything")));
-        // an absent needle is never a substring or a key, whatever the spelling
+        // no substring or key test (0.35): a string or an object haystack is
+        // one element, compared with `equals`
+        assert!(!membership(&num(1.0), &s("a1b")));
+        assert!(!membership(&num(1.0), &obj(&[("1", s("x"))])));
+        assert!(!membership(&s(""), &s("anything")));
         assert!(!membership(&Value::Null, &s("undefined null")));
         assert!(!membership(&Value::Undefined, &s("undefined null")));
-        assert!(!membership(
-            &Value::Null,
-            &obj(&[("null", num(1.0)), ("undefined", num(2.0))])
-        ));
-        assert!(!membership(
-            &Value::Undefined,
-            &obj(&[("null", num(1.0)), ("undefined", num(2.0))])
-        ));
-        // a null-valued key still counts for a present needle
-        assert!(membership(&s("k"), &obj(&[("k", Value::Null)])));
-        // scalars hold nothing
-        assert!(!membership(&num(1.0), &num(1.0)));
-        assert!(!membership(&Value::Bool(true), &Value::Bool(true)));
+        assert!(!membership(&s("k"), &obj(&[("k", Value::Null)])));
+        // a scalar haystack is one element
+        assert!(membership(&num(1.0), &num(1.0)));
+        assert!(membership(&Value::Bool(true), &Value::Bool(true)));
+        assert!(!membership(&s("1"), &num(1.0)));
         // a range never covers a value of the other domain
         assert!(!membership(&s("3"), &rng(num(1.0), num(5.0), false)));
         assert!(!membership(

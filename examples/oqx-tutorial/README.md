@@ -9,7 +9,8 @@ Read in order:
 
 1. **[filtering.md](./filtering.md)** — `<target> { … }`, and the scalar
    predicate surface: frontmatter, numbers, ranges, booleans, `and`/`or`/`not`,
-   `_path` and `/`-rooted paths, `list()`, `$it`, `entries()`.
+   `_path` and `/`-rooted paths, lists and membership (`in`, `[…]`, `(…)`,
+   `keys()`), `$it`, `entries()`.
 2. **[targets.md](./targets.md)** — the three targets `docs` / `blocks` /
    `nodes`, reaching the owning document with `_doc.`, and `--ids`.
 3. **[shaping-results.md](./shaping-results.md)** — `select`, `order by`, and

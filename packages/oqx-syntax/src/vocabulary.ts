@@ -10,7 +10,7 @@
 // tests in `test/` pin it to the specification text so it cannot drift silently.
 
 /** The OQX language version (`spec/oqx/VERSION`, `major.minor`) this vocabulary describes. */
-export const LANGUAGE_VERSION = "0.34";
+export const LANGUAGE_VERSION = "0.35";
 
 /** Reserved words: never usable as a bare field name (GRAMMAR §1). `is`, `not`,
  * `and`, `or` are the word operators (GRAMMAR §4, since 0.17). */
@@ -105,7 +105,7 @@ export const PUNCTUATION = ["(", ")", "{", "}", "[", "]", ",", ":", ".", "^"] as
 export const TEMPLATE = { quote: "`", interpolationOpen: "${", interpolationClose: "}" } as const;
 
 /** Free functions defined by the language (SEMANTICS §11). */
-export const BUILTIN_FUNCTIONS = ["list", "size", "has", "range", "entries"] as const;
+export const BUILTIN_FUNCTIONS = ["list", "keys", "size", "has", "range", "entries"] as const;
 
 /** Methods defined by the language (SEMANTICS §11). */
 export const BUILTIN_METHODS = ["lower", "upper", "contains", "startsWith", "endsWith", "matches", "size"] as const;

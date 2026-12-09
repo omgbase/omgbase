@@ -63,9 +63,13 @@ Every form here is shorthand for an explicit directive (the AST is the explicit 
                                        _nodes { is checked }. Wherever a value stands (0.20), call arguments included:
                                        size(_children { is checked }); x distinct { … } ≡ x collect distinct { … }. After a
                                        follow destination too: follow _children { depth 2 } is that destination's block.
-  (a, b)                              a tuple (0.20): two or more expressions, concatenated one level flat — a value
-                                       (size((tags, aliases)), "x" in (tags, aliases)) and a receiver ((a, b) { … },
-                                       follow (before, after) { depth 2 }); (a) alone is grouping
+  (a, b)  (a,)                        a list expression: each term treated as a list (list(x): absent → []) and the
+                                       lists concatenated — a value ("x" in (tags, aliases); (tags,) reads a key that
+                                       is a scalar on some docs and a list on others as a list) and a receiver
+                                       ((a, b) { … }, follow (before, after) { depth 2 }); (a) alone is grouping
+  [a, b]  []                          a list literal (0.35): one element per expression, as written, nothing
+                                       flattened: _path in ["/a.md", "/b.md"]; "x" in [tags, aliases] compares
+                                       "x" with the two lists (use (tags, aliases) for "in either")
   refs(x)[0]                          ≡ refs(x) first { offset 0 }   positional (integer literal or ${binding});
                                        out of range ⇒ absent; refs(x)[0]._path navigates the row
   ^docs[_path == ^company]            ≡ ^docs first { where _path == ^company }   first match or absent
@@ -438,16 +442,16 @@ revisions:  (history as rows — one per stored revision of every document of th
                are EQUAL, so `absent != "x"` is TRUE and `absent == null` is TRUE.
                Relational (< <= > >=) on an absent operand → FALSE. Bare `f` in
                boolean position uses JS truthiness (absent/false/0/"" ⇒ false;
-               NOTE: "false", [] and {} are truthy). has(f) = explicit presence.
+               NOTE: the string "false" is truthy; [] and {} are falsy). has(f) = explicit presence.
   boolean      and  or  not    grouping ( … )   — && || ! are accepted synonyms
   arithmetic   + - * / %    (+ concatenates if either side is a string)
-  membership   x in y       array → typed membership; string → substring;
-                            object → key exists; range → coverage. Any list
-                            property works directly: "pricing" in tags. list(f)
-                            coerces scalar-or-list (absent → []) — use it when a
-                            key is sometimes scalar, sometimes a list. A literal
-                            list is a TUPLE, not brackets — (a, b), never [a, b]:
-                            docs { type in ("lab-note", "hub") }
+  membership   x in y       COLLECTION membership (0.35): some element of
+                            list(y) == x, typed. A string, number or object y is
+                            ONE element: "ell" in "hello" is false (substring:
+                            .contains / ~), "k" in obj is false (a key: "k" in
+                            keys(obj)); x in null is false; range → coverage.
+                            "pricing" in tags works whether tags is a list or a
+                            scalar. A literal list: docs { type in ["lab-note", "hub"] }
   ranges       lo..hi (inclusive)  lo...hi (exclusive hi)  ..hi  lo..
                era in 800..1680; works over ISO dates. range(prop) reads a
                range-shaped STRING property as an interval: "2026-01-15" in range(window).
@@ -458,7 +462,7 @@ revisions:  (history as rows — one per stored revision of every document of th
                case-insensitive match; x !~ "re" and x !~* "re" negate them.
                Unanchored unless the pattern anchors; an absent x is false
                under ~ and TRUE under !~ (not SQL's NULL).
-  functions    has(f)  size(x)  list(x)  entries(x)  range(s)
+  functions    has(f)  size(x)  list(x)  keys(x)  entries(x)  range(s)
   dates        a date is an ISO string, a duration a NUMBER OF SECONDS; arithmetic
                is METHODS, never + or - (+ concatenates strings).
                date("today"|"now"|"yesterday"|"tomorrow"|"sow"|"eow"|"som"|"eom"|
@@ -475,7 +479,7 @@ revisions:  (history as rows — one per stored revision of every document of th
                _updated_at.date() == date("today"), or < date("tomorrow").
   literals     "str" 'str' 123 1.5 true false null
   determinism  no random; the only clock is date("today"/"now"/…), read once per
-               query. Lists/structs are not literals; ternary is not supported.
+               query. Lists are literals ([a, b]); structs are not; ternary is not supported.
                Errors surface as filter_invalid.
   scalars vs lists  a list-authored key never == a scalar (tags == "x" is false
                when tags is a list) — use `"x" in tags` / `in list(tags)`.
@@ -913,7 +917,7 @@ One OQX string; limit/cursor page the hits; bare: true drops the { _id, _path } 
 The collection (docs blocks nodes links revisions) heads the body; nothing follows its closing brace.
 CLAUSE ORDER IS FIXED: select, from, where, frontier, follow, flatten, group by, having, order by, limit, offset.
 and/or/not. Comparisons strict and typed; null == a missing field. A list key: "x" in tags, never tags == "x".
-A literal list is a tuple, not brackets: docs { type in ("lab-note", "hub") }
+A list: docs { type in ["lab-note", "hub"] }; (tags, aliases) joins lists.
 Strings .contains("s") .startsWith("p") .lower(); x ~* "re" (ci regex), x !~ "re". Dates date("today"),
 date(due) < date("today").minus(dur("30 days")), _updated_at >= "2026-08-01".
 
