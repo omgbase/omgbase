@@ -4,6 +4,11 @@ All notable changes to `omgbase` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) (pre-1.0: a minor bump may break).
 
+## [0.32.1] - 2026-12-09
+
+### Patch
+- Dependency pins moved: omgbase-surface 6.17.0 → 6.18.0, omgbase-sync 4.6.5 → 4.6.6, omgbase-store 18.0.3 → 18.0.4, omgbase-git-adapter 0.2.5 → 0.2.6, oqx 0.34.0 → 0.35.0.
+
 ## [0.32.0] - 2026-12-03
 
 ### Minor

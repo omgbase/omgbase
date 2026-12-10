@@ -4,6 +4,11 @@ All notable changes to `omgbase-store` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) (pre-1.0: a minor bump may break).
 
+## [18.0.4] - 2026-12-09
+
+### Patch
+- Dependency pins moved: omgbase-mutate 4.10.0 → 4.11.0.
+
 ## [18.0.3] - 2026-12-03
 
 ### Patch
