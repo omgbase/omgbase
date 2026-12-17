@@ -14,8 +14,9 @@ use std::collections::{HashMap, HashSet};
 
 use omgbase_search::{
     DocEmbedBlockRef, DocEmbedMethod, DocEmbedTask, EMBED_BATCH, EmbedTask, EmbeddingProvider,
-    HYBRID_PASS_LIMIT, blob_to_f32, context_prefix, cosine_f32, ctx_hash, doc_header, doc_input,
-    estimate_tokens, f32_to_blob, hex, should_embed, sort_by_score, token_budget,
+    HYBRID_PASS_LIMIT, VectorRanking, blob_to_f32, context_prefix, cosine_f32, ctx_hash,
+    doc_header, doc_input, estimate_tokens, f32_to_blob, hex, should_embed, sort_by_score,
+    token_budget,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value as Json;
@@ -822,19 +823,25 @@ pub fn doc_vector_search(
 
 // ---- hybrid and resolve (§4) — the vector half ---------------------------------------------
 
-/// The vector ranking of a hybrid query (§4 step 2): `vector_search` under
-/// the query vector's model, capped at 200, as `(block_id, cosine)`.
+/// The vector ranking of a hybrid query (§4 steps 1–2): `vector_search`
+/// under the query vector's model — uncapped, so the hits past the 200th
+/// still say which blocks have a vector of their own; the ranking keeps 200
+/// — and `doc_vector_search` capped at 200 for the document fallback (3.1).
 fn vector_ranking(
     conn: &Connection,
     repo_id: &str,
     vector: Option<&QueryVector>,
-) -> Result<Vec<(String, f64)>> {
+) -> Result<VectorRanking> {
     Ok(match vector {
-        Some(v) => vector_search(conn, repo_id, &v.model, &v.vec, HYBRID_PASS_LIMIT)?
-            .into_iter()
-            .map(|h| (h.block_id, h.cosine))
-            .collect(),
-        None => Vec::new(),
+        Some(v) => VectorRanking::new(
+            vector_search(conn, repo_id, &v.model, &v.vec, usize::MAX)?
+                .into_iter()
+                .map(|h| (h.block_id, h.cosine)),
+            doc_vector_search(conn, repo_id, &v.model, &v.vec, HYBRID_PASS_LIMIT)?
+                .into_iter()
+                .map(|h| (h.doc_id, h.cosine)),
+        ),
+        None => VectorRanking::default(),
     })
 }
 
@@ -843,12 +850,12 @@ fn vector_ranking(
 /// then `block_id`, limit — the vector ranking read here, the fusion the
 /// core's ([`fuse_and_boost`]).
 pub fn hybrid_search(conn: &Connection, repo_id: &str, q: &HybridQuery) -> Result<Vec<HybridHit>> {
-    let vector_hits = vector_ranking(conn, repo_id, q.vector.as_ref())?;
+    let vectors = vector_ranking(conn, repo_id, q.vector.as_ref())?;
     fuse_and_boost(
         conn,
         repo_id,
         q.text.as_deref(),
-        &vector_hits,
+        &vectors,
         q.terms.as_deref(),
         q.limit.unwrap_or(DEFAULT_LIMIT),
     )
@@ -863,6 +870,6 @@ pub fn resolve(
     vector: Option<QueryVector>,
     limit: Option<usize>,
 ) -> Result<Vec<ResolveHit>> {
-    let vector_hits = vector_ranking(conn, repo_id, vector.as_ref())?;
-    core_resolve(conn, repo_id, query, &vector_hits, limit)
+    let vectors = vector_ranking(conn, repo_id, vector.as_ref())?;
+    core_resolve(conn, repo_id, query, &vectors, limit)
 }

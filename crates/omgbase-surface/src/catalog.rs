@@ -3322,7 +3322,8 @@ fn root_changes_page(mut page: omgbase_store::ChangesPage) -> Json {
 }
 
 /// `spec/search` §4's evidence on the wire: `{ rrf, boosts, ftsRank?,
-/// vectorRank?, cosine? }`.
+/// vectorRank?, cosine?, vectorFrom? }` (`vectorFrom: "document"` when the
+/// rank and cosine are the block's document's, search 3.1).
 fn evidence_json(e: &omgbase_store::Evidence) -> Json {
     let mut m = Map::new();
     m.insert("rrf".to_owned(), json!(e.rrf));
@@ -3334,6 +3335,9 @@ fn evidence_json(e: &omgbase_store::Evidence) -> Json {
         m.insert("vectorRank".to_owned(), json!(r));
         if let Some(c) = e.cosine {
             m.insert("cosine".to_owned(), json!(c));
+        }
+        if let Some(f) = e.vector_from {
+            m.insert("vectorFrom".to_owned(), json!(f.as_str()));
         }
     }
     Json::Object(m)

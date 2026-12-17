@@ -8,10 +8,12 @@
 //! `semantic::search`, which re-exports these names under their old path.
 
 use omgbase_search::{
-    BoostFacts, Evidence, HYBRID_PASS_LIMIT, RESOLVE_DEFAULT_LIMIT, apply_boosts, compute_boosts,
-    default_terms, fuse, locator, lower_terms, preview, property_to_string, sanitize_fts_query,
+    BoostFacts, Evidence, HYBRID_PASS_LIMIT, RESOLVE_DEFAULT_LIMIT, VectorRanking, apply_boosts,
+    compute_boosts, default_terms, fuse, locator, lower_terms, normalize_exact, preview,
+    property_to_string, sanitize_fts_query,
 };
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::Value as Json;
 
 use crate::Store;
 use crate::core::properties;
@@ -85,7 +87,13 @@ pub fn text_search(
 // ---- fusion and resolve (§4) — the FTS half ---------------------------------------------
 
 /// §4 step 4's facts for one block.
-fn boost_facts(conn: &Connection, doc_id: &str, block_id: &str, path: &str) -> Result<BoostFacts> {
+fn boost_facts(
+    conn: &Connection,
+    doc_id: &str,
+    block_id: &str,
+    path: &str,
+    text: String,
+) -> Result<BoostFacts> {
     let props = omgbase_properties::merged(&properties::read_doc_properties(conn, doc_id)?);
     let headings: Vec<String> = {
         let mut stmt = conn.prepare_cached(
@@ -98,26 +106,34 @@ fn boost_facts(conn: &Connection, doc_id: &str, block_id: &str, path: &str) -> R
     };
     Ok(BoostFacts {
         title: property_to_string(props.get("title")),
+        computed_title: match props.get("_title") {
+            Some(Json::String(t)) => t.clone(),
+            _ => String::new(),
+        },
         layer: property_to_string(props.get("layer")),
         path: path.to_owned(),
         headings,
+        text,
     })
 }
 
-/// §4: RRF-fuse the FTS ranking of `text` (capped at 200) with `vector_hits`
-/// — `(block_id, cosine)` in rank order, already capped by whoever scored
-/// them — drop candidates whose block no longer exists, apply the boosts
-/// (`terms`, default `text` split on whitespace), sort by score then
-/// `block_id`, limit. The core's half of `hybrid_search`: it reads no vector.
+/// §4: RRF-fuse the FTS ranking of `text` (capped at 200) with the vector
+/// ranking — block hits in rank order (already capped by whoever scored
+/// them), the blocks that have a vector of their own, and the document ranks
+/// a vector-less block falls back to (3.1) — drop candidates whose block no
+/// longer exists, apply the boosts (`terms`, default `text` split on
+/// whitespace; `exact` against `text`), sort by score then `block_id`, limit.
+/// The core's half of `hybrid_search`: it reads no vector.
 pub fn fuse_and_boost(
     conn: &Connection,
     repo_id: &str,
     text: Option<&str>,
-    vector_hits: &[(String, f64)],
+    vectors: &VectorRanking,
     terms: Option<&[String]>,
     limit: usize,
 ) -> Result<Vec<HybridHit>> {
     let terms = lower_terms(&terms.map_or_else(|| default_terms(text), <[String]>::to_vec));
+    let exact_query = text.map(normalize_exact).unwrap_or_default();
     let fts_ids: Vec<String> = match text.filter(|t| !t.is_empty()) {
         Some(text) => text_search(conn, repo_id, text, HYBRID_PASS_LIMIT)?
             .hits
@@ -127,22 +143,27 @@ pub fn fuse_and_boost(
         None => Vec::new(),
     };
     let mut meta = conn.prepare_cached(
-        "SELECT doc_id, (SELECT path FROM docs WHERE doc_id = blocks.doc_id) FROM blocks WHERE block_id = ?1",
+        "SELECT doc_id, (SELECT path FROM docs WHERE doc_id = blocks.doc_id), text FROM blocks WHERE block_id = ?1",
     )?;
     let mut hits = Vec::new();
-    for c in fuse(&fts_ids, vector_hits) {
-        let m: Option<(String, Option<String>)> = meta
-            .query_row(params![c.block_id], |r| Ok((r.get(0)?, r.get(1)?)))
+    for mut c in fuse(&fts_ids, &vectors.blocks) {
+        let m: Option<(String, Option<String>, String)> = meta
+            .query_row(params![c.block_id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
             .optional()?;
-        let Some((doc_id, path)) = m else {
+        let Some((doc_id, path, block_text)) = m else {
             continue;
         };
+        vectors.document_fallback(&mut c, &doc_id);
         let path = path.unwrap_or_default();
-        let boosts = compute_boosts(&boost_facts(conn, &doc_id, &c.block_id, &path)?, &terms);
+        let facts = boost_facts(conn, &doc_id, &c.block_id, &path, block_text)?;
+        let boosts = compute_boosts(&facts, &terms, &exact_query);
         let evidence = Evidence {
             fts_rank: c.fts_rank,
             vector_rank: c.vector_rank,
             cosine: c.cosine,
+            vector_from: c.vector_from,
             rrf: c.rrf,
             boosts,
         };
@@ -167,14 +188,14 @@ pub fn resolve(
     conn: &Connection,
     repo_id: &str,
     query: &str,
-    vector_hits: &[(String, f64)],
+    vectors: &VectorRanking,
     limit: Option<usize>,
 ) -> Result<Vec<ResolveHit>> {
     let hits = fuse_and_boost(
         conn,
         repo_id,
         Some(query),
-        vector_hits,
+        vectors,
         None,
         limit.unwrap_or(RESOLVE_DEFAULT_LIMIT),
     )?;
@@ -227,6 +248,6 @@ impl Store {
         query: &str,
         limit: Option<usize>,
     ) -> Result<Vec<ResolveHit>> {
-        resolve(&self.conn, repo_id, query, &[], limit)
+        resolve(&self.conn, repo_id, query, &VectorRanking::default(), limit)
     }
 }

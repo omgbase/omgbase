@@ -228,24 +228,52 @@ tool was named `resolve` before) — `resolve` stays this layer's name.
 1. FTS ranks: `text_search(text, limit 200)`, rank = 1-based position of the
    first occurrence of each `block_id`. Vector ranks: `vector_search(…, limit
    200)`, rank likewise (first occurrence), remembering each cosine.
-2. Candidates = the union of block ids; a candidate whose block no longer
-   exists is dropped.
+   **Document ranks** (3.1): `doc_vector_search(…, limit 200)` with the same
+   query vector, each document's 1-based position and cosine.
+2. Candidates = the union of the FTS and vector block ids (the document ranks
+   add none); a candidate whose block no longer exists is dropped. A
+   candidate with **no vector of its own** — no `embeddings` row for its
+   current `(content_hash, ctx_hash)` under the query's model (§3: it is not
+   embeddable, §2.1, or it is stale) — takes its **document's** rank and
+   cosine as its `vector_rank` and `cosine` when its document is in the
+   document ranks, and its evidence records `vector_from = "document"`
+   (3.1). A candidate that has a vector of its own keeps its own vector rank,
+   or none when it is beyond the 200th vector hit — it never falls back. A
+   document outside the 200 document ranks (or with no `doc_embeddings` row
+   under the model) gives no rank. With no query vector there are no vector
+   or document ranks and nothing falls back.
 3. `rrf = (fts_rank ? 1 / (60 + fts_rank) : 0) + (vec_rank ? 1 / (60 +
-   vec_rank) : 0)`.
+   vec_rank) : 0)`, `vec_rank` being the block's own or its document's.
 4. `terms` default to `text` split on `\s+`; lower-cased for matching.
-   Boosts (each present only when it applies): **title** ×1.25 when the
-   doc's merged `title` property, stringified as JavaScript `String(v)`
-   (an array joins with commas; fixtures use strings only) and lower-cased,
-   contains any term; **heading** ×1.15 when any section heading text whose range contains
+   Boosts (each present only when it applies): **title** ×1.25 when either of
+   the document's two titles, lower-cased, contains any term — the merged
+   `title` property stringified as JavaScript `String(v)` (an array joins
+   with commas; fixtures use strings only), and (3.1) the computed `_title`
+   (`spec/properties` §3.3: the visible text of the first non-blank
+   level-1 heading; absent when there is none) — the boost applies once
+   whichever matched; **heading** ×1.15 when any section heading text whose range contains
    the block (any level) contains a term; **path** ×1.10 when the lower-cased
    path contains a term; **layer** from the merged `layer` property: `canon`
    ×1.30, `working` ×1.15, `draft` ×0.85 (`proposed` is ×1.0 and not
-   recorded); `recency` is a reserved slot, never set.
-5. `score = rrf × title × heading × path × layer × recency`, multiplied
-   left to right in that order (an absent boost is 1; association matters in
-   the last bit); sort by score descending then `block_id` bytewise; take
-   `limit`. Each hit carries `evidence = { fts_rank?,
-   vector_rank?, cosine?, rrf, boosts }`.
+   recorded); `recency` is a reserved slot, never set; **exact** ×2.0 (3.1)
+   when `normalize(b.text) == normalize(text)` and that is non-empty, where
+   `normalize(s)` lower-cases `s` and joins its non-empty `\s+`-separated
+   pieces with single spaces (so leading/trailing whitespace is trimmed and
+   every internal whitespace run becomes one space); `b.text` is the block's
+   stored `text` (`spec/format` §4.1: a heading's text has no `#` marker).
+   It is the raw query `text` that is compared, not `terms`; with no `text`
+   there is no `exact`.
+5. `score = rrf × title × heading × path × layer × recency × exact`,
+   multiplied left to right in that order (an absent boost is 1; association
+   matters in the last bit — `exact` is a power of two and last, so it never
+   changes the rounding of the others); sort by score descending then
+   `block_id` bytewise; take `limit`. Each hit carries `evidence = {
+   fts_rank?, vector_rank?, cosine?, vector_from?, rrf, boosts }` —
+   `vector_from` is present (as `"document"`) exactly when `vector_rank` and
+   `cosine` are the document's; `boosts` holds only the applied keys, among
+   `title`, `heading`, `path`, `layer`, `recency`, `exact`. On the wire
+   (`blocks_resolve`) the evidence keys are camel-cased: `{ rrf, boosts,
+   ftsRank?, vectorRank?, cosine?, vectorFrom? }`, in that order.
 
 `resolve(repo, query, vector?, limit = 10)` is `hybrid` reshaped: `{ _id
 (the block), locator = path + "#" + type + "[" + ordinal + "]", preview = the
@@ -333,15 +361,16 @@ queries), `embed.json` (should-embed threshold, context prefix incl. title
 fallbacks and heading chains, cache hits across identical blocks and across
 revisions, ctx invalidation on heading rename, whole vs pooled by budget,
 pooling math, foreign-model isolation), `rank.json` (vector ordering and
-ties, hybrid fusion, each boost, resolve locators).
+ties, hybrid fusion, the document-vector fallback and where it does not
+apply, each boost incl. the computed title and `exact`, resolve locators).
 
 **The four compositions** (`spec/store` §9.6; modular-core Phase 5a). The
 history module plays no part in this suite (no step reaches a history table;
 `history` compares as `full`). WITHOUT the semantic module
 (`OMGBASE_CAPABILITIES=core|history`): the pure cases (`sanitize`, `cosine`)
 run unchanged; an observation script with a `drain`, a `resolve` or a `search`
-carrying `semantic` needs the provider and is skipped (36 of the reference's
-51 scripts); the text-only scripts run and are compared with the four
+carrying `semantic` needs the provider and is skipped (42 of the reference's
+57 scripts); the text-only scripts run and are compared with the four
 semantic projections — `embed_tasks`, `doc_tasks`, `embeddings`,
 `doc_embeddings` — EMPTIED on both sides (no vector table exists; the runner
 computes none of them). The runner prints `[search spec] composition=<name>:
@@ -401,9 +430,18 @@ provider. **Allowlist (Rust).** `crates/omgbase-search/tests/spec-passing.txt`
   the repo changes every score (avgdl and row count).
 - **Pinned — vectors of tombstoned documents linger.** Neither cache is
   pruned on deletion; the joins to live rows hide them.
-- **Pinned — the title boost reads the frontmatter `title` only.** A
-  document whose only title is an H1 gets no title boost (the code's comment
-  claimed a heading fallback).
+- **Fixed (3.1) — the title boost read the frontmatter `title` only.** A
+  document whose only title is an H1 got no title boost (the code's comment
+  claimed a heading fallback). Since 3.1 the computed `_title` counts as
+  well (§4 step 4; `rank::boost-title-computed`).
+- **Fixed (3.1) — a document of short blocks could only earn half the
+  fusion.** No block under 24 tokens has a vector (§2.1), so its best score
+  was the FTS half, `1/61` times its boosts, while any long passage that
+  both rankers listed scored about twice that: a short note whose heading
+  is exactly the query lost to longer notes that merely mention its words.
+  Such a block now takes its document's vector rank (§4 step 2), the
+  computed title boosts it, and `exact` rewards the literal match
+  (`rank::resolve-short-document-heading-first`).
 - **Pinned — short blocks never reach the document vector.** The pooled
   fallback averages *cached block vectors*, and only blocks of ≥ 24 tokens
   are embedded, so a long document made of short blocks that is over the
@@ -429,6 +467,27 @@ provider. **Allowlist (Rust).** `crates/omgbase-search/tests/spec-passing.txt`
 
 ## Decisions
 
+- 2026-12-16, search 3.1 (fusion for short documents): three ranking rules
+  in §4, no stored shape changed. (1) **Document-vector fallback** — a
+  candidate block with no vector of its own (not embeddable, or stale) takes
+  its document's rank in a `doc_vector_search` of the same query vector
+  (limit 200) and that document's cosine, recorded as `evidence.vector_from
+  = "document"` (`vectorFrom` on the wire); it adds no candidates, and a
+  block that has its own vector never falls back. (2) The **title** boost
+  tests the computed `_title` as well as the frontmatter `title`. (3) A new
+  **`exact`** boost ×2.0 when the block's normalized text equals the
+  normalized query, multiplied last. Motivated by a short feature document
+  whose H1 was exactly the query and which never surfaced: none of its blocks
+  reach 24 tokens, so they could only earn the FTS half of RRF (≈ 1/61 ×
+  1.15 × 1.10) against long passages in both lists (≈ 0.03), and its title
+  was an H1, which the title boost did not read. The fallback borrows the
+  document's rank rather than adding a fixed bonus, so the score stays inside
+  RRF's arithmetic and a block still earns at most one vector term. The title boost reads both titles (rather than
+  §2.4's "computed first" precedence) so no document that matched before
+  loses its boost. Fixtures: six new `rank.json` cases; the hybrid/resolve
+  expectations of `hybrid-stale-ctx-row-ignored`, `hybrid-fusion-both-rankers`,
+  `boost-title`, `boost-heading` and `resolve-locator-and-preview` moved by
+  these rules (their short blocks and H1s), nothing else.
 - 2026-10-20, search 3.0 (`spec/surface` 5.0 "underscore = engine"): the
   two tool-facing hit shapes take the block row's engine names —
   `text_search` `{ _id, _doc_id, _path, _type, _text, score }` (§1.3),

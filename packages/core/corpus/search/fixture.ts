@@ -125,6 +125,7 @@ export interface Evidence {
   fts_rank?: number;
   vector_rank?: number;
   cosine?: number;
+  vector_from?: "document";
   rrf: number;
   boosts: Record<string, number>;
 }
@@ -266,8 +267,9 @@ function evidenceOf(e: HybridHit["evidence"]): Evidence {
   if (e.ftsRank !== undefined) out.fts_rank = e.ftsRank;
   if (e.vectorRank !== undefined) out.vector_rank = e.vectorRank;
   if (e.cosine !== undefined) out.cosine = e.cosine;
+  if (e.vectorFrom !== undefined) out.vector_from = e.vectorFrom;
   // Only the boosts that applied are present (README §4); `recency` is never set.
-  for (const k of ["title", "heading", "path", "layer", "recency"] as const) {
+  for (const k of ["title", "heading", "path", "layer", "recency", "exact"] as const) {
     const v = e.boosts[k];
     if (v !== undefined) out.boosts[k] = v;
   }

@@ -1,13 +1,16 @@
 //! Fusion and boosts (`spec/search` §4) as pure functions over ranked id
 //! lists and per-document facts, plus the `resolve` shaping.
 
+use std::collections::{HashMap, HashSet};
+
 use serde_json::Value as Json;
 
 use crate::fts::split_ws;
 
 /// §4: the reciprocal-rank constant.
 pub const RRF_K: f64 = 60.0;
-/// §4: `hybrid`'s FTS and vector passes both ask for this many hits.
+/// §4: `hybrid`'s FTS, vector and document-vector passes all ask for this
+/// many hits.
 pub const HYBRID_PASS_LIMIT: usize = 200;
 /// §4: `resolve`'s default limit.
 pub const RESOLVE_DEFAULT_LIMIT: usize = 10;
@@ -17,6 +20,8 @@ pub const PREVIEW_WORDS: usize = 12;
 pub const TITLE_BOOST: f64 = 1.25;
 pub const HEADING_BOOST: f64 = 1.15;
 pub const PATH_BOOST: f64 = 1.10;
+/// §4 step 4 (3.1): the block's normalized text equals the normalized query.
+pub const EXACT_BOOST: f64 = 2.0;
 
 /// §4 step 4: the `layer` boost; `None` for `proposed` (×1.0, not recorded)
 /// and unknown layers.
@@ -39,6 +44,8 @@ pub struct Boosts {
     pub layer: Option<f64>,
     /// Reserved; never set.
     pub recency: Option<f64>,
+    /// 3.1: ×2.0 on an exact (normalized) match of the query.
+    pub exact: Option<f64>,
 }
 
 impl Boosts {
@@ -52,6 +59,7 @@ impl Boosts {
             ("path", self.path),
             ("layer", self.layer),
             ("recency", self.recency),
+            ("exact", self.exact),
         ] {
             if let Some(v) = v {
                 m.insert(k.to_owned(), Json::from(v));
@@ -67,11 +75,23 @@ pub struct BoostFacts {
     /// The merged `title` property rendered with [`property_to_string`]
     /// (`""` when absent).
     pub title: String,
+    /// The computed `_title` (`spec/properties` §3.3, the first level-1
+    /// heading) when it is a string, else `""` (3.1).
+    pub computed_title: String,
     /// The merged `layer` property rendered likewise.
     pub layer: String,
     pub path: String,
     /// The texts of the section headings whose range contains the block.
     pub headings: Vec<String>,
+    /// The block's stored `text` (the `exact` boost, 3.1).
+    pub text: String,
+}
+
+/// §4 step 4 (3.1): lower-case, then join the non-empty whitespace-separated
+/// pieces with single spaces (trim + collapse every run to one space).
+#[must_use]
+pub fn normalize_exact(s: &str) -> String {
+    split_ws(&s.to_lowercase()).collect::<Vec<_>>().join(" ")
 }
 
 /// §4 step 4: `terms` default to `text` split on `\s+`.
@@ -131,12 +151,20 @@ fn js_number(n: f64) -> String {
     format!("{n}")
 }
 
-/// §4 step 4: the boosts for one hit from its facts and the lower-cased terms.
+/// §4 step 4: the boosts for one hit from its facts, the lower-cased terms
+/// and the normalized query ([`normalize_exact`]; `""` when there is no
+/// query text — no `exact`).
 #[must_use]
-pub fn compute_boosts(facts: &BoostFacts, lower_terms: &[String]) -> Boosts {
+pub fn compute_boosts(facts: &BoostFacts, lower_terms: &[String], exact_query: &str) -> Boosts {
     let mut b = Boosts::default();
-    let title = facts.title.to_lowercase();
-    if !title.is_empty() && lower_terms.iter().any(|t| title.contains(t.as_str())) {
+    // 3.1: either title — the frontmatter `title` or the computed `_title`.
+    if [&facts.title, &facts.computed_title]
+        .into_iter()
+        .any(|title| {
+            let title = title.to_lowercase();
+            !title.is_empty() && lower_terms.iter().any(|t| title.contains(t.as_str()))
+        })
+    {
         b.title = Some(TITLE_BOOST);
     }
     if facts.headings.iter().any(|h| {
@@ -150,6 +178,9 @@ pub fn compute_boosts(facts: &BoostFacts, lower_terms: &[String]) -> Boosts {
         b.path = Some(PATH_BOOST);
     }
     b.layer = layer_boost(&facts.layer);
+    if !exact_query.is_empty() && normalize_exact(&facts.text) == exact_query {
+        b.exact = Some(EXACT_BOOST);
+    }
     b
 }
 
@@ -161,7 +192,8 @@ pub fn rrf_score(fts_rank: Option<usize>, vector_rank: Option<usize>) -> f64 {
 }
 
 /// §4 step 5: `rrf × Π boosts`, multiplied left to right in the reference's
-/// order (title, heading, path, layer, recency) so the rounding is the same.
+/// order (title, heading, path, layer, recency, exact) so the rounding is the
+/// same.
 #[must_use]
 pub fn apply_boosts(rrf: f64, boosts: &Boosts) -> f64 {
     rrf * boosts.title.unwrap_or(1.0)
@@ -169,6 +201,76 @@ pub fn apply_boosts(rrf: f64, boosts: &Boosts) -> f64 {
         * boosts.path.unwrap_or(1.0)
         * boosts.layer.unwrap_or(1.0)
         * boosts.recency.unwrap_or(1.0)
+        * boosts.exact.unwrap_or(1.0)
+}
+
+/// Where a hit's `vector_rank`/`cosine` came from when not from its own
+/// vector (§4 step 2, 3.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VectorFrom {
+    /// The block's document's rank in the document-vector ranking.
+    Document,
+}
+
+impl VectorFrom {
+    /// The evidence value: `"document"`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            VectorFrom::Document => "document",
+        }
+    }
+}
+
+/// The vector side of a hybrid query (§4 steps 1–2): the block ranking
+/// (capped at [`HYBRID_PASS_LIMIT`]), the set of blocks that have a vector of
+/// their own (ranked or not), and the document ranking. Empty when the query
+/// has no vector.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct VectorRanking {
+    /// `(block_id, cosine)` in rank order.
+    pub blocks: Vec<(String, f64)>,
+    /// Every block with a current vector under the query's model.
+    pub own: HashSet<String>,
+    /// `doc_id → (1-based rank, cosine)` over the first 200 document hits.
+    pub documents: HashMap<String, (usize, f64)>,
+}
+
+impl VectorRanking {
+    /// From every block vector hit in cosine order (uncapped: the tail says
+    /// which blocks have a vector) and the document hits in cosine order.
+    #[must_use]
+    pub fn new(
+        all_blocks: impl IntoIterator<Item = (String, f64)>,
+        documents: impl IntoIterator<Item = (String, f64)>,
+    ) -> Self {
+        let mut r = VectorRanking::default();
+        for (i, (id, cos)) in all_blocks.into_iter().enumerate() {
+            if i < HYBRID_PASS_LIMIT {
+                r.blocks.push((id.clone(), cos));
+            }
+            r.own.insert(id);
+        }
+        for (i, (doc, cos)) in documents.into_iter().take(HYBRID_PASS_LIMIT).enumerate() {
+            r.documents.entry(doc).or_insert((i + 1, cos));
+        }
+        r
+    }
+
+    /// §4 step 2 (3.1): a candidate with no vector rank and no vector of its
+    /// own takes its document's rank and cosine (when ranked), and its rrf is
+    /// recomputed; any other candidate is left alone.
+    pub fn document_fallback(&self, c: &mut Candidate, doc_id: &str) {
+        if c.vector_rank.is_some() || self.own.contains(&c.block_id) {
+            return;
+        }
+        if let Some(&(rank, cos)) = self.documents.get(doc_id) {
+            c.vector_rank = Some(rank);
+            c.cosine = Some(cos);
+            c.vector_from = Some(VectorFrom::Document);
+            c.rrf = rrf_score(c.fts_rank, c.vector_rank);
+        }
+    }
 }
 
 /// A fused candidate before boosts (§4 steps 1–3).
@@ -180,6 +282,8 @@ pub struct Candidate {
     /// 1-based vector rank.
     pub vector_rank: Option<usize>,
     pub cosine: Option<f64>,
+    /// Set by [`VectorRanking::document_fallback`].
+    pub vector_from: Option<VectorFrom>,
     pub rrf: f64,
 }
 
@@ -199,6 +303,7 @@ pub fn fuse(fts: &[String], vector: &[(String, f64)]) -> Vec<Candidate> {
             fts_rank: Some(i + 1),
             vector_rank: None,
             cosine: None,
+            vector_from: None,
             rrf: 0.0,
         });
     }
@@ -215,6 +320,7 @@ pub fn fuse(fts: &[String], vector: &[(String, f64)]) -> Vec<Candidate> {
                 fts_rank: None,
                 vector_rank: Some(i + 1),
                 cosine: Some(*cos),
+                vector_from: None,
                 rrf: 0.0,
             }),
         }
@@ -231,12 +337,14 @@ pub struct Evidence {
     pub fts_rank: Option<usize>,
     pub vector_rank: Option<usize>,
     pub cosine: Option<f64>,
+    /// 3.1: `Some(Document)` when `vector_rank`/`cosine` are the document's.
+    pub vector_from: Option<VectorFrom>,
     pub rrf: f64,
     pub boosts: Boosts,
 }
 
 impl Evidence {
-    /// `{ fts_rank?, vector_rank?, cosine?, rrf, boosts }`.
+    /// `{ fts_rank?, vector_rank?, cosine?, vector_from?, rrf, boosts }`.
     #[must_use]
     pub fn to_json(&self) -> Json {
         let mut m = serde_json::Map::new();
@@ -248,6 +356,9 @@ impl Evidence {
         }
         if let Some(c) = self.cosine {
             m.insert("cosine".to_owned(), Json::from(c));
+        }
+        if let Some(f) = self.vector_from {
+            m.insert("vector_from".to_owned(), Json::from(f.as_str()));
         }
         m.insert("rrf".to_owned(), Json::from(self.rrf));
         m.insert("boosts".to_owned(), self.boosts.to_json());
@@ -339,8 +450,9 @@ mod tests {
             layer: "canon".to_owned(),
             path: "guides/onboarding.md".to_owned(),
             headings: s(&["Setup", "First Steps"]),
+            ..BoostFacts::default()
         };
-        let b = compute_boosts(&facts, &lower_terms(&s(&["STEPS"])));
+        let b = compute_boosts(&facts, &lower_terms(&s(&["STEPS"])), "");
         assert_eq!(
             b,
             Boosts {
@@ -348,10 +460,11 @@ mod tests {
                 heading: Some(1.15),
                 path: None,
                 layer: Some(1.3),
-                recency: None
+                recency: None,
+                exact: None,
             }
         );
-        let b = compute_boosts(&facts, &lower_terms(&s(&["guides"])));
+        let b = compute_boosts(&facts, &lower_terms(&s(&["guides"])), "");
         assert_eq!((b.title, b.heading, b.path), (Some(1.25), None, Some(1.1)));
         assert_eq!(apply_boosts(0.5, &b), 0.5 * 1.25 * 1.0 * 1.1 * 1.3 * 1.0);
         assert_eq!(apply_boosts(0.5, &Boosts::default()), 0.5);
@@ -365,12 +478,62 @@ mod tests {
             ..BoostFacts::default()
         };
         assert_eq!(
-            compute_boosts(&facts, &lower_terms(&s(&[""]))),
+            compute_boosts(&facts, &lower_terms(&s(&[""])), ""),
             Boosts::default()
         );
         assert_eq!(layer_boost("draft"), Some(0.85));
         assert_eq!(layer_boost("working"), Some(1.15));
         assert_eq!(layer_boost("weird"), None);
+    }
+
+    #[test]
+    fn computed_title_and_exact() {
+        // 3.1: the computed `_title` earns the title boost on its own.
+        let facts = BoostFacts {
+            computed_title: "Release an intention".to_owned(),
+            text: "  Release an\n intention ".to_owned(),
+            ..BoostFacts::default()
+        };
+        let q = normalize_exact("release   AN intention");
+        assert_eq!(q, "release an intention");
+        let b = compute_boosts(&facts, &lower_terms(&s(&["intention"])), &q);
+        assert_eq!((b.title, b.exact), (Some(1.25), Some(2.0)));
+        assert_eq!(b.to_json(), json!({"title": 1.25, "exact": 2.0}));
+        assert_eq!(apply_boosts(0.5, &b), 0.5 * 1.25 * 2.0);
+        // No query text, or a longer text: no `exact`.
+        assert_eq!(compute_boosts(&facts, &[], "").exact, None);
+        assert_eq!(compute_boosts(&facts, &[], "release an").exact, None);
+        assert_eq!(normalize_exact(" \t "), "");
+    }
+
+    #[test]
+    fn document_fallback_rules() {
+        let r = VectorRanking::new(
+            [("b_1".to_owned(), 0.9), ("b_2".to_owned(), 0.1)],
+            [("d_2".to_owned(), 0.4), ("d_1".to_owned(), 0.3)],
+        );
+        assert_eq!(r.blocks.len(), 2);
+        let mut c = fuse(&s(&["b_3", "b_2"]), &r.blocks);
+        // b_3: no own vector → d_1's rank 2 and cosine.
+        r.document_fallback(&mut c[0], "d_1");
+        assert_eq!(
+            (c[0].vector_rank, c[0].cosine, c[0].vector_from),
+            (Some(2), Some(0.3), Some(VectorFrom::Document))
+        );
+        assert_eq!(c[0].rrf, 1.0 / 61.0 + 1.0 / 62.0);
+        // b_2 keeps its own rank.
+        r.document_fallback(&mut c[1], "d_2");
+        assert_eq!((c[1].vector_rank, c[1].vector_from), (Some(2), None));
+        // A block with its own vector beyond the ranked hits never falls back.
+        let mut r2 = VectorRanking::new([], [("d_1".to_owned(), 0.3)]);
+        r2.own.insert("b_9".to_owned());
+        let mut c = fuse(&s(&["b_9"]), &[]);
+        r2.document_fallback(&mut c[0], "d_1");
+        assert_eq!(c[0].vector_rank, None);
+        // An unranked document gives nothing.
+        let mut c = fuse(&s(&["b_8"]), &[]);
+        r2.document_fallback(&mut c[0], "d_7");
+        assert_eq!((c[0].vector_rank, c[0].rrf), (None, 1.0 / 61.0));
     }
 
     #[test]
@@ -403,6 +566,7 @@ mod tests {
             fts_rank: Some(2),
             vector_rank: None,
             cosine: None,
+            vector_from: None,
             rrf: 1.0 / 62.0,
             boosts: Boosts::default(),
         };
