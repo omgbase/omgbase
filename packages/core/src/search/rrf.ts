@@ -205,9 +205,11 @@ export function hybridRanking(store: Store, input: HybridInput): HybridRanking {
     let vr = vecRanks.get(blockId);
     let cos = cosineByBlock.get(blockId);
     let fromDocument = false;
-    if (vr === undefined && input.vector && !ownVector.has(blockId)) {
-      // No vector of its own (not embeddable, or no row for the current
-      // context under this model): the block takes its document's rank.
+    if (vr === undefined && input.vector) {
+      // No vector RANK of its own — it has no vector (not embeddable, or no
+      // row for the current context under this model) or, since 3.5, its
+      // vector is beyond the 200 nearest: the block takes its document's
+      // rank. A weak passage must not score worse than an unembeddable one.
       const d = docRanks.get(m.doc_id);
       if (d) {
         vr = d.rank;

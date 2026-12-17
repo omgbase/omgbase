@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import {
-  serveStdio, Watcher, WatchLease, watchLeaseLive, freshnessSweep, withWriterLock, awaitReady, WATCH_READY_PATIENCE_MS, EmbedDrainer, EngineError, resolveSettings, indexIdentity, needsDrain,
+  serveStdio, Watcher, WatchLease, watchLeaseLive, freshnessSweep, withWriterLock, awaitReady, WATCH_READY_PATIENCE_MS, EmbedDrainer, EngineError, resolveSettings, indexIdentity, needsDrain, embeddingSettings, semanticSwitchedOff,
   parseToolsProfile, TOOLS_PROFILES, readCapability, historyProviderOf, NATIVE_PROVIDER, runProviderCheckpoint, type SyncSource, type ToolsProfile,
 } from "@omgbase/core";
 import { createCheckpointScheduler, readGitConfig, type CheckpointScheduler } from "@omgbase/git-adapter";
@@ -125,10 +125,23 @@ async function runMcp(cli: Cli, args: string[]): Promise<number> {
   // Keep embeddings timely: a background drainer embeds blocks touched by a
   // mutation (or a watcher checkpoint) without blocking the tool's response.
   // Only meaningful when a provider is configured.
+  // One drainer for EVERY repository the server serves (each tool takes a
+  // `repo`; spec/search §2.6 "The host's drain"): the repositories share this
+  // host's one provider and are drained one after another. A repository whose
+  // semantic row is switched off, or whose effective `embedding.provider` is
+  // unset or another provider than the host's, is skipped silently — its
+  // vectors are another configuration's to keep.
+  const hostProvider = embedding?.providerName;
+  const drainable = (repoId: string): boolean =>
+    !semanticSwitchedOff(ws.store.db, repoId) && embeddingSettings(resolveSettings(ws.store, repoId)).provider === hostProvider;
+  const slugOf = (repoId: string): string => ws.repos().find((r) => r.repoId === repoId)?.slug ?? repoId;
   const drainer = embedding
     ? new EmbedDrainer(ws.store, repo.repoId, embedding.worker, {
+        eligible: drainable,
         onDrain: ({ embedded }) => cli.io.err(cli.style.dim(`[mcp] embedded ${embedded} block(s)`)),
-        onError: (err) => cli.io.err(cli.style.dim(`[mcp] embed drain failed: ${String(err)}`)),
+        // Once per failure streak; the drainer retries by itself (30 s doubling to 10 min; a write resets it).
+        onError: (err, { repoId, retryInMs }) => cli.io.err(cli.style.dim(`[mcp] embed drain failed (${slugOf(repoId)}): ${String(err)} — retrying in ${Math.round(retryInMs / 1000)}s, then with a doubling delay up to 10 min`)),
+        onRecover: ({ failures }) => cli.io.err(cli.style.dim(`[mcp] embed drain recovered after ${failures} failed attempt(s)`)),
       })
     : null;
 
@@ -211,9 +224,18 @@ async function runMcp(cli: Cli, args: string[]): Promise<number> {
   // eligibility rule moved), or behind the head — is drained now, in the
   // background: a backfill must not wait for an unrelated write (spec/search
   // §2.6). A current index costs this one watermark read.
-  if (drainer && embedding && needsDrain(ws.store, repo.repoId, indexIdentity(embedding.provider))) {
-    cli.io.err(cli.style.dim(`[mcp] semantic index not current — draining in the background`));
-    drainer.schedule();
+  // Every repository of the workspace, not only the bound one: the selected
+  // repository first, then the others in slug order. A repository created
+  // while the server runs is not in this list — it is drained from its first
+  // write through this server on (the mutation hook names the repository).
+  if (drainer && embedding) {
+    const identity = indexIdentity(embedding.provider);
+    const repos = ws.repos();
+    for (const r of [...repos.filter((x) => x.repoId === repo.repoId), ...repos.filter((x) => x.repoId !== repo.repoId)]) {
+      if (!drainable(r.repoId) || !needsDrain(ws.store, r.repoId, identity)) continue;
+      cli.io.err(cli.style.dim(`[mcp] semantic index of ${r.slug} not current — draining in the background`));
+      drainer.schedule(r.repoId);
+    }
   }
   if (tools !== "full") cli.io.err(cli.style.dim(`[mcp] tools profile: ${tools}`));
 
@@ -241,7 +263,7 @@ async function runMcp(cli: Cli, args: string[]): Promise<number> {
     repoId: repo.repoId,
     omgbaseDir: ws.omgbaseDir,
     ...(repo.rootPath ? { rootPath: repo.rootPath } : {}),
-    ...(drainer || scheduler ? { onMutation: () => { drainer?.schedule(); scheduler?.notify(); } } : {}),
+    ...(drainer || scheduler ? { onMutation: (repoId: string) => { drainer?.schedule(repoId); scheduler?.notify(); } } : {}),
     ...(embedQuery ? { embedQuery } : {}),
     ...(loaded ? { embedProvider: loaded.providerName } : {}),
     ...(semanticUnavailable ? { semanticUnavailable } : {}),

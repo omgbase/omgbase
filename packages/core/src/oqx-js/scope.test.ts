@@ -58,10 +58,10 @@ describe("docsWhere", () => {
     const e = await refusal(repoId, "layer ==");
     expect(e.reason.startsWith("where: ")).toBe(true);
     expect(e.hint).toBe("OQX");
-    // The parser stopped at the block's closing brace: the end of the predicate (8), not 21 in the wrapped block.
-    const at = /\(at offset (\d+)\)/.exec(e.reason);
-    expect(at, e.reason).not.toBeNull();
-    expect(Number(at![1])).toBeLessThanOrEqual("layer ==".length);
+    // The parser stopped at the wrapper's closing brace: the end of the predicate (8), not 21 in the wrapped block —
+    // and the caller wrote no `}`, so the message does not name one.
+    expect(e.reason).toBe("where: unexpected end of the predicate — expected a value (at offset 8)");
+    expect((await refusal(repoId, "nosuch ==")).reason).toBe("where: unexpected end of the predicate — expected a value (at offset 9)");
   });
 
   it("refuses the keyword repeated, with the corrected call as `fix`; and anything beyond the predicate", async () => {

@@ -589,7 +589,7 @@ fn an_index_under_an_older_chunking_is_backfilled_at_startup_without_a_write() {
     let mut s = Server::spawn(&w, &["--no-watch"], &[]);
     assert!(
         s.wait_stderr(
-            "semantic index not current — draining in the background",
+            "semantic index of notes not current — draining in the background",
             Duration::from_secs(10)
         ),
         "{}",
@@ -623,4 +623,113 @@ fn an_index_under_an_older_chunking_is_backfilled_at_startup_without_a_write() {
     );
     assert_eq!(mark.processed_seq, head, "no document was touched");
     assert_eq!(current.chunking, omgbase_store::CHUNKING_VERSION);
+}
+
+/// `spec/search` §2.6 "The host's drain" (3.5): the drain covers every
+/// repository the server serves — a write names the repository written, and
+/// at startup every repository whose index is not fresh is drained, not only
+/// the one the server was started on. (The reference's twin is
+/// `packages/cli/test/mcp.test.ts`.)
+#[test]
+fn a_two_repository_server_drains_the_other_repository_too() {
+    const DEFINITION: &str = "A flux is a substance added to a melt to lower its melting point.";
+    let w = TempDir::new("mcp", "backfill-multi");
+    let Some(embedder) = fake_embedder(&w) else {
+        eprintln!("skipping: `node` is not on PATH (the fake embedder needs it)");
+        return;
+    };
+    let notes = bootstrap_with(&w, Some(&embedder));
+    // A second repository of the same workspace, under the same provider.
+    let second_root = w.path().join("second");
+    std::fs::create_dir_all(&second_root).unwrap();
+    let second = {
+        let mut ws = Workspace::open(w.path()).expect("open workspace");
+        let id = omgbase_sync::ensure_repo(
+            ws.store_mut(),
+            "second",
+            Some(&second_root.to_string_lossy()),
+        )
+        .expect("ensure_repo");
+        let mut settings = Map::new();
+        settings.insert(
+            "embedding".to_owned(),
+            json!({ "provider": embedder, "model": "fake-4", "dim": 4 }),
+        );
+        omgbase_sync::write_repo_settings(ws.store(), &id, &settings).expect("settings");
+        ws.close().expect("close");
+        id
+    };
+    assert_ne!(notes, second);
+    let db = w.path().join(".omgbase/omgbase.db");
+
+    // Session one, started on `notes`: a write to EACH repository. The hook
+    // names the repository written, so both are drained (at shutdown here).
+    let mut s = Server::spawn(&w, &["--no-watch", "--repo", "notes"], &[]);
+    let (res, err) = s.call(
+        "docs_create",
+        json!({ "path": "made.md", "markdown": format!("# Made\n\n{LONG_PARAGRAPH}\n") }),
+    );
+    assert!(!err, "{res}");
+    let (res, err) = s.call(
+        "docs_create",
+        json!({ "repo": "second", "path": "flux.md", "markdown": format!("# Flux\n\n{DEFINITION}\n") }),
+    );
+    assert!(!err, "{res}");
+    let (status, stderr) = s.close();
+    assert!(status.success(), "{stderr}");
+    assert_eq!(
+        count(&db, "embeddings"),
+        4,
+        "a heading and a paragraph in each repository: {stderr}"
+    );
+
+    // `second` alone is left as an engine with the previous rule would have
+    // left it; `notes` stays fresh.
+    let current = {
+        let store = omgbase_store::Store::open(&db).expect("open store");
+        let gone = store
+            .conn()
+            .execute(
+                "DELETE FROM embeddings WHERE content_hash IN (SELECT raw_hash FROM blocks WHERE text = ?1)",
+                [DEFINITION],
+            )
+            .expect("delete");
+        assert_eq!(gone, 1);
+        let mark = omgbase_store::semantic::watermark::read(store.conn(), &second)
+            .expect("read")
+            .expect("the first session drained `second` and wrote its watermark");
+        let mut older = mark.clone();
+        older.index.chunking -= 1;
+        omgbase_store::semantic::watermark::write(store.conn(), &second, &older).expect("write");
+        mark
+    };
+
+    // Session two, started on `notes` again, never writes.
+    let s = Server::spawn(&w, &["--no-watch", "--repo", "notes"], &[]);
+    assert!(
+        s.wait_stderr(
+            "semantic index of second not current — draining in the background",
+            Duration::from_secs(10)
+        ),
+        "{}",
+        s.stderr()
+    );
+    assert!(
+        s.wait_stderr("[mcp] embedded 1 block(s)", Duration::from_secs(20)),
+        "the other repository was drained while the server was up, before any call: {}",
+        s.stderr()
+    );
+    let (status, stderr) = s.close();
+    assert!(status.success(), "{stderr}");
+    assert!(
+        !stderr.contains("semantic index of notes not current"),
+        "the fresh repository is left alone: {stderr}"
+    );
+    assert_eq!(count(&db, "embeddings"), 4);
+    let store = omgbase_store::Store::open(&db).expect("open store");
+    assert_eq!(
+        omgbase_store::semantic::watermark::read(store.conn(), &second).expect("read"),
+        Some(current),
+        "restamped under this engine's identity, at the same head"
+    );
 }

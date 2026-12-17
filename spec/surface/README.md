@@ -2689,7 +2689,11 @@ and a scope that holds no document returns `[]`
 `rank::resolve-within-applies-before-truncation`). Refusals are
 `filter_invalid` with `data { reason, hint: "OQX" }` as an invalid `query`
 gives, the message prefixed `where: `: a parse error (the parser's message,
-its `(at offset N)` counted in the predicate as written); a value that
+its `(at offset N)` counted in the predicate as written; an error at or
+past the end of the predicate is the wrapper's closing brace, which the
+caller did not write, so the parser's `unexpected '}'` is said as
+`unexpected end of the predicate` — 6.22: `where: unexpected end of the
+predicate — expected a value (at offset 9)` for `nosuch ==`); a value that
 begins with the `where` keyword (`data.fix` is the call with the keyword
 dropped, canonical JSON); any clause beyond the predicate — `select`,
 `order by`, `limit`, `follow`, a consumer, a second block; an empty value;
@@ -3936,6 +3940,16 @@ both and runs both harnesses.
 
 ## Decisions
 
+- 2026-12-17, surface 6.22 (`spec/search` 3.5): one message. A `where`
+  predicate that ends too early was reported with the parser's `unexpected
+  '}'` — the brace of the `docs { where … }` block the surface wraps it in,
+  which the caller never wrote. An error at or past the end of the
+  predicate now reads `unexpected end of the predicate` (the re-based
+  offset is kept). No tool, argument or result key changed; `blocks_resolve`
+  and `docs_resolve` rank by `spec/search` 3.5's step 2 (a block whose own
+  vector is beyond the 200 nearest borrows its document's rank, so its
+  evidence may read `vectorFrom: "document"`). Fixture: `spec/cli`'s
+  `read::find-where-invalid`.
 - 2026-12-17, surface 6.21 (`spec/search` 3.4): two additions to the resolve
   tools, nothing removed or renamed. (1) **`docs_resolve` hits gain `by` and
   `document`** — a document is now a candidate through its document vector

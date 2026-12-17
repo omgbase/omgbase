@@ -1081,6 +1081,9 @@ const SCOPE_PREFIX: &str = "docs { where ";
 
 /// A parse error's `(at offset N)` counts into the wrapped block; re-base it
 /// onto the predicate the caller wrote (clamped to its end, in code points).
+/// An error at or past the end of the predicate is the wrapper's closing
+/// brace speaking: the caller wrote no `}`, so the parser's `unexpected '}'`
+/// is said as `unexpected end of the predicate` (6.22).
 fn rebase_offset(message: &str, predicate: &str) -> String {
     const OPEN: &str = "(at offset ";
     let Some(at) = message.find(OPEN) else {
@@ -1096,10 +1099,14 @@ fn rebase_offset(message: &str, predicate: &str) -> String {
     if !digits[end..].starts_with(')') {
         return message.to_owned();
     }
-    let rebased = n
-        .saturating_sub(SCOPE_PREFIX.len())
-        .min(predicate.chars().count());
-    format!("{}{OPEN}{rebased}{}", &message[..at], &digits[end..])
+    let length = predicate.chars().count();
+    let rebased = n.saturating_sub(SCOPE_PREFIX.len()).min(length);
+    let out = format!("{}{OPEN}{rebased}{}", &message[..at], &digits[end..]);
+    if rebased >= length {
+        out.replacen("unexpected '}'", "unexpected end of the predicate", 1)
+    } else {
+        out
+    }
 }
 
 /// The wrapped block is a predicate and nothing else: a `where` over `docs`,
@@ -1999,8 +2006,16 @@ mod tests {
         // `docs { where ` is 13 characters: an offset into the wrapped block
         // is re-based onto the predicate and clamped to its end.
         assert_eq!(
-            rebase_offset("unexpected `}` (at offset 21)", "layer =="),
-            "unexpected `}` (at offset 8)"
+            rebase_offset(
+                "unexpected '}' — expected a value (at offset 21)",
+                "layer =="
+            ),
+            "unexpected end of the predicate — expected a value (at offset 8)"
+        );
+        // Inside the predicate the parser's own words stand.
+        assert_eq!(
+            rebase_offset("unexpected '}' — expected a value (at offset 16)", "a } b"),
+            "unexpected '}' — expected a value (at offset 3)"
         );
         assert_eq!(
             rebase_offset("bad token (at offset 15)", "a ? b"),

@@ -110,23 +110,46 @@ fn embedding_provider(
     }
 }
 
+/// Whether the host drains `repo_id` (`spec/search` §2.6 "The host's
+/// drain", 3.5): its semantic row is not switched off and its effective
+/// `embedding.provider` is the host's own. Anything else — off, no provider,
+/// another provider — is a silent skip: those vectors are another
+/// configuration's to keep.
+fn drainable(store: &Store, repo_id: &str, host_provider: Option<&str>) -> bool {
+    !store.semantic_switched_off(repo_id).unwrap_or(true)
+        && host_provider.is_some()
+        && crate::cli::seams::embedding_settings(store, repo_id)
+            .ok()
+            .flatten()
+            .and_then(|c| c.provider)
+            .as_deref()
+            == host_provider
+}
+
 /// The drainer over its own connection (built on the drain thread) and a
 /// handle to the host's shared provider (`spec/search` §2.6): every batch
-/// the drain embeds takes the provider lock once and releases it.
+/// the drain embeds takes the provider lock once and releases it. It serves
+/// every repository of the workspace (3.5): the drain is told which one
+/// (`None`: the one the server was started on).
 fn start_drainer(
     db: &Path,
     repo_id: &str,
     minters: &MinterSource,
     provider: SharedProvider,
+    host_provider: Option<String>,
 ) -> Drainer {
     let (db, repo_id, minters) = (db.to_path_buf(), repo_id.to_owned(), minters.clone());
     Drainer::spawn(crate::drain::DEBOUNCE, move || {
         let store = open_store(&db, &minters)?;
-        Ok(Box::new(move || {
+        Ok(Box::new(move |repo: Option<&str>| {
+            let repo_id = repo.unwrap_or(&repo_id);
+            if !drainable(&store, repo_id, host_provider.as_deref()) {
+                return Ok(DrainReport::default());
+            }
             // The indexer (Phase 2): positioned by the watermark.
             let stats = store
                 .require_semantic()
-                .and_then(|sem| sem.drain(&store, &repo_id, &provider))
+                .and_then(|sem| sem.drain(&store, repo_id, &provider))
                 .map_err(|e| e.to_string())?
                 .stats;
             Ok(DrainReport {
@@ -400,9 +423,16 @@ pub fn mcp(cli: &mut Cli, args: &[String]) -> Result<i32> {
     // The drainer: only when the provider is live (the reference gates it on
     // `embedding` having loaded — a broken embedder disables auto-embed too);
     // it shares the provider the query path uses.
-    let drainer = provider
-        .as_ref()
-        .map(|p| start_drainer(&db, &repo.repo_id, &minters, p.clone()));
+    let host_provider = embedding.as_ref().and_then(|e| e.provider.clone());
+    let drainer = provider.as_ref().map(|p| {
+        start_drainer(
+            &db,
+            &repo.repo_id,
+            &minters,
+            p.clone(),
+            host_provider.clone(),
+        )
+    });
     let drain_handle = drainer.as_ref().map(Drainer::handle);
 
     // The git provider's checkpoint scheduler (Phase 6b), read off the
@@ -482,12 +512,27 @@ pub fn mcp(cli: &mut Cli, args: &[String]) -> Result<i32> {
     // engine whose eligibility rule moved), or behind the head — is drained
     // now, in the background: a backfill must not wait for an unrelated
     // write (`spec/search` §2.6). A current index costs one watermark read.
+    // Every repository of the workspace, not only the bound one (each tool
+    // takes a `repo`; 3.5): the selected repository first, then the others
+    // in slug order. A repository created while the server runs is not in
+    // this list — it is drained from its first write through this server on
+    // (the mutation hook names the repository written).
     if let (Some(h), Some(p)) = (&drain_handle, &provider) {
         let probe = open_store_at(&db, &minters, &crate::stamp(clock.as_ref()))
             .map_err(|e| CliError::engine("error", e))?;
-        if index_needs_drain(&probe, &repo.repo_id, p) {
-            eprintln!("[mcp] semantic index not current — draining in the background");
-            h.schedule();
+        let mut repos = omgbase_sync::workspace::list_repos(&probe)
+            .map_err(|e| CliError::engine("error", e.to_string()))?;
+        repos.sort_by_key(|r| (r.repo_id != repo.repo_id, r.slug.clone()));
+        for r in &repos {
+            if drainable(&probe, &r.repo_id, host_provider.as_deref())
+                && index_needs_drain(&probe, &r.repo_id, p)
+            {
+                eprintln!(
+                    "[mcp] semantic index of {} not current — draining in the background",
+                    r.slug
+                );
+                h.schedule_repo(&r.repo_id);
+            }
         }
     }
     if profile != Profile::Full {
@@ -531,9 +576,9 @@ pub fn mcp(cli: &mut Cli, args: &[String]) -> Result<i32> {
         // hook), inside the tool call's writer lock; the drain itself runs
         // off this thread, the git checkpoint under `every` right here.
         let hook_scheduler = scheduler.clone();
-        surface = surface.with_mutation_hook(move || {
+        surface = surface.with_mutation_hook(move |written: &str| {
             if let Some(h) = &drain_handle {
-                h.schedule();
+                h.schedule_repo(written);
             }
             if let Some(s) = &hook_scheduler {
                 s.notify(true);

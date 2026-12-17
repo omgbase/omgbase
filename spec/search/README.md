@@ -243,13 +243,41 @@ vectors are a function of the input and stay. The result is the index a
 fresh build gives (`embed::upgrade-backfills-newly-eligible-blocks` against
 `embed::upgrade-twin-fresh-build`).
 
-**A host that drains owes a stale index a drain.** When it opens a
-repository with a live provider and the index is not fresh — no recorded
-drain, another identity, or a position behind the head — the host schedules
-a drain then, in the background, without waiting for a write: an upgraded
-engine backfills an existing repository by itself. `omg embed status`
-reports such an index as not fresh until the pass completes, and `omg embed
-drain` runs the same pass on demand.
+**The host's drain.** A host that drains (`omg mcp`, `omg watch`) owes a
+stale index a drain, and owes it to **every repository it serves** (3.5),
+not only the one it was started on — an MCP server takes a `repo` on every
+tool.
+
+- **At open**: each repository of the workspace whose index is not fresh —
+  no recorded drain, another identity, or a position behind the head — is
+  scheduled then, in the background, without waiting for a write: an
+  upgraded engine backfills existing repositories by itself.
+- **After a write**: the repository **written** is scheduled (the tool's
+  `repo`, or the default one), and after a watcher checkpoint that ingested
+  or deleted something, the watched repository.
+- **One at a time**: the schedules are debounced (500 ms) and the pass is
+  single-flight — the dirty repositories are drained one after another, in
+  the order they were marked, never concurrently (they share the host's one
+  provider); a repository dirtied during the pass is drained once more
+  after it.
+- **Skipped silently**: a repository whose semantic capability is switched
+  off, or whose effective `embedding.provider` is unset or names another
+  provider than the host's. Its vectors are another configuration's to
+  keep; the host drains only what it can also query.
+- **A changing set**: the list is read at open. A repository that appears
+  while the host runs is not looked for; it is drained from its first write
+  through the host on, since the write names it.
+- **Retry**: a drain that fails (the provider is down or refuses) leaves the
+  repository dirty and its watermark where it was, and is retried by the
+  host itself — after **30 s**, then doubling per further failure up to a
+  cap of **10 min** (30, 60, 120, 240, 480, 600, 600, … s) — until one
+  succeeds. A success resets the delay, and so does the next write, which
+  drains after the debounce as any write does. The failure is logged
+  **once per streak** (the first failure, with the delay), not per attempt,
+  and the recovery once.
+
+`omg embed status` reports a stale index as not fresh until the pass
+completes, and `omg embed drain` runs the same pass on demand.
 
 ## 3. Vectors and similarity
 
@@ -300,16 +328,22 @@ tool rendering `resolve_docs` is `docs_resolve` (surface 6.19).
    query vector, each document's 1-based position and cosine.
 2. Candidates = the union of the FTS and vector block ids (the document ranks
    add none); a candidate whose block no longer exists is dropped. A
-   candidate with **no vector of its own** — no `embeddings` row for its
+   candidate with **no vector rank of its own** takes its **document's**
+   rank and cosine as its `vector_rank` and `cosine` when its document is in
+   the document ranks, and its evidence records `vector_from = "document"`.
+   That is a candidate with no vector at all — no `embeddings` row for its
    current `(content_hash, ctx_hash)` under the query's model (§3: it is not
-   embeddable, §2.1, or it is stale) — takes its **document's** rank and
-   cosine as its `vector_rank` and `cosine` when its document is in the
-   document ranks, and its evidence records `vector_from = "document"`
-   (3.1). A candidate that has a vector of its own keeps its own vector rank,
-   or none when it is beyond the 200th vector hit — it never falls back. A
-   document outside the 200 document ranks (or with no `doc_embeddings` row
-   under the model) gives no rank. With no query vector there are no vector
-   or document ranks and nothing falls back.
+   embeddable, §2.1, or it is stale; 3.1) — and, since 3.5, a candidate
+   that has a vector which is **not among the 200 vector hits**: being a
+   weak passage must not score worse than being an unembeddable one. The
+   cosine it then carries is the document's, not its own. A candidate
+   **inside** the 200 keeps its own rank and cosine and never takes the
+   document's, even when the document's rank is the better one — the
+   passage's own similarity is the more specific signal, and no minimum is
+   taken. A document outside the 200 document ranks (or with no
+   `doc_embeddings` row under the model) gives no rank. With no query vector
+   there are no vector or document ranks and nothing falls back
+   (`rank::hybrid-own-vector-beyond-ranks-falls-back`).
 3. `rrf = (fts_rank ? 1 / (60 + fts_rank) : 0) + (vec_rank ? 1 / (60 +
    vec_rank) : 0)`, `vec_rank` being the block's own or its document's.
 4. `terms` default to `text` split on `\s+`; lower-cased for matching.
@@ -530,7 +564,8 @@ fallbacks and heading chains, cache hits across identical blocks and across
 revisions, ctx invalidation on heading rename, whole vs pooled by budget,
 pooling math, foreign-model isolation), `rank.json` (vector ordering and
 ties, hybrid fusion, the document-vector fallback and where it does not
-apply, each boost incl. the computed title and `exact`, resolve locators,
+apply (a vector of its own inside the 200) and where it now does (one beyond
+them), each boost incl. the computed title and `exact`, resolve locators,
 and `resolve_docs`: best-passage scoring, grouping, `more`, `limit` counting
 documents, the vector leg's candidates, a document found through its vector
 alone and its representative passage, the maximum of the two scores, the
@@ -543,8 +578,8 @@ history module plays no part in this suite (no step reaches a history table;
 (`OMGBASE_CAPABILITIES=core|history`): the pure cases (`sanitize`, `cosine`)
 run unchanged; an observation script with a `drain`, a `resolve`, a
 `resolve_docs` or a `search`
-carrying `semantic` needs the provider and is skipped (60 of the reference's
-75 scripts); the text-only scripts run and are compared with the four
+carrying `semantic` needs the provider and is skipped (61 of the reference's
+76 scripts); the text-only scripts run and are compared with the four
 semantic projections — `embed_tasks`, `doc_tasks`, `embeddings`,
 `doc_embeddings` — EMPTIED on both sides (no vector table exists; the runner
 computes none of them). The runner prints `[search spec] composition=<name>:
@@ -613,15 +648,26 @@ provider. **Allowlist (Rust).** `crates/omgbase-search/tests/spec-passing.txt`
   lists them, so the tie is `block_id` bytewise in both
   (`embed::short-definition-embeds-fragments-do-not`, the first case where a
   nested and a top-level block of one ordinal both embed).
-- **Open — the rest of the host's drain policy is unpinned** (§2.6 pins
-  what a drain does and that a stale index gets one at open, not the
-  cadence): both hosts trigger it after every successful non-dry-run
-  write and after a watcher checkpoint that ingested or deleted something,
-  debounce 500 ms, run single-flight with one re-run if dirtied mid-drain,
+- **Fixed (3.5) — a weak passage scored worse than an unembeddable one.**
+  Step 2's fallback was for a block with no vector; a block WITH a vector
+  that was not among the 200 nearest got no vector term at all, where the
+  same block without a vector would have borrowed its document's rank.
+  Lowering the floor to 8 tokens (3.3) made that common: a one-sentence
+  definition matched by the query's words, inside a note that is itself
+  near the query, lost the rank it used to borrow. It now falls back like
+  any block without a rank (`rank::hybrid-own-vector-beyond-ranks-falls-back`).
+- **Fixed (3.5) — the host drained one repository and gave up on a
+  failure.** `omg mcp` scheduled drains for the repository it was started
+  on only, whatever `repo` a write named, so the other repositories of a
+  multi-repository server were never embedded or backfilled by it; and a
+  drain that failed because the provider was down was not tried again until
+  the next write. §2.6 "The host's drain" pins both.
+- **Open — the rest of the host's drain policy is unpinned**: both hosts
   flush at shutdown, log `embedded N block(s)`, and never fail a tool call
-  on a drain error; both hosts share one provider instance between the
-  query path and the drain (the port's drain thread locks it per batch, so
-  a query waits for one batch at most).
+  on a drain error; both share one provider instance between the query path
+  and the drain (the port's drain thread locks it per batch, so a query
+  waits for one batch at most). `omg watch` schedules its repository at
+  startup whether or not its index is fresh.
 - **Pinned — bm25 needs non-matching rows.** When every indexed row matches
   a query, FTS5 clamps idf and all scores collapse to about 1e-6; fixtures
   include filler blocks so scores differ, and any added block anywhere in
@@ -708,6 +754,22 @@ provider. **Allowlist (Rust).** `crates/omgbase-search/tests/spec-passing.txt`
 
 ## Decisions
 
+- 2026-12-17, search 3.5: (1) §4 step 2 — a candidate that has a vector of
+  its own but is not among the 200 vector hits takes its document's rank and
+  cosine, with `vector_from = "document"`, exactly as a candidate with no
+  vector does; a candidate inside the 200 keeps its own rank even when its
+  document's is better (own passage similarity is the more specific signal;
+  no minimum). Being a weak passage must not score worse than being an
+  unembeddable one — which is what 3.3's floor of 8 had made of every short
+  block that used to borrow. (2) §2.6 "The host's drain" pins three things
+  the hosts did not do: the drain serves every repository of the host
+  (each stale one at open, the one written after a write, one after
+  another), a repository with semantic off or another provider is skipped
+  silently, and a failed drain is retried with a backoff of 30 s doubling
+  to 10 min, reset by a success or the next write and logged once per
+  streak. No stored shape changed. Fixtures: one new `rank.json` case, which
+  needs more than 200 embedded blocks to put a vector outside the hits (241
+  headings); nothing else moved.
 - 2026-12-17, search 3.4: two changes to §4, no stored shape. (1)
   **Documents are first-class candidates of `resolve_docs`**: the document
   ranks add candidates, a document's score is the larger of its best

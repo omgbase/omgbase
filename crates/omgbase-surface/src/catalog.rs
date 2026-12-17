@@ -90,6 +90,10 @@ enum WriteTarget {
     Fixed(Box<dyn DocStore>),
 }
 
+/// The host's mutation hook: called with the id of the repository a write
+/// committed to.
+type MutationHook = Box<dyn FnMut(&str)>;
+
 /// The catalog bound to a store, a default repo and optional providers.
 pub struct Surface {
     store: Store,
@@ -98,7 +102,10 @@ pub struct Surface {
     /// The configured provider's name (`embedding.provider`), for the
     /// `provider_unavailable` error's `data` when the host knows it.
     provider_name: Option<String>,
-    on_mutation: Option<Box<dyn FnMut()>>,
+    on_mutation: Option<MutationHook>,
+    /// The `repo` argument (a slug) of the call being served: what
+    /// [`Surface::notify`] resolves the written repository from.
+    call_repo: Option<String>,
     clock: Box<dyn FnMut() -> String>,
     writes: WriteTarget,
     config: Config,
@@ -997,6 +1004,7 @@ impl Surface {
             provider,
             provider_name: None,
             on_mutation: None,
+            call_repo: None,
             clock: Box::new(omgbase_sync::now_ts),
             writes: WriteTarget::Derived,
             config: Config::default(),
@@ -1102,7 +1110,7 @@ impl Surface {
 
     /// Called after every successful write (never after a dry run).
     #[must_use]
-    pub fn with_mutation_hook(mut self, hook: impl FnMut() + 'static) -> Self {
+    pub fn with_mutation_hook(mut self, hook: impl FnMut(&str) + 'static) -> Self {
         self.on_mutation = Some(Box::new(hook));
         self
     }
@@ -1237,9 +1245,23 @@ impl Surface {
         (self.clock)()
     }
 
+    /// A write committed: tell the host which repository it was — the one
+    /// the call's `repo` slug names, the default one without it — so its
+    /// drain serves that repository and not only the one it was started on.
     fn notify(&mut self) {
+        if self.on_mutation.is_none() {
+            return;
+        }
+        let repo_id = match self.call_repo.as_deref() {
+            None => self.default_repo.clone(),
+            Some(slug) => self
+                .repo_rows()
+                .ok()
+                .and_then(|rows| rows.into_iter().find(|r| r.slug == slug))
+                .map_or_else(|| self.default_repo.clone(), |r| r.repo_id),
+        };
         if let Some(hook) = &mut self.on_mutation {
-            hook();
+            hook(&repo_id);
         }
     }
 
@@ -1977,6 +1999,8 @@ impl Surface {
             .and_then(|spec| validate_arguments(name, &spec.input_schema, args).ok())
             .map(|v| v.corrections)
             .unwrap_or_default();
+        // The repository this call addresses, for the mutation hook.
+        self.call_repo = arg_str(args, "repo").map(str::to_owned);
         self.call_result_inner(name, args)
             .map(|json| with_argument_corrections(json, corrections))
             .map_err(|e| fixes::attach(name, args, e, |i| self.allocated_before(args, i)))
@@ -4315,13 +4339,37 @@ mod tests {
         assert_eq!(nodes.body["unresolved"], json!(["b_zzz"]));
     }
 
+    /// `spec/search` §2.6 "The host's drain" (3.5): the hook names the
+    /// repository written — the call's `repo`, or the default one — so a
+    /// host's drain serves that repository.
+    #[test]
+    fn the_mutation_hook_is_told_the_repository_written() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let mut s = surface();
+        let default = s.default_repo.clone();
+        let second = s.store_mut().create_repo("second").unwrap();
+        let written = Rc::new(RefCell::new(Vec::new()));
+        let w2 = Rc::clone(&written);
+        let mut s = s.with_mutation_hook(move |repo: &str| w2.borrow_mut().push(repo.to_owned()));
+        for args in [
+            json!({ "path": "a.md", "content": "# A\n" }),
+            json!({ "repo": "second", "path": "b.md", "content": "# B\n" }),
+            json!({ "path": "c.md", "content": "# C\n" }),
+        ] {
+            let out = s.call("observe", args);
+            assert!(!out.is_error, "{}", out.body);
+        }
+        assert_eq!(*written.borrow(), [default.clone(), second, default]);
+    }
+
     #[test]
     fn writes_go_through_the_fixed_doc_store_and_fire_the_hook() {
         use std::cell::Cell;
         use std::rc::Rc;
         let fired = Rc::new(Cell::new(0));
         let f2 = Rc::clone(&fired);
-        let mut s = surface().with_mutation_hook(move || f2.set(f2.get() + 1));
+        let mut s = surface().with_mutation_hook(move |_repo: &str| f2.set(f2.get() + 1));
         s.call(
             "observe",
             json!({ "path": "a.md", "content": "# T\n\nOne.\n" }),
@@ -4455,7 +4503,7 @@ mod tests {
         use std::rc::Rc;
         let fired = Rc::new(Cell::new(0));
         let f2 = Rc::clone(&fired);
-        let mut s = surface().with_mutation_hook(move || f2.set(f2.get() + 1));
+        let mut s = surface().with_mutation_hook(move |_repo: &str| f2.set(f2.get() + 1));
         let b_src = "# B\n\nTarget.\n";
         let a_src = "# A\n\nSee [b](b.md).\n";
         let b = s.call("docs_create", json!({ "path": "b.md", "markdown": b_src }));

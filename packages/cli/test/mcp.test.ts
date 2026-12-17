@@ -438,7 +438,7 @@ describe("omg mcp — an index under an older chunking is backfilled at startup"
       // No tool call: the drain is the server's own doing.
       const deadline = Date.now() + 15000;
       while (!stderr.includes("[mcp] embedded 1 block(s)") && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
-      expect(stderr).toContain("semantic index not current — draining in the background");
+      expect(stderr).toMatch(/\[mcp\] semantic index of \S+ not current — draining in the background/);
       expect(stderr).toContain("[mcp] embedded 1 block(s)");
       // Reads see the vector: the projection is no longer null.
       const q = await rpc.send("tools/call", { name: "query", arguments: { query: 'blocks { select _text, s: semantic("flux") where _type == "paragraph" }' } });
@@ -456,4 +456,59 @@ describe("omg mcp — an index under an older chunking is backfilled at startup"
       rmSync(root, { recursive: true, force: true });
     }
   }, 40000);
+
+  // spec/search §2.6 "The host's drain" (3.5): the drain covers every repository the server serves, not only the
+  // one it was started on. (The Rust host's twin is crates/omgbase/tests/mcp_watch.rs.)
+  it("a two-repository server drains the OTHER repository's stale index at startup, without any write", async () => {
+    const mdir = mkdtempSync(join(tmpdir(), "omg-mcp-backfill-multi-"));
+    try {
+      const ws = join(mdir, "ws");
+      mkdirSync(join(ws, "alpha"), { recursive: true });
+      mkdirSync(join(ws, "beta"), { recursive: true });
+      writeFileSync(join(ws, "alpha", "a.md"), "# Alpha\n\nThe alpha repository holds one note with a paragraph long enough to embed.\n");
+      writeFileSync(join(ws, "beta", "flux.md"), `# Flux\n\n${DEFINITION}\n`);
+      execFileSync("node", [BIN, "init", ws, "--yes", "--embedder", `node ${FAKE}`], { encoding: "utf8", env });
+      execFileSync("node", [BIN, "-C", join(ws, "alpha"), "source", "add", ".", "--repo", "alpha", "-y"], { encoding: "utf8", env });
+      execFileSync("node", [BIN, "-C", join(ws, "beta"), "source", "add", ".", "--repo", "beta", "-y"], { encoding: "utf8", env });
+      const status = (slug: string): { queued: number; watermark: { fresh: boolean | null; identity: { chunking: number } | null } } =>
+        JSON.parse(execFileSync("node", [BIN, "-C", join(ws, slug), "embed", "status", "--json"], { encoding: "utf8", env })) as ReturnType<typeof status>;
+      for (const slug of ["alpha", "beta"]) {
+        execFileSync("node", [BIN, "-C", join(ws, slug), "embed", "drain"], { encoding: "utf8", env });
+        expect(status(slug).watermark.fresh, slug).toBe(true);
+      }
+      const current = status("beta").watermark.identity!.chunking;
+
+      // beta alone is left as an engine with the previous rule would have left it.
+      const { Store } = await import("@omgbase/core");
+      const opened = new Store({ path: join(ws, ".omgbase", "omgbase.db") });
+      const beta = (opened.db.prepare("SELECT repo_id FROM repos WHERE slug = 'beta'").get() as { repo_id: string }).repo_id;
+      const gone = opened.db.prepare("DELETE FROM embeddings WHERE content_hash IN (SELECT raw_hash FROM blocks WHERE text = ?)").run(DEFINITION).changes;
+      const marked = opened.db.prepare("UPDATE sync_state SET revision = json_set(revision, '$.chunking', json_extract(revision, '$.chunking') - 1) WHERE source_id = '$semantic' AND repo_id = ?").run(beta).changes;
+      opened.close();
+      expect([Number(gone), Number(marked)]).toEqual([1, 1]);
+      expect(status("beta").watermark.fresh).toBe(false);
+      expect(status("alpha").watermark.fresh).toBe(true);
+
+      // The server is started on ALPHA and never writes.
+      const child = spawn("node", [BIN, "-C", join(ws, "alpha"), "mcp", "--no-watch"], { stdio: ["pipe", "pipe", "pipe"], env }) as ChildProcessWithoutNullStreams;
+      let stderr = "";
+      child.stderr.on("data", (d: Buffer) => { stderr += d.toString(); });
+      const rpc = new RpcClient(child);
+      await rpc.send("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "vitest", version: "0" } });
+      rpc.notify("notifications/initialized", {});
+      const deadline = Date.now() + 15000;
+      while (!stderr.includes("[mcp] embedded 1 block(s)") && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+      expect(stderr).toContain("[mcp] semantic index of beta not current — draining in the background");
+      expect(stderr).not.toContain("semantic index of alpha not current"); // alpha was fresh: not touched
+      expect(stderr).toContain("[mcp] embedded 1 block(s)");
+      await new Promise<void>((res) => { child.on("exit", () => res()); child.stdin.end(); setTimeout(() => { child.kill("SIGKILL"); res(); }, 4000); });
+
+      const after = status("beta");
+      expect(after.queued).toBe(0);
+      expect(after.watermark.fresh).toBe(true);
+      expect(after.watermark.identity!.chunking).toBe(current);
+    } finally {
+      rmSync(mdir, { recursive: true, force: true });
+    }
+  }, 60000);
 });

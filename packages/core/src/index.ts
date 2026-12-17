@@ -115,7 +115,7 @@ export {
   type DocVectorRow,
 } from "./semantic/embeddings.js";
 export { buildEmbedTasks, buildDocEmbedTasks, staleEmbedCount, type TaskScope } from "./semantic/tasks.js";
-export { EmbedDrainer, type DrainerOptions } from "./semantic/drain.js";
+export { EmbedDrainer, DRAIN_RETRY, retryDelay, type DrainerOptions, type DrainRetry } from "./semantic/drain.js";
 export {
   drainRepo, drainMode, freshness as semanticFreshness, readWatermark, writeWatermark, clearWatermark, feedHead, indexIdentity, sameIdentity, needsDrain, CHUNKING_VERSION, WATERMARK_SOURCE,
   type DrainMode, type DrainOptions, type DrainResult, type SemanticIndexIdentity, type SemanticWatermark,

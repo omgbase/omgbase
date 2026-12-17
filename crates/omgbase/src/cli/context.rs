@@ -365,14 +365,19 @@ impl Cli {
             } else {
                 None
             };
-            let Engine::Store(store) = std::mem::replace(&mut self.engine, Engine::Closed) else {
-                unreachable!("checked above");
-            };
+            // The provider's name is a settings read, and settings are read
+            // through the store: it must happen BEFORE the store is moved
+            // out of the engine below (reading it after — the engine
+            // `Closed` for those few lines — panicked on every `find` with a
+            // provider configured).
             let name = if provider.is_some() {
                 self.embedding_settings(&repo.repo_id)?
                     .and_then(|c| c.provider)
             } else {
                 None
+            };
+            let Engine::Store(store) = std::mem::replace(&mut self.engine, Engine::Closed) else {
+                unreachable!("checked above");
             };
             let mut surface = Surface::new(*store, &repo.repo_id, provider);
             if let Some(n) = name {

@@ -282,11 +282,14 @@ impl VectorRanking {
         r
     }
 
-    /// §4 step 2 (3.1): a candidate with no vector rank and no vector of its
-    /// own takes its document's rank and cosine (when ranked), and its rrf is
-    /// recomputed; any other candidate is left alone.
+    /// §4 step 2: a candidate with no vector rank of its own — it has no
+    /// vector (3.1) or, since 3.5, its vector is beyond the
+    /// [`HYBRID_PASS_LIMIT`] nearest — takes its document's rank and cosine
+    /// (when ranked), and its rrf is recomputed: a weak passage must not
+    /// score worse than an unembeddable one. A candidate that has a rank of
+    /// its own keeps it, even when its document's is better.
     pub fn document_fallback(&self, c: &mut Candidate, doc_id: &str) {
-        if c.vector_rank.is_some() || self.own.contains(&c.block_id) {
+        if c.vector_rank.is_some() {
             return;
         }
         if let Some(&(rank, cos)) = self.documents.get(doc_id) {
@@ -650,7 +653,7 @@ mod tests {
         // b_2 keeps its own rank.
         r.document_fallback(&mut c[1], "d_2");
         assert_eq!((c[1].vector_rank, c[1].vector_from), (Some(2), None));
-        // A block with its own vector beyond the ranked hits never falls back.
+        // 3.5: a block with its own vector beyond the ranked hits falls back too.
         let mut r2 = VectorRanking::new([], [("d_1".to_owned(), 0.3)]);
         assert_eq!(
             r.own_vectors,
@@ -690,7 +693,10 @@ mod tests {
         r2.own.insert("b_9".to_owned());
         let mut c = fuse(&s(&["b_9"]), &[]);
         r2.document_fallback(&mut c[0], "d_1");
-        assert_eq!(c[0].vector_rank, None);
+        assert_eq!(
+            (c[0].vector_rank, c[0].cosine, c[0].vector_from),
+            (Some(1), Some(0.3), Some(VectorFrom::Document))
+        );
         // An unranked document gives nothing.
         let mut c = fuse(&s(&["b_8"]), &[]);
         r2.document_fallback(&mut c[0], "d_7");

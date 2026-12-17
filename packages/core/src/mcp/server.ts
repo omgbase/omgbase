@@ -123,9 +123,11 @@ export interface ServerContext {
    * (CLI `omg mcp`) uses this to schedule a background embed drain so a block's
    * vector stays fresh without a manual `omg embed drain`. Must be cheap and
    * non-blocking — it fires on the mutation's response path; the actual
-   * embedding happens off it. Absent ⇒ mutations don't auto-drain.
+   * embedding happens off it. Absent ⇒ mutations don't auto-drain. It is told
+   * WHICH repository was written (every tool takes a `repo`), so the host
+   * drains that one and not only the repository it was started on.
    */
-  onMutation?: () => void;
+  onMutation?: (repoId: string) => void;
   /**
    * The serving binary's identity for the `version` tool (spec/surface §4): its
    * own version, build info and the module its component packages resolve from.
@@ -420,8 +422,8 @@ export function buildServer(ctx: ServerContext): McpServer {
   // Wrap a successful write's result: notify the host so it can schedule a
   // background embed drain. onMutation must be cheap/non-blocking (see
   // ServerContext); we never await it, keeping it off the response path.
-  function okMutated(payload: unknown): ToolResult {
-    ctx.onMutation?.();
+  function okMutated(repoId: string, payload: unknown): ToolResult {
+    ctx.onMutation?.(repoId);
     return ok(payload);
   }
   // ---- the document locator (§4 "Arguments") ---------------------------------
@@ -600,7 +602,7 @@ export function buildServer(ctx: ServerContext): McpServer {
     return { receipt: receipt! };
   }
   function sugar(repoId: string, rootPath: string, built: Sugar): ToolResult {
-    return okMutated(surfaceReceipt(runSugar(repoId, rootPath, built).receipt));
+    return okMutated(repoId, surfaceReceipt(runSugar(repoId, rootPath, built).receipt));
   }
   const blockTarget = (id: string): EffectTarget => ({ kind: "block", _id: id });
   // A parent ref as an effect target: a document ref is the document's top level, a block ref the block.
@@ -1124,7 +1126,7 @@ export function buildServer(ctx: ServerContext): McpServer {
         if (!rootPath) throw new EngineError("repo_not_found", "repo has no filesystem source; mutation disabled");
         const origin = { actor: "agent:mcp", ...(args.reason ? { reason: args.reason } : {}) };
         // Plan + execute under one lock and one transaction → the Receipt (spec/mutate §11.7).
-        return okMutated(surfaceReceipt(applyEffects(store, { repoId, rootPath, effects: args.effects, ...selectorArgs(args), origin, ...LOCK_DIR }) as Receipt));
+        return okMutated(repoId, surfaceReceipt(applyEffects(store, { repoId, rootPath, effects: args.effects, ...selectorArgs(args), origin, ...LOCK_DIR }) as Receipt));
       } catch (e) {
         return fail(e);
       }
@@ -1213,7 +1215,7 @@ export function buildServer(ctx: ServerContext): McpServer {
           : idForm
             ? executePlan(store, { repoId, rootPath, plan: rememberedPlan(args.plan_id!), origin, ...LOCK_DIR })
             : executeByDigest(store, { repoId, rootPath, planId: args.plan_id!, effects: args.effects, ...selectorArgs(args), origin, ...LOCK_DIR });
-        return okMutated(surfaceReceipt(receipt));
+        return okMutated(repoId, surfaceReceipt(receipt));
       } catch (e) {
         return fail(e);
       }
@@ -1473,7 +1475,7 @@ export function buildServer(ctx: ServerContext): McpServer {
         const { hits: rawHits, pairs } = linksRetarget(store, repoId, args.from_target, args.to_target, args.path_glob ? { pathGlob: args.path_glob } : {});
         const hits = surfaceRetargetHits(rawHits);
         const { receipt } = runSugar(repoId, rootPath, retargetEffects([{ from: args.from_target, to: args.to_target }], args.path_glob, "links_retarget"));
-        return okMutated({ hits, pairs, ...surfaceReceipt(receipt) });
+        return okMutated(repoId, { hits, pairs, ...surfaceReceipt(receipt) });
       } catch (e) {
         return fail(e);
       }
@@ -1529,7 +1531,7 @@ export function buildServer(ctx: ServerContext): McpServer {
         const { hits: rawHits, pairs } = linksRepair(store, repoId, repairs, args.path_glob ? { pathGlob: args.path_glob } : {});
         const hits = surfaceRetargetHits(rawHits);
         const { receipt } = runSugar(repoId, rootPath, retargetEffects(repairs, args.path_glob, "links_repair"));
-        return okMutated({ hits, pairs, ...surfaceReceipt(receipt) });
+        return okMutated(repoId, { hits, pairs, ...surfaceReceipt(receipt) });
       } catch (e) {
         return fail(e);
       }
@@ -1595,7 +1597,7 @@ export function buildServer(ctx: ServerContext): McpServer {
         // lowered, `spec/mutate` §11.3) → `dangling`/`retargeted`.
         const links = moveLinks(store, scope.repoId, doc, to, retargetInbound);
         const { receipt } = runSugar(scope.repoId, rootPath, moveDocEffects(doc, to, retargetInbound));
-        return okMutated({ ...surfaceReceipt(receipt), retargeted: links.retargeted, dangling: links.dangling.map(surfaceInboundLink) });
+        return okMutated(scope.repoId, { ...surfaceReceipt(receipt), retargeted: links.retargeted, dangling: links.dangling.map(surfaceInboundLink) });
       } catch (e) {
         return fail(e);
       }
@@ -1657,7 +1659,7 @@ export function buildServer(ctx: ServerContext): McpServer {
         const docId = locateDoc(scope.repoId, "docs_update", registry.get("docs_update")!.shape, args);
         const rootPath = requireRoot(scope.rootPath);
         const { receipt } = runSugar(scope.repoId, rootPath, updateContentEffects({ _id: docId }, args.content), args.reason);
-        return okMutated(surfaceReceipt(receipt));
+        return okMutated(scope.repoId, surfaceReceipt(receipt));
       } catch (e) {
         return fail(e);
       }
@@ -1674,7 +1676,7 @@ export function buildServer(ctx: ServerContext): McpServer {
     async (args) => {
       try {
         const { repoId } = repoScope(args.repo);
-        return okMutated(surfaceObserveResult(observeFile(store, repoId, storagePath(args.path), args.content)));
+        return okMutated(repoId, surfaceObserveResult(observeFile(store, repoId, storagePath(args.path), args.content)));
       } catch (e) {
         return fail(e);
       }
@@ -1691,7 +1693,7 @@ export function buildServer(ctx: ServerContext): McpServer {
     async (args) => {
       try {
         const { repoId } = repoScope(args.repo);
-        return okMutated(observeMany(store, repoId, args.files.map((f) => ({ ...f, path: storagePath(f.path) }))).map(surfaceObserveResult));
+        return okMutated(repoId, observeMany(store, repoId, args.files.map((f) => ({ ...f, path: storagePath(f.path) }))).map(surfaceObserveResult));
       } catch (e) {
         return fail(e);
       }
@@ -1708,7 +1710,7 @@ export function buildServer(ctx: ServerContext): McpServer {
     async (args) => {
       try {
         const { repoId } = repoScope(args.repo);
-        return okMutated(surfaceObserveDeleteResult(observeDelete(store, repoId, storagePath(args.path))));
+        return okMutated(repoId, surfaceObserveDeleteResult(observeDelete(store, repoId, storagePath(args.path))));
       } catch (e) {
         return fail(e);
       }

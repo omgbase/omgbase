@@ -18,7 +18,7 @@ let client: Client;
 
 async function connect(
   rootPath?: string,
-  onMutation?: () => void,
+  onMutation?: (repoId: string) => void,
   embedQuery?: (text: string) => Promise<{ model: string; vec: Float32Array }>,
 ): Promise<void> {
   const base = rootPath ? { store, repoId, rootPath } : { store, repoId };
@@ -733,6 +733,16 @@ describe("onMutation fires for writes (embed-drain trigger)", () => {
     const { isError } = (await call("docs_set_meta", { _path: "notes.md", set: { status: "active" } })) as { isError: boolean };
     expect(isError).toBe(false);
     expect(mutations).toBe(1);
+  });
+
+  it("is told WHICH repository was written — the call's `repo`, or the default one (spec/search §2.6, 3.5)", async () => {
+    const second = ensureRepo(store, "second", null);
+    const written: string[] = [];
+    await connect(root, (id) => { written.push(id); });
+    expect(((await call("observe", { path: "a.md", content: "# A\n" })) as { isError: boolean }).isError).toBe(false);
+    expect(((await call("observe", { repo: "second", path: "b.md", content: "# B\n" })) as { isError: boolean }).isError).toBe(false);
+    expect(((await call("docs_set_meta", { _path: "notes.md", set: { status: "active" } })) as { isError: boolean }).isError).toBe(false);
+    expect(written).toEqual([repoId, second, repoId]);
   });
 });
 

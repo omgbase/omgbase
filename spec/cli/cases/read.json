@@ -1101,7 +1101,7 @@
       "expect": {
         "exit": 1,
         "stdout": "",
-        "stderr": "error[filter_invalid]: where: unexpected '}' — expected a value (at offset 8)\n  {\n    \"reason\": \"where: unexpected '}' — expected a value (at offset 8)\",\n    \"hint\": \"OQX\"\n  }\n"
+        "stderr": "error[filter_invalid]: where: unexpected end of the predicate — expected a value (at offset 8)\n  {\n    \"reason\": \"where: unexpected end of the predicate — expected a value (at offset 8)\",\n    \"hint\": \"OQX\"\n  }\n"
       }
     },
     {

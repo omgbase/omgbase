@@ -923,7 +923,9 @@ documents it holds for, before any ranker truncates
 (`find mercury --where '_path.startsWith("/substances/")'`,
 `find fire --docs --where 'type == "process" and layer == "canon"'`). It is
 one argv value (quote it for the shell). An invalid predicate is
-`error[filter_invalid]`, the message prefixed `where: ` — a parse error, a
+`error[filter_invalid]`, the message prefixed `where: ` — a parse error
+(one at the end of the predicate reads `unexpected end of the predicate`,
+5.11: the value has no `}` to complain about), a
 clause beyond the predicate, a name no document carries, an empty value —
 exit 1; a scope that holds no document prints `  no matches`. Remotely the
 flag is sent as the tool's `where`. Exact bytes: `read::find-where`,
@@ -1380,14 +1382,26 @@ and, with no workspace, `repo_not_found` with the tailored hint
 interop suite of `spec/surface` §7).
 
 With a live embedding provider the server drains the semantic index in the
-background after each write and each watcher checkpoint, and (cli 5.9) once
-at startup when the index is not fresh — never drained, built under another
-index identity, or behind the feed head (`spec/search` §2.6) — announcing it
-on stderr: `[mcp] semantic index not current — draining in the background`,
-then `[mcp] embedded <n> block(s)` when the pass wrote something. `watch`
-does the same at its start. So an engine upgrade that changes what is
-embedded backfills an existing repository without a write and without `embed
-drain`; `embed status` reads not fresh until the pass completes.
+background (`spec/search` §2.6 "The host's drain") — of **every repository
+of the workspace** (cli 5.11), since each tool takes a `repo`: after a
+write, the repository written; after a watcher checkpoint, the watched one;
+and (cli 5.9) at startup every repository whose index is not fresh — never
+drained, built under another index identity, or behind the feed head —
+announcing each on stderr:
+`[mcp] semantic index of <slug> not current — draining in the background`,
+then `[mcp] embedded <n> block(s)` when a pass wrote something. The
+repositories are drained one after another; one whose semantic capability is
+off, or whose `embedding.provider` is unset or another than the server's, is
+skipped without a word. A drain that fails is retried by the server — after
+30 s, doubling to a 10 min cap, reset by a success or the next write — and
+said once per streak:
+`[mcp] embed drain failed (<slug>): <reason> — retrying in 30s, then with a doubling delay up to 10 min`
+(the Rust binary omits `(<slug>)`), then
+`[mcp] embed drain recovered after <n> failed attempt(s)`. `watch` drains
+its repository at its start and retries the same way. So an engine upgrade
+that changes what is embedded backfills the existing repositories without a
+write and without `embed drain`; `embed status` reads not fresh until the
+pass completes.
 
 ### `merge`
 
@@ -2357,6 +2371,17 @@ was `b_314`).
 
 ## 10. Decisions
 
+- 2026-12-17, cli 5.11 (surface 6.22, search 3.5): **`mcp` drains every
+  repository it serves** and retries a failed drain (§6 `mcp`); its startup
+  line names the repository (`[mcp] semantic index of <slug> not current …`).
+  `find --where` reports a predicate that ends too early as `unexpected end
+  of the predicate` (`read::find-where-invalid` moved). And a defect of the
+  Rust binary, older than this round: `find` panicked whenever an embedding
+  provider was configured — the provider's name was read from the settings
+  after the store had been handed to the surface. No fixture could see it
+  (the fixture workspaces have no working provider); `crates/omgbase/tests/
+  cli_embed.rs` now runs `find`, `find --docs`, `find --where` and a
+  `semantic()` query against a provider the test supplies.
 - 2026-12-17, cli 5.10 (surface 6.21, search 3.4): **`find --where
   <predicate>`** — the resolve tools' `where` as a flag of the one verb that
   renders them, valid with and without `--docs`; an option with a value like

@@ -19,9 +19,20 @@ import { collectSemanticPhrases, oqxRunQuery, type EmbedQuery } from "./run.js";
 const PREFIX = "docs { where ";
 const SUFFIX = " }";
 
-/** A parse error's `(at offset N)` counts into the wrapped block; re-base it onto the predicate the caller wrote (clamped to its end, in code points — the parser's unit). */
+/**
+ * A parse error's `(at offset N)` counts into the wrapped block; re-base it
+ * onto the predicate the caller wrote (clamped to its end, in code points — the
+ * parser's unit). An error at or past the end of the predicate is the
+ * wrapper's closing brace speaking: the caller wrote no `}`, so the parser's
+ * `unexpected '}'` is said as `unexpected end of the predicate` (6.22).
+ */
 function rebaseOffset(message: string, predicate: string): string {
-  return message.replace(/\(at offset (\d+)\)/, (_, n: string) => `(at offset ${Math.min(Math.max(Number(n) - PREFIX.length, 0), Array.from(predicate).length)})`);
+  const length = Array.from(predicate).length;
+  const at = /\(at offset (\d+)\)/.exec(message);
+  if (!at) return message;
+  const offset = Math.min(Math.max(Number(at[1]) - PREFIX.length, 0), length);
+  const rebased = message.replace(at[0], `(at offset ${offset})`);
+  return offset >= length ? rebased.replace("unexpected '}'", "unexpected end of the predicate") : rebased;
 }
 
 /** The wrapped block is a predicate and nothing else: a `where` over `docs`, no other clause, no consumer. */

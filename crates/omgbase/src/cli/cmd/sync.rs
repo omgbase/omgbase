@@ -240,8 +240,9 @@ fn start_drainer(
     let (db, repo_id, minters) = (db.to_path_buf(), repo_id.to_owned(), minters.clone());
     Drainer::spawn(crate::drain::DEBOUNCE, move || {
         let store = open_store(&db, &minters)?;
-        Ok(Box::new(move || {
-            // The indexer (Phase 2): positioned by the watermark.
+        Ok(Box::new(move |_repo: Option<&str>| {
+            // The indexer (Phase 2): positioned by the watermark. `watch`
+            // serves the one repository it watches.
             let stats = store
                 .require_semantic()
                 .and_then(|sem| sem.drain(&store, &repo_id, &provider))
