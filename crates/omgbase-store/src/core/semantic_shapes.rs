@@ -90,11 +90,12 @@ pub struct IndexIdentity {
     pub chunking: u32,
 }
 
-/// The chunking rule this engine embeds under (`spec/search` 3.0: live
-/// leaves over [`omgbase_search::MIN_EMBED_TOKENS`], context prefix §2.2,
-/// document input §2.4). Bump when the rule changes, so every stored
-/// watermark expires.
-pub const CHUNKING_VERSION: u32 = 1;
+/// The chunking rule this engine embeds under (`spec/search` 3.1: live
+/// non-empty headings and the other live leaves over
+/// [`omgbase_search::MIN_EMBED_TOKENS`], context prefix §2.2, document input
+/// §2.4). Bump when the rule changes, so every stored watermark expires — 2
+/// since search 3.1 made headings embed at any length.
+pub const CHUNKING_VERSION: u32 = 2;
 
 impl IndexIdentity {
     /// The identity a provider embeds under.

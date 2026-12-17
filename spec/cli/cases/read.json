@@ -59,7 +59,7 @@
       ],
       "expect": {
         "exit": 0,
-        "stdout": "  omgbase  >  fixture\n  <workspace>/vault\n  ----------------------------------------\n  [D] docs  20            watcher o none\n  [B] blocks  327         synced  ok converged\n  * commits  20           queue   60 queued\n  > edges  69             commit# 20\n"
+        "stdout": "  omgbase  >  fixture\n  <workspace>/vault\n  ----------------------------------------\n  [D] docs  20            watcher o none\n  [B] blocks  327         synced  ok converged\n  * commits  20           queue   143 queued\n  > edges  69             commit# 20\n"
       }
     },
     {
@@ -71,7 +71,7 @@
       ],
       "expect": {
         "exit": 0,
-        "stdout": "{\"_id\":\"rp_0\",\"slug\":\"fixture\",\"rootPath\":\"<workspace>/vault\",\"docs\":20,\"blocks\":327,\"feed\":{\"epoch\":\"ep_0\",\"oldest\":1,\"head\":20},\"openEdges\":69,\"disk\":{\"changed\":0,\"deleted\":0,\"untracked\":0,\"checked\":true},\"sync\":{\"epoch\":\"ep_0\",\"oldest\":1,\"head\":20,\"lastBatch\":{\"ts\":\"2026-09-27T00:00:00.000Z\",\"batchId\":null,\"files\":0},\"convergent\":true,\"diskChecked\":true,\"disk\":{\"changed\":0,\"deleted\":0,\"untracked\":0,\"checked\":true},\"capabilities\":{\"history\":{\"state\":\"enabled\",\"provider\":\"native\",\"coverage_from\":\"2026-09-27T00:00:00.000Z\",\"writer_requires\":true,\"completeness\":\"every\",\"remote\":null},\"semantic\":{\"state\":\"disabled\",\"model\":null}}},\"watcher\":\"none\",\"embedQueue\":60}\n"
+        "stdout": "{\"_id\":\"rp_0\",\"slug\":\"fixture\",\"rootPath\":\"<workspace>/vault\",\"docs\":20,\"blocks\":327,\"feed\":{\"epoch\":\"ep_0\",\"oldest\":1,\"head\":20},\"openEdges\":69,\"disk\":{\"changed\":0,\"deleted\":0,\"untracked\":0,\"checked\":true},\"sync\":{\"epoch\":\"ep_0\",\"oldest\":1,\"head\":20,\"lastBatch\":{\"ts\":\"2026-09-27T00:00:00.000Z\",\"batchId\":null,\"files\":0},\"convergent\":true,\"diskChecked\":true,\"disk\":{\"changed\":0,\"deleted\":0,\"untracked\":0,\"checked\":true},\"capabilities\":{\"history\":{\"state\":\"enabled\",\"provider\":\"native\",\"coverage_from\":\"2026-09-27T00:00:00.000Z\",\"writer_requires\":true,\"completeness\":\"every\",\"remote\":null},\"semantic\":{\"state\":\"disabled\",\"model\":null}}},\"watcher\":\"none\",\"embedQueue\":143}\n"
       }
     },
     {
@@ -84,7 +84,7 @@
       ],
       "expect": {
         "exit": 0,
-        "stdout": "{\"_id\":\"rp_0\",\"slug\":\"fixture\",\"rootPath\":\"<workspace>/vault\",\"docs\":20,\"blocks\":327,\"feed\":{\"epoch\":\"ep_0\",\"oldest\":1,\"head\":20},\"openEdges\":69,\"disk\":{\"changed\":0,\"deleted\":0,\"untracked\":0,\"checked\":true},\"sync\":{\"epoch\":\"ep_0\",\"oldest\":1,\"head\":20,\"lastBatch\":{\"ts\":\"2026-09-27T00:00:00.000Z\",\"batchId\":null,\"files\":0},\"convergent\":true,\"diskChecked\":true,\"disk\":{\"changed\":0,\"deleted\":0,\"untracked\":0,\"checked\":true},\"capabilities\":{\"history\":{\"state\":\"enabled\",\"provider\":\"native\",\"coverage_from\":\"2026-09-27T00:00:00.000Z\",\"writer_requires\":true,\"completeness\":\"every\",\"remote\":null},\"semantic\":{\"state\":\"disabled\",\"model\":null}}},\"watcher\":\"none\",\"embedQueue\":60}\n"
+        "stdout": "{\"_id\":\"rp_0\",\"slug\":\"fixture\",\"rootPath\":\"<workspace>/vault\",\"docs\":20,\"blocks\":327,\"feed\":{\"epoch\":\"ep_0\",\"oldest\":1,\"head\":20},\"openEdges\":69,\"disk\":{\"changed\":0,\"deleted\":0,\"untracked\":0,\"checked\":true},\"sync\":{\"epoch\":\"ep_0\",\"oldest\":1,\"head\":20,\"lastBatch\":{\"ts\":\"2026-09-27T00:00:00.000Z\",\"batchId\":null,\"files\":0},\"convergent\":true,\"diskChecked\":true,\"disk\":{\"changed\":0,\"deleted\":0,\"untracked\":0,\"checked\":true},\"capabilities\":{\"history\":{\"state\":\"enabled\",\"provider\":\"native\",\"coverage_from\":\"2026-09-27T00:00:00.000Z\",\"writer_requires\":true,\"completeness\":\"every\",\"remote\":null},\"semantic\":{\"state\":\"disabled\",\"model\":null}}},\"watcher\":\"none\",\"embedQueue\":143}\n"
       }
     },
     {

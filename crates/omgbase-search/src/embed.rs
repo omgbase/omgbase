@@ -6,8 +6,10 @@ use sha2::{Digest, Sha256};
 
 use crate::fts::split_ws;
 
-/// §2.1: the minimum token count for a block to embed on its own.
+/// §2.1: the minimum token count for a non-heading block to embed on its own.
 pub const MIN_EMBED_TOKENS: usize = 24;
+/// §2.1 (3.1): the block type that embeds at any length.
+pub const HEADING_TYPE: &str = "heading";
 /// §2.3: cache misses are embedded in requests of this many inputs.
 pub const EMBED_BATCH: usize = 32;
 /// §2.4: the whole-document budget when the provider reports no limit.
@@ -33,11 +35,25 @@ pub fn word_count(text: &str) -> usize {
     split_ws(text).count()
 }
 
-/// §2.1: a block embeds on its own when its text has at least
-/// [`MIN_EMBED_TOKENS`] words.
+/// §2.1: the token floor alone — `text` has at least [`MIN_EMBED_TOKENS`]
+/// words. Which live leaf embeds is [`should_embed_block`]: headings are
+/// exempt from this floor.
 #[must_use]
 pub fn should_embed(text: &str) -> bool {
     word_count(text) >= MIN_EMBED_TOKENS
+}
+
+/// §2.1 (3.1): whether a live leaf block of `block_type` embeds on its own. A
+/// heading embeds whenever its text has at least one word — its input is the
+/// §2.2 context prefix plus the heading, never just the few words — and
+/// every other block needs [`should_embed`]'s floor.
+#[must_use]
+pub fn should_embed_block(block_type: &str, text: &str) -> bool {
+    if block_type == HEADING_TYPE {
+        word_count(text) >= 1
+    } else {
+        should_embed(text)
+    }
 }
 
 /// §2.1: `ceil(words × 1.3)`, the budget estimate and the pooling weight.
@@ -246,6 +262,14 @@ mod tests {
         assert!(should_embed(&words(24)));
         assert!(should_embed(&format!("  {}  \n", words(24))));
         assert!(!should_embed(""));
+        // 3.1: a heading needs one word, every other block the floor.
+        assert!(should_embed_block("heading", "Intentions"));
+        assert!(should_embed_block("heading", "Release an intention"));
+        assert!(!should_embed_block("heading", ""));
+        assert!(!should_embed_block("heading", "  \n"));
+        assert!(!should_embed_block("paragraph", "Let go of it."));
+        assert!(should_embed_block("paragraph", &words(24)));
+        assert!(!should_embed_block("list_item", &words(23)));
         assert_eq!(estimate_tokens(""), 0);
         assert_eq!(estimate_tokens("one"), 2);
         assert_eq!(estimate_tokens("one two three"), 4); // ceil(3.9)

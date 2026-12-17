@@ -21,14 +21,15 @@
 //! ```
 //! use omgbase_search::{
 //!     FixtureEmbedder, EmbeddingProvider, context_prefix, cosine_f32, rrf_score,
-//!     sanitize_fts_query, should_embed,
+//!     sanitize_fts_query, should_embed_block,
 //! };
 //!
 //! assert_eq!(sanitize_fts_query("guides/onboarding"), "\"guides/onboarding\"");
 //! assert_eq!(sanitize_fts_query("\"exact phrase\" other*"), "\"exact phrase\" \"other\"*");
 //! assert_eq!(sanitize_fts_query("---"), "");
 //!
-//! assert!(!should_embed("too short to embed on its own"));
+//! assert!(!should_embed_block("paragraph", "too short to embed on its own"));
+//! assert!(should_embed_block("heading", "Setup"));
 //! let chain = vec!["Setup".to_owned()];
 //! assert_eq!(context_prefix("Guide", "g.md", &chain, "paragraph"), "Guide · g.md · Setup · paragraph");
 //!
@@ -51,9 +52,9 @@ pub mod vec;
 
 pub use embed::{
     DEFAULT_DOC_TOKEN_BUDGET, DOC_HEADER_MARGIN_TOKENS, DocEmbedBlockRef, DocEmbedMethod,
-    DocEmbedTask, EMBED_BATCH, EmbedTask, MIN_EMBED_TOKENS, context_prefix, ctx_hash, doc_header,
-    doc_input, embed_input, estimate_tokens, hex, pool_block_vectors, sha256, should_embed,
-    token_budget, word_count,
+    DocEmbedTask, EMBED_BATCH, EmbedTask, HEADING_TYPE, MIN_EMBED_TOKENS, context_prefix, ctx_hash,
+    doc_header, doc_input, embed_input, estimate_tokens, hex, pool_block_vectors, sha256,
+    should_embed, should_embed_block, token_budget, word_count,
 };
 pub use error::{Error, Result};
 #[cfg(feature = "http")]

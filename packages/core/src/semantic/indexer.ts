@@ -46,8 +46,8 @@ import { buildEmbedTasks, buildDocEmbedTasks } from "./tasks.js";
 // floor has a stale document vector until the next rescan (its path is in the
 // doc header; the feed does not name the moved doc, D11 fixes that in Phase 3).
 
-/** The chunking rule the vectors were produced under (spec/search §2.1–§2.4: leaf blocks over the 24-token floor, the context prefix, the document header). Bump when any of them changes. */
-export const CHUNKING_VERSION = 1;
+/** The chunking rule the vectors were produced under (spec/search §2.1–§2.4: non-empty heading leaves and the other leaf blocks over the 24-token floor, the context prefix, the document header). Bump when any of them changes — 2 since search 3.1 (headings embed at any length), so an index built under 1 rescans and embeds the headings of documents no feed entry names. */
+export const CHUNKING_VERSION = 2;
 
 /** What the index was built with — a change to any member invalidates every vector of the repository. */
 export interface SemanticIndexIdentity { model: string; dims: number; chunking: number }

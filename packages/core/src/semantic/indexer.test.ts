@@ -45,9 +45,9 @@ describe("the watermark", () => {
     const { repoId } = seed();
     expect(readWatermark(store!, repoId)).toBeNull();
     writeWatermark(store!, repoId, { processed_seq: 3, identity: { model: "m", dims: 4, chunking: CHUNKING_VERSION } });
-    expect(readWatermark(store!, repoId)).toEqual({ processed_seq: 3, identity: { model: "m", dims: 4, chunking: 1 } });
+    expect(readWatermark(store!, repoId)).toEqual({ processed_seq: 3, identity: { model: "m", dims: 4, chunking: 2 } });
     const row = store!.db.prepare("SELECT source_id, path, revision, cursor FROM sync_state WHERE repo_id = ?").get(repoId) as Record<string, string>;
-    expect(row).toEqual({ source_id: WATERMARK_SOURCE, path: "", revision: '{"model":"m","dims":4,"chunking":1}', cursor: '{"processed_seq":3}' });
+    expect(row).toEqual({ source_id: WATERMARK_SOURCE, path: "", revision: '{"model":"m","dims":4,"chunking":2}', cursor: '{"processed_seq":3}' });
     writeWatermark(store!, repoId, { processed_seq: 4, identity: { model: "m", dims: 4, chunking: CHUNKING_VERSION } });
     expect(readWatermark(store!, repoId)?.processed_seq).toBe(4);
     clearWatermark(store!, repoId);
@@ -71,7 +71,7 @@ describe("the watermark", () => {
     expect(drainMode({ processed_seq: 5, identity: id }, 5, id)).toBe("catch-up");
     expect(drainMode({ processed_seq: 3, identity: { ...id, model: "other" } }, 5, id)).toBe("rescan");
     expect(drainMode({ processed_seq: 3, identity: { ...id, dims: 8 } }, 5, id)).toBe("rescan");
-    expect(drainMode({ processed_seq: 3, identity: { ...id, chunking: 2 } }, 5, id)).toBe("rescan");
+    expect(drainMode({ processed_seq: 3, identity: { ...id, chunking: 1 } }, 5, id)).toBe("rescan");
     expect(drainMode({ processed_seq: 9, identity: id }, 5, id)).toBe("rescan");
     expect(drainMode({ processed_seq: 3, identity: id }, null, id)).toBe("rescan");
     expect(drainMode({ processed_seq: 3, identity: id }, 5, id, true)).toBe("rescan");
@@ -91,7 +91,7 @@ describe("drainRepo", () => {
     const worker = new EmbeddingWorker(store!, p);
     const r = await drainRepo(store!, repoId, worker, p);
     expect(r.mode).toBe("bootstrap");
-    expect(r.embedded).toBe(2);
+    expect(r.embedded).toBe(4); // a heading (spec/search §2.1, 3.1) and a paragraph per document
     expect(r.docEmbedded).toBe(2);
     expect(r.stale).toBe(0);
     expect(r.processed_seq).toBe(2);
@@ -99,7 +99,7 @@ describe("drainRepo", () => {
     expect(readWatermark(store!, repoId)).toEqual({ processed_seq: 2, identity: indexIdentity(p) });
     expect(freshness(store!, repoId, indexIdentity(p))).toEqual({ processed_seq: 2, head: 2, identity: indexIdentity(p), fresh: true });
     // Blocks before docs: the first provider call carries context-prefixed block inputs, the second the doc inputs.
-    expect(p.calls[0]!.every((t) => t.includes(" · paragraph\n"))).toBe(true);
+    expect(p.calls[0]!.every((t) => t.includes(" · paragraph\n") || t.includes(" · heading\n"))).toBe(true);
     expect(p.calls[1]!.length).toBe(2);
   });
 
@@ -142,17 +142,17 @@ describe("drainRepo", () => {
     const { repoId } = seed();
     const p1 = provider("one");
     await drainRepo(store!, repoId, new EmbeddingWorker(store!, p1), p1);
-    expect(count("SELECT count(*) c FROM embeddings WHERE model = 'one'")).toBe(2);
+    expect(count("SELECT count(*) c FROM embeddings WHERE model = 'one'")).toBe(4);
     expect(count("SELECT count(*) c FROM doc_embeddings WHERE model = 'one'")).toBe(2);
 
     const p2 = provider("two");
     const r = await drainRepo(store!, repoId, new EmbeddingWorker(store!, p2), p2);
     expect(r.mode).toBe("rescan");
-    expect(r.pruned).toEqual({ blocks: 2, docs: 2 });
-    expect(r.embedded).toBe(2);
+    expect(r.pruned).toEqual({ blocks: 4, docs: 2 });
+    expect(r.embedded).toBe(4);
     expect(r.docEmbedded).toBe(2);
     expect(count("SELECT count(*) c FROM embeddings WHERE model = 'one'")).toBe(0);
-    expect(count("SELECT count(*) c FROM embeddings WHERE model = 'two'")).toBe(2);
+    expect(count("SELECT count(*) c FROM embeddings WHERE model = 'two'")).toBe(4);
     expect(readWatermark(store!, repoId)?.identity).toEqual(indexIdentity(p2));
   });
 
@@ -167,7 +167,7 @@ describe("drainRepo", () => {
     const r = await drainRepo(store!, repoId, worker, p);
     expect(r.mode).toBe("rescan");
     expect(r.pruned.blocks).toBe(1);
-    expect(r.cached).toBe(2);
+    expect(r.cached).toBe(4);
     expect(readWatermark(store!, repoId)?.processed_seq).toBe(2);
   });
 
@@ -205,12 +205,12 @@ describe("drainRepo", () => {
     });
     const worker = new EmbeddingWorker(store!, p);
     const before = buildEmbedTasks(store!, repoId).length;
-    expect(before).toBe(2);
+    expect(before).toBe(4); // a heading and a paragraph per document
     const r = await drainRepo(store!, repoId, worker, p);
     expect(r.mode).toBe("bootstrap");
-    // a.md's block was written; b.md's old content was not (stale); the doc pass was built AFTER the edit, so b's new input embeds fine.
-    expect(r.embedded).toBe(1);
-    expect(r.stale).toBe(1);
+    // a.md's heading and paragraph were written; b.md's were not (stale: the edit re-identified both of its blocks); the doc pass was built AFTER the edit, so b's new input embeds fine.
+    expect(r.embedded).toBe(2);
+    expect(r.stale).toBe(2);
     expect(r.docStale).toBe(0);
     const oldHash = (store!.db.prepare("SELECT lower(hex(raw_hash)) h FROM blocks WHERE deleted_at IS NOT NULL AND type = 'paragraph'").get() as { h: string } | undefined)?.h;
     if (oldHash) expect(count("SELECT count(*) c FROM embeddings WHERE lower(hex(content_hash)) = ?", oldHash)).toBe(0);
@@ -218,7 +218,7 @@ describe("drainRepo", () => {
     expect(readWatermark(store!, repoId)?.processed_seq).toBe(2);
     const next = await drainRepo(store!, repoId, worker, p);
     expect(next.mode).toBe("catch-up");
-    expect(next.embedded).toBe(1);
+    expect(next.embedded).toBe(2);
     expect(readWatermark(store!, repoId)?.processed_seq).toBe(3);
   });
 

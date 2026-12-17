@@ -96,7 +96,7 @@ $ omg status
   ----------------------------------------
   [D] docs  20            watcher o none
   [B] blocks  327         synced  ok converged
-  * commits  20           queue   60 queued
+  * commits  20           queue   143 queued
   > edges  69             commit# 20
 ```
 

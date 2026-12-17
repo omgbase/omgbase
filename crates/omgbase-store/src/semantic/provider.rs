@@ -495,7 +495,8 @@ mod tests {
         assert_eq!(d.mode, DrainMode::Bootstrap);
         assert_eq!(d.processed_seq, 2);
         assert_eq!(d.docs_rescanned, None);
-        assert_eq!(d.stats.blocks.embedded, 2);
+        // A heading (`spec/search` §2.1, 3.1) and a paragraph per document.
+        assert_eq!(d.stats.blocks.embedded, 4);
         assert_eq!(d.stats.docs.embedded, 2);
         assert_eq!(d.stats.docs.skipped, 0);
         let f = p
@@ -530,7 +531,7 @@ mod tests {
         assert_eq!(
             q,
             SemanticQueue {
-                embeddable: 2,
+                embeddable: 4,
                 stale_blocks: 0,
                 docs: 2,
                 stale_docs: 0
@@ -568,7 +569,7 @@ mod tests {
             count(store.conn(), "SELECT count(*) FROM doc_embeddings"),
             1
         );
-        assert_eq!(count(store.conn(), "SELECT count(*) FROM embeddings"), 2);
+        assert_eq!(count(store.conn(), "SELECT count(*) FROM embeddings"), 4);
     }
 
     #[test]
@@ -601,9 +602,9 @@ mod tests {
         .unwrap();
         let d = p.drain(&store, &repo, &FixtureEmbedder).unwrap();
         assert_eq!(d.mode, DrainMode::Rescan);
-        assert_eq!(d.pruned, PrunedVectors { blocks: 1, docs: 1 });
+        assert_eq!(d.pruned, PrunedVectors { blocks: 2, docs: 1 });
         assert_eq!(d.processed_seq, 3);
-        assert_eq!(count(store.conn(), "SELECT count(*) FROM embeddings"), 1);
+        assert_eq!(count(store.conn(), "SELECT count(*) FROM embeddings"), 2);
         assert_eq!(
             count(store.conn(), "SELECT count(*) FROM doc_embeddings"),
             1
@@ -631,12 +632,12 @@ mod tests {
         let d = p.drain(&store, &repo, &other).unwrap();
         assert_eq!(d.mode, DrainMode::Bootstrap);
         assert_eq!(
-            d.stats.blocks.embedded, 1,
-            "re-embedded under the new model"
+            d.stats.blocks.embedded, 2,
+            "re-embedded under the new model (the heading and the paragraph)"
         );
         assert_eq!(
             p.foreign(store.conn(), "other-8").unwrap(),
-            ForeignVectors { blocks: 1, docs: 1 },
+            ForeignVectors { blocks: 2, docs: 1 },
             "the old model's vectors stay until pruned on request (§2.6)"
         );
         assert_eq!(
@@ -649,10 +650,10 @@ mod tests {
         );
         let d = p.rebuild(&store, &repo, &other).unwrap();
         assert_eq!(d.mode, DrainMode::Rescan);
-        assert_eq!(d.stats.blocks.cached, 1);
+        assert_eq!(d.stats.blocks.cached, 2);
         assert_eq!(
             p.prune_foreign(store.conn(), "other-8").unwrap(),
-            ForeignVectors { blocks: 1, docs: 1 }
+            ForeignVectors { blocks: 2, docs: 1 }
         );
     }
 

@@ -1669,10 +1669,11 @@ spelled it `id` through 4.x; `rootPath` is `""` for a sourceless repo, as
 `repos_status` reports it; through cli 5.x `commits`, `unconverged`,
 `sync.lastCommitSeq` and `sync.lastCheckpoint`).
 `embedQueue` is the embedding queue depth of `spec/search` §2.3 — the
-embeddable blocks (live leaves of ≥ 24 tokens, §2.1) whose current
+embeddable blocks (live non-empty headings and other live leaves of ≥ 24
+tokens, §2.1) whose current
 `(content_hash, ctx_hash)` has no cached vector for the `embedding.model`
 setting when one is named, else for any model — counted from the cache
-without a provider (58 for the alchemy fixture with no vectors).
+without a provider (143 for the alchemy fixture with no vectors).
 
 ### `sync`
 

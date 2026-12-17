@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use omgbase_search::{
     DocEmbedBlockRef, DocEmbedMethod, DocEmbedTask, EMBED_BATCH, EmbedTask, EmbeddingProvider,
     HYBRID_PASS_LIMIT, VectorRanking, blob_to_f32, context_prefix, cosine_f32, ctx_hash,
-    doc_header, doc_input, estimate_tokens, f32_to_blob, hex, should_embed, sort_by_score,
+    doc_header, doc_input, estimate_tokens, f32_to_blob, hex, should_embed_block, sort_by_score,
     token_budget,
 };
 use rusqlite::{Connection, OptionalExtension, params};
@@ -156,7 +156,8 @@ impl BlockContexts {
 
 /// §2.1–§2.2: an [`EmbedTask`] for every embeddable live block of the repo —
 /// the live **leaves** (1.2: a container's text is its children's text, so
-/// embedding it would pool the same words twice) that clear `should_embed` —
+/// embedding it would pool the same words twice) that `should_embed_block`
+/// keeps (3.1: a non-empty heading, or any other leaf over the token floor) —
 /// in `(path, ordinal, block_id)` order.
 pub fn build_embed_tasks(conn: &Connection, repo_id: &str) -> Result<Vec<EmbedTask>> {
     embed_tasks(conn, ContextScope::Repo(repo_id))
@@ -212,7 +213,7 @@ fn embed_tasks(conn: &Connection, scope: ContextScope<'_>) -> Result<Vec<EmbedTa
 
     let mut tasks = Vec::new();
     for b in &blocks {
-        if !should_embed(&b.text) {
+        if !should_embed_block(&b.block_type, &b.text) {
             continue;
         }
         tasks.push(EmbedTask {
@@ -609,7 +610,9 @@ pub fn stale_blocks(
 ) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for t in tasks {
-        if should_embed(&t.text) && !block_cached(conn, &t.content_hash, &t.ctx, model)? {
+        // The tasks are already the embeddable blocks (`build_embed_tasks`,
+        // §2.1): re-applying a text-only floor here would drop the headings.
+        if !block_cached(conn, &t.content_hash, &t.ctx, model)? {
             out.push(t.block_id.clone());
         }
     }

@@ -102,6 +102,7 @@ export {
   SemanticUnavailable,
   contextPrefix,
   shouldEmbed,
+  shouldEmbedBlock,
   estimateTokens,
   type EmbeddingProvider,
   type EmbedTask,

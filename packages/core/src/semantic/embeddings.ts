@@ -53,10 +53,21 @@ export interface EmbedTask {
 // value only affects request chunking, never whether work happens.
 const DEFAULT_EMBED_BATCH = 32;
 
-// Rows < minTokens roll into their section aggregate rather than embedding
-// alone (05 §6). We surface this as a filter the caller applies.
+// The token floor of spec/search §2.1: a non-heading leaf embeds on its own
+// only when its text has at least `minTokens` whitespace tokens. This is the
+// floor alone — which blocks embed is `shouldEmbedBlock`.
 export function shouldEmbed(text: string, minTokens = 24): boolean {
   return text.trim().split(/\s+/).filter(Boolean).length >= minTokens;
+}
+
+/**
+ * spec/search §2.1 (3.1): whether a live leaf block of `type` embeds on its
+ * own. A `heading` embeds whenever its text has at least one token — its input
+ * is the §2.2 context prefix plus the heading, never just the few words — and
+ * every other block needs the 24-token floor (`shouldEmbed`).
+ */
+export function shouldEmbedBlock(type: string, text: string): boolean {
+  return type === "heading" ? shouldEmbed(text, 1) : shouldEmbed(text);
 }
 
 // Coarse token estimate for budget decisions and pool weighting. We don't have
@@ -336,7 +347,9 @@ export class EmbeddingWorker {
    * vector — i.e. stale/pending — for the worker queue.
    */
   staleBlocks(tasks: EmbedTask[]): string[] {
-    return tasks.filter((t) => shouldEmbed(t.text) && !this.getCached(t.contentHashHex, t.ctx)).map((t) => t.blockId);
+    // The tasks are already the embeddable blocks (`buildEmbedTasks`, §2.1):
+    // re-applying a text-only floor here would drop the headings (3.1).
+    return tasks.filter((t) => !this.getCached(t.contentHashHex, t.ctx)).map((t) => t.blockId);
   }
 
   /**
