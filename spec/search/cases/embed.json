@@ -3,7 +3,216 @@
   "cases": [
     {
       "name": "should-embed-threshold",
-      "notes": "§2.1: 23 tokens does not embed, 24 and 25 do. Every doc is within the 48-token budget (header 3 words + body), so all three embed whole.",
+      "notes": "§2.1 (3.3): 7 tokens does not embed, 8 and 9 do. Every doc is within the 48-token budget, so all three embed whole.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "t7.md",
+                "source": "alpha bravo charlie delta echo foxtrot golf\n"
+              },
+              {
+                "path": "t8.md",
+                "source": "alpha bravo charlie delta echo foxtrot golf hotel\n"
+              },
+              {
+                "path": "t9.md",
+                "source": "alpha bravo charlie delta echo foxtrot golf hotel india\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "t7.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 1
+              }
+            },
+            {
+              "path": "t8.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 1
+              }
+            },
+            {
+              "path": "t9.md",
+              "echo": false,
+              "doc": "d_2",
+              "commit": "c_2",
+              "rev": "r_2",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 1
+              }
+            }
+          ],
+          {
+            "embedded": 2,
+            "cached": 0,
+            "doc_embedded": 3,
+            "doc_cached": 0,
+            "doc_pooled": 0
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_1",
+            "content_hash": "1779e8275ec61963a196aeab7ea28cd3549b236dd7835404158f2f4f664a5a7b",
+            "ctx": "t8.md · t8.md ·  · paragraph"
+          },
+          {
+            "block_id": "b_2",
+            "content_hash": "79ed057dbd03e9b9997a3841215547c2d0bf82f0bfac456a1a67570210cb83b3",
+            "ctx": "t9.md · t9.md ·  · paragraph"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_0",
+            "header": "t7.md · t7.md",
+            "input_hash": "cb3537933f717fe0a91550bd4f66ce9dc31c5d5968eaa5fbb9c79a99ad0298a7",
+            "method_if_embedded": "whole",
+            "blocks": []
+          },
+          {
+            "doc_id": "d_1",
+            "header": "t8.md · t8.md",
+            "input_hash": "e164b6187128c1bdf063c1eef274aca54fdf2e20e610a39a1bae8ca240a2e9cc",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "1779e8275ec61963a196aeab7ea28cd3549b236dd7835404158f2f4f664a5a7b",
+                "tokens": 11
+              }
+            ]
+          },
+          {
+            "doc_id": "d_2",
+            "header": "t9.md · t9.md",
+            "input_hash": "b4bc687ffa85f7eee6f01a20648730f4b2f7e21742f9cefeae1d851d4189aa7d",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "79ed057dbd03e9b9997a3841215547c2d0bf82f0bfac456a1a67570210cb83b3",
+                "tokens": 12
+              }
+            ]
+          }
+        ],
+        "embeddings": [
+          {
+            "content_hash": "1779e8275ec61963a196aeab7ea28cd3549b236dd7835404158f2f4f664a5a7b",
+            "ctx_hash": "0ade3da9ceec149dd4eaa54acc39c5a76634b03ea134a54c0994afbad1547972",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.4241751730442047,
+              0.3038664758205414,
+              -0.4224761426448822,
+              -0.2754141688346863,
+              0.281522661447525,
+              -0.32728904485702515,
+              0.34256699681282043,
+              -0.4119177758693695
+            ]
+          },
+          {
+            "content_hash": "79ed057dbd03e9b9997a3841215547c2d0bf82f0bfac456a1a67570210cb83b3",
+            "ctx_hash": "a4bb4c56e852285e11eab60ed1fa2556d8b5ff0cc17fa0b3f700f6bb8b872433",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.008497180417180061,
+              0.10370274633169174,
+              -0.04066573828458786,
+              0.5106944441795349,
+              -0.4374794065952301,
+              0.4375908374786377,
+              -0.05570992827415466,
+              -0.583723783493042
+            ]
+          }
+        ],
+        "doc_embeddings": [
+          {
+            "doc_id": "d_0",
+            "model": "fixture-hash-8",
+            "input_hash": "cb3537933f717fe0a91550bd4f66ce9dc31c5d5968eaa5fbb9c79a99ad0298a7",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              0.4532567262649536,
+              -0.4364716410636902,
+              -0.38905900716781616,
+              -0.000741558033041656,
+              0.24759797751903534,
+              -0.2848171293735504,
+              -0.29289188981056213,
+              0.4737849533557892
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "model": "fixture-hash-8",
+            "input_hash": "e164b6187128c1bdf063c1eef274aca54fdf2e20e610a39a1bae8ca240a2e9cc",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              0.43986180424690247,
+              0.2443166971206665,
+              -0.06703118234872818,
+              0.29690781235694885,
+              0.5075898170471191,
+              0.29777228832244873,
+              0.5169225335121155,
+              0.20164044201374054
+            ]
+          },
+          {
+            "doc_id": "d_2",
+            "model": "fixture-hash-8",
+            "input_hash": "b4bc687ffa85f7eee6f01a20648730f4b2f7e21742f9cefeae1d851d4189aa7d",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              0.2140396386384964,
+              -0.095386803150177,
+              0.4972749352455139,
+              0.486763596534729,
+              0.41779783368110657,
+              -0.4134696424007416,
+              -0.11149466782808304,
+              -0.3208176791667938
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "floor-was-24-tokens-23-now-embeds",
+      "notes": "§2.1 (3.3): the blocks the old 24-token floor excluded embed now — 23 tokens is a task like 24, and each is its document's only block.",
       "steps": [
         {
           "observe": {
@@ -16,10 +225,6 @@
               {
                 "path": "t24.md",
                 "source": "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray\n"
-              },
-              {
-                "path": "t25.md",
-                "source": "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee\n"
               }
             ]
           }
@@ -54,38 +259,26 @@
               "dispositions": {
                 "inserted": 1
               }
-            },
-            {
-              "path": "t25.md",
-              "echo": false,
-              "doc": "d_2",
-              "commit": "c_2",
-              "rev": "r_2",
-              "converged": true,
-              "conflicted": false,
-              "dispositions": {
-                "inserted": 1
-              }
             }
           ],
           {
             "embedded": 2,
             "cached": 0,
-            "doc_embedded": 3,
+            "doc_embedded": 2,
             "doc_cached": 0,
             "doc_pooled": 0
           }
         ],
         "embed_tasks": [
           {
+            "block_id": "b_0",
+            "content_hash": "258e74e8988db042ba7fbcf3db85af2daf596223e3809b0b21eea4b75440bf60",
+            "ctx": "t23.md · t23.md ·  · paragraph"
+          },
+          {
             "block_id": "b_1",
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
             "ctx": "t24.md · t24.md ·  · paragraph"
-          },
-          {
-            "block_id": "b_2",
-            "content_hash": "b8a81d441a1e0986d7db58a58555756a0b3749a31ee9a4c5c471320e8da8b2be",
-            "ctx": "t25.md · t25.md ·  · paragraph"
           }
         ],
         "doc_tasks": [
@@ -94,7 +287,12 @@
             "header": "t23.md · t23.md",
             "input_hash": "ac5e8df09f05a336f409c3cf7412c645af9906627a663a0d3c23dc2f232da232",
             "method_if_embedded": "whole",
-            "blocks": []
+            "blocks": [
+              {
+                "content_hash": "258e74e8988db042ba7fbcf3db85af2daf596223e3809b0b21eea4b75440bf60",
+                "tokens": 30
+              }
+            ]
           },
           {
             "doc_id": "d_1",
@@ -107,35 +305,23 @@
                 "tokens": 32
               }
             ]
-          },
-          {
-            "doc_id": "d_2",
-            "header": "t25.md · t25.md",
-            "input_hash": "69dc7f476a5ce95b61ff5aac8bbe9ed2b70192d46b7e24a71dbd49db525fe628",
-            "method_if_embedded": "whole",
-            "blocks": [
-              {
-                "content_hash": "b8a81d441a1e0986d7db58a58555756a0b3749a31ee9a4c5c471320e8da8b2be",
-                "tokens": 33
-              }
-            ]
           }
         ],
         "embeddings": [
           {
-            "content_hash": "b8a81d441a1e0986d7db58a58555756a0b3749a31ee9a4c5c471320e8da8b2be",
-            "ctx_hash": "b5a167332b02a9fedba98463d6c1f5c45ca88a0d25a2be0ed8ab52da7e627750",
+            "content_hash": "258e74e8988db042ba7fbcf3db85af2daf596223e3809b0b21eea4b75440bf60",
+            "ctx_hash": "a7a3fda341841de7aa704c4193ea395e8e5d847a26dafb201ad9c6b779e6d581",
             "model": "fixture-hash-8",
             "dim": 8,
             "vec": [
-              0.36023470759391785,
-              0.08986242115497589,
-              -0.267953097820282,
-              -0.032795216888189316,
-              0.4760994017124176,
-              -0.17551128566265106,
-              0.7180502414703369,
-              0.12731978297233582
+              -0.22642725706100464,
+              0.3908030390739441,
+              -0.5801941752433777,
+              -0.2958401143550873,
+              0.04144721478223801,
+              0.2745102345943451,
+              0.036138612776994705,
+              0.5417354702949524
             ]
           },
           {
@@ -188,23 +374,6 @@
               -0.5074874758720398,
               -0.20374973118305206,
               -0.31325528025627136
-            ]
-          },
-          {
-            "doc_id": "d_2",
-            "model": "fixture-hash-8",
-            "input_hash": "69dc7f476a5ce95b61ff5aac8bbe9ed2b70192d46b7e24a71dbd49db525fe628",
-            "method": "whole",
-            "dim": 8,
-            "vec": [
-              -0.17816521227359772,
-              -0.005799996666610241,
-              -0.17414136230945587,
-              0.8478840589523315,
-              -0.24144648015499115,
-              -0.30038952827453613,
-              0.09451323002576828,
-              0.2480480968952179
             ]
           }
         ]
@@ -3051,7 +3220,7 @@
             }
           ],
           {
-            "embedded": 2,
+            "embedded": 3,
             "cached": 0,
             "doc_embedded": 1,
             "doc_cached": 0,
@@ -3068,6 +3237,11 @@
             "block_id": "b_1",
             "content_hash": "09f32014c790032740319f3b0df0d5f82a64036aeaa4ca03d649e47a6de5fa8c",
             "ctx": "Intentions · intentions.md · Intentions › Release an intention · heading"
+          },
+          {
+            "block_id": "b_2",
+            "content_hash": "10f8ec30ca04dd5684f928342ad8918e2603e498e3e5571f5374f13f5c9d4342",
+            "ctx": "Intentions · intentions.md · Intentions › Release an intention · paragraph"
           }
         ],
         "doc_tasks": [
@@ -3084,6 +3258,10 @@
               {
                 "content_hash": "09f32014c790032740319f3b0df0d5f82a64036aeaa4ca03d649e47a6de5fa8c",
                 "tokens": 4
+              },
+              {
+                "content_hash": "10f8ec30ca04dd5684f928342ad8918e2603e498e3e5571f5374f13f5c9d4342",
+                "tokens": 12
               }
             ]
           }
@@ -3103,6 +3281,22 @@
               -0.5341860055923462,
               0.25858286023139954,
               -0.24828337132930756
+            ]
+          },
+          {
+            "content_hash": "10f8ec30ca04dd5684f928342ad8918e2603e498e3e5571f5374f13f5c9d4342",
+            "ctx_hash": "9f7f62ac7c2200abf88d41ab14b909fbc558f072bfd1d6a1d4fc7d0b96e14e7d",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.43216565251350403,
+              0.017445236444473267,
+              -0.49378839135169983,
+              -0.3132648468017578,
+              -0.15482528507709503,
+              0.418182909488678,
+              -0.4620284140110016,
+              0.24217478930950165
             ]
           },
           {
@@ -3394,6 +3588,724 @@
               -0.22936579585075378,
               0.23785078525543213,
               0.6841957569122314
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "short-definition-embeds-fragments-do-not",
+      "notes": "§2.1 (3.3): a one-sentence definition (14 tokens) and an 11-token list item are tasks; the fragments under 8 tokens — `See also` (2), a bare link (1), a two-word label item — are not, and weigh nothing in the document's blocks. The heading embeds as always.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "glossary/flux.md",
+                "source": "# Flux\n\nA flux is a substance added to a melt to lower its melting point.\n\nSee also\n\n[Borax](borax.md)\n\n- Status: settled\n- A flux also binds the impurities so they float as slag.\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "glossary/flux.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 7
+              }
+            }
+          ],
+          {
+            "embedded": 3,
+            "cached": 0,
+            "doc_embedded": 0,
+            "doc_cached": 0,
+            "doc_pooled": 1
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "33bbb7907605f916940feb625f41f595497405fb6e4bd571d02c820f63297644",
+            "ctx": "Flux · glossary/flux.md · Flux · heading"
+          },
+          {
+            "block_id": "b_1",
+            "content_hash": "79dffbfa00da12c491a72d446e4c83b3bf2cc985b99c9d4737238a4894ce7529",
+            "ctx": "Flux · glossary/flux.md · Flux · paragraph"
+          },
+          {
+            "block_id": "b_6",
+            "content_hash": "b260a8742647619cb526169246feda6d90de0b1bacee2fee5acb9125453b2f98",
+            "ctx": "Flux · glossary/flux.md · Flux · list_item"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_0",
+            "header": "Flux · glossary/flux.md",
+            "input_hash": "ddf959cbdfb84b1a7d60e8d30b9af833c6636ce381fbe7ce8b4f8747038f327e",
+            "method_if_embedded": "pooled",
+            "blocks": [
+              {
+                "content_hash": "33bbb7907605f916940feb625f41f595497405fb6e4bd571d02c820f63297644",
+                "tokens": 2
+              },
+              {
+                "content_hash": "79dffbfa00da12c491a72d446e4c83b3bf2cc985b99c9d4737238a4894ce7529",
+                "tokens": 19
+              },
+              {
+                "content_hash": "b260a8742647619cb526169246feda6d90de0b1bacee2fee5acb9125453b2f98",
+                "tokens": 15
+              }
+            ]
+          }
+        ],
+        "embeddings": [
+          {
+            "content_hash": "33bbb7907605f916940feb625f41f595497405fb6e4bd571d02c820f63297644",
+            "ctx_hash": "0ea809a572c593cbf7488373b471df91514c1875a93c68ce6d930db43a4a95a4",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.456289678812027,
+              -0.6756847500801086,
+              -0.3128751218318939,
+              -0.12389308214187622,
+              -0.009265664033591747,
+              0.45576855540275574,
+              -0.11161530017852783,
+              -0.04172154515981674
+            ]
+          },
+          {
+            "content_hash": "79dffbfa00da12c491a72d446e4c83b3bf2cc985b99c9d4737238a4894ce7529",
+            "ctx_hash": "c444190cbefc96ad04299e761b45f204d9b9e2934cc7411a49bd983efbd3042d",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.1482314169406891,
+              -0.3543783128261566,
+              0.06548511981964111,
+              0.467957466840744,
+              0.477501779794693,
+              0.5138949155807495,
+              0.34433168172836304,
+              -0.13605418801307678
+            ]
+          },
+          {
+            "content_hash": "b260a8742647619cb526169246feda6d90de0b1bacee2fee5acb9125453b2f98",
+            "ctx_hash": "4a8fbf4b2d65b25369023cacd19d5151461546501189f347b76241f4388285ea",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.12687309086322784,
+              0.00418831454589963,
+              -0.4537009000778198,
+              0.002735834801569581,
+              0.05639799311757088,
+              -0.6003217697143555,
+              0.611782431602478,
+              0.20047202706336975
+            ]
+          }
+        ],
+        "doc_embeddings": [
+          {
+            "doc_id": "d_0",
+            "model": "fixture-hash-8",
+            "input_hash": "ddf959cbdfb84b1a7d60e8d30b9af833c6636ce381fbe7ce8b4f8747038f327e",
+            "method": "pooled",
+            "dim": 8,
+            "vec": [
+              0.07988472282886505,
+              -0.35096168518066406,
+              -0.2706916630268097,
+              0.3799561858177185,
+              0.4331372082233429,
+              0.07309599965810776,
+              0.677962601184845,
+              0.014814548194408417
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "upgrade-backfills-newly-eligible-blocks",
+      "notes": "§2.6 \"The index identity\" (3.3): an index built under the previous eligibility rule, constructed directly — the vectors of the three 8-to-23-token paragraphs deleted, the pooled document vector replaced by a stand-in (zeros), the watermark stamped `chunking: 2`. With no document mutation, the drain a host runs is a full pass: it embeds exactly the three newly eligible blocks (the other three are cache hits — nothing is re-embedded), drops and re-pools the pooled document (its input, and so its freshness key, did not move), leaves the whole document's vector alone, stamps the watermark with the engine's chunking and reports fresh. The projection is the one a fresh build gives.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "glossary/flux.md",
+                "source": "# Flux\n\nA flux is a substance added to a melt to lower its melting point.\n\nSee also\n"
+              },
+              {
+                "path": "notes/furnace.md",
+                "source": "# Furnace\n\nShort: a furnace holds the charge at a steady heat.\n\nShort: the bellows feed it air through the tuyere.\n\nThe furnace is charged from the top with alternating layers of ore and charcoal, and the draught is kept even for the whole of the firing so the bloom forms slowly.\n\nTap it.\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        },
+        {
+          "exec": {
+            "sql": [
+              "DELETE FROM embeddings WHERE content_hash IN (SELECT raw_hash FROM blocks WHERE type = 'paragraph' AND (text LIKE 'Short:%' OR text LIKE 'A flux is%'))",
+              "UPDATE doc_embeddings SET vec = zeroblob(32) WHERE method = 'pooled'"
+            ]
+          }
+        },
+        {
+          "drain": {
+            "indexed_under": {
+              "chunking": 2
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "glossary/flux.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 3
+              }
+            },
+            {
+              "path": "notes/furnace.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 5
+              }
+            }
+          ],
+          {
+            "embedded": 6,
+            "cached": 0,
+            "doc_embedded": 1,
+            "doc_cached": 0,
+            "doc_pooled": 1
+          },
+          {
+            "changes": 4
+          },
+          {
+            "embedded": 3,
+            "cached": 3,
+            "doc_embedded": 0,
+            "doc_cached": 1,
+            "doc_pooled": 1,
+            "chunking": 3,
+            "fresh": true
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "33bbb7907605f916940feb625f41f595497405fb6e4bd571d02c820f63297644",
+            "ctx": "Flux · glossary/flux.md · Flux · heading"
+          },
+          {
+            "block_id": "b_1",
+            "content_hash": "79dffbfa00da12c491a72d446e4c83b3bf2cc985b99c9d4737238a4894ce7529",
+            "ctx": "Flux · glossary/flux.md · Flux · paragraph"
+          },
+          {
+            "block_id": "b_3",
+            "content_hash": "bbdfc6efada100c6386e3e4b9c6bebedb74654449985c2cc6199d5a12600cef8",
+            "ctx": "Furnace · notes/furnace.md · Furnace · heading"
+          },
+          {
+            "block_id": "b_4",
+            "content_hash": "0d4e45808f3415686dbeb3018484ab87a14e98182c17b8875e1ba01cba272a1a",
+            "ctx": "Furnace · notes/furnace.md · Furnace · paragraph"
+          },
+          {
+            "block_id": "b_5",
+            "content_hash": "3c0f59b87d3ee2410f58ef53a8afe8d163fcf7c747f01fbc923693a5a736b0ce",
+            "ctx": "Furnace · notes/furnace.md · Furnace · paragraph"
+          },
+          {
+            "block_id": "b_6",
+            "content_hash": "c309756053e81842a8fbacec8a8735879700e4911c5c0cfa5bd0935f850297e4",
+            "ctx": "Furnace · notes/furnace.md · Furnace · paragraph"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_0",
+            "header": "Flux · glossary/flux.md",
+            "input_hash": "49872b59d99e7ba6af5652bdfb398b109b69827db0a49c71ff4cd7ce7bdb8e5c",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "33bbb7907605f916940feb625f41f595497405fb6e4bd571d02c820f63297644",
+                "tokens": 2
+              },
+              {
+                "content_hash": "79dffbfa00da12c491a72d446e4c83b3bf2cc985b99c9d4737238a4894ce7529",
+                "tokens": 19
+              }
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "header": "Furnace · notes/furnace.md",
+            "input_hash": "65ffc3b7f8879b18f4057a3e26cb04d7ae40c2d056448889da413c4ea622220d",
+            "method_if_embedded": "pooled",
+            "blocks": [
+              {
+                "content_hash": "bbdfc6efada100c6386e3e4b9c6bebedb74654449985c2cc6199d5a12600cef8",
+                "tokens": 2
+              },
+              {
+                "content_hash": "0d4e45808f3415686dbeb3018484ab87a14e98182c17b8875e1ba01cba272a1a",
+                "tokens": 13
+              },
+              {
+                "content_hash": "3c0f59b87d3ee2410f58ef53a8afe8d163fcf7c747f01fbc923693a5a736b0ce",
+                "tokens": 12
+              },
+              {
+                "content_hash": "c309756053e81842a8fbacec8a8735879700e4911c5c0cfa5bd0935f850297e4",
+                "tokens": 41
+              }
+            ]
+          }
+        ],
+        "embeddings": [
+          {
+            "content_hash": "0d4e45808f3415686dbeb3018484ab87a14e98182c17b8875e1ba01cba272a1a",
+            "ctx_hash": "eab63eb61018802ae34afe78c18ac3ab6dde13feac53979d4e11ce2e152b4017",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.2329232096672058,
+              0.2765418291091919,
+              0.035744357854127884,
+              0.40439876914024353,
+              0.2677333354949951,
+              0.5039616823196411,
+              0.45825475454330444,
+              0.4108520746231079
+            ]
+          },
+          {
+            "content_hash": "33bbb7907605f916940feb625f41f595497405fb6e4bd571d02c820f63297644",
+            "ctx_hash": "0ea809a572c593cbf7488373b471df91514c1875a93c68ce6d930db43a4a95a4",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.456289678812027,
+              -0.6756847500801086,
+              -0.3128751218318939,
+              -0.12389308214187622,
+              -0.009265664033591747,
+              0.45576855540275574,
+              -0.11161530017852783,
+              -0.04172154515981674
+            ]
+          },
+          {
+            "content_hash": "3c0f59b87d3ee2410f58ef53a8afe8d163fcf7c747f01fbc923693a5a736b0ce",
+            "ctx_hash": "eab63eb61018802ae34afe78c18ac3ab6dde13feac53979d4e11ce2e152b4017",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.19400519132614136,
+              -0.3429267406463623,
+              0.39739611744880676,
+              0.417921245098114,
+              0.4287480413913727,
+              0.4507370591163635,
+              0.14863945543766022,
+              -0.3210902214050293
+            ]
+          },
+          {
+            "content_hash": "79dffbfa00da12c491a72d446e4c83b3bf2cc985b99c9d4737238a4894ce7529",
+            "ctx_hash": "c444190cbefc96ad04299e761b45f204d9b9e2934cc7411a49bd983efbd3042d",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.1482314169406891,
+              -0.3543783128261566,
+              0.06548511981964111,
+              0.467957466840744,
+              0.477501779794693,
+              0.5138949155807495,
+              0.34433168172836304,
+              -0.13605418801307678
+            ]
+          },
+          {
+            "content_hash": "bbdfc6efada100c6386e3e4b9c6bebedb74654449985c2cc6199d5a12600cef8",
+            "ctx_hash": "a80e133fe3e0da013f2cf6c4c8860cb4ec936f3e3f8256eeec8c64147ef002c8",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.3462708592414856,
+              -0.26029613614082336,
+              0.12909947335720062,
+              -0.4251024127006531,
+              0.16408281028270721,
+              0.3584325909614563,
+              -0.46482956409454346,
+              -0.49345725774765015
+            ]
+          },
+          {
+            "content_hash": "c309756053e81842a8fbacec8a8735879700e4911c5c0cfa5bd0935f850297e4",
+            "ctx_hash": "eab63eb61018802ae34afe78c18ac3ab6dde13feac53979d4e11ce2e152b4017",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.586175799369812,
+              0.2974538505077362,
+              0.3589664399623871,
+              -0.32284125685691833,
+              -0.19764061272144318,
+              -0.20169220864772797,
+              -0.10399458557367325,
+              0.4942462146282196
+            ]
+          }
+        ],
+        "doc_embeddings": [
+          {
+            "doc_id": "d_0",
+            "model": "fixture-hash-8",
+            "input_hash": "49872b59d99e7ba6af5652bdfb398b109b69827db0a49c71ff4cd7ce7bdb8e5c",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              -0.28024378418922424,
+              -0.43551385402679443,
+              0.46107736229896545,
+              -0.02237810380756855,
+              0.2435465157032013,
+              -0.23285487294197083,
+              0.6339725852012634,
+              0.05692499130964279
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "model": "fixture-hash-8",
+            "input_hash": "65ffc3b7f8879b18f4057a3e26cb04d7ae40c2d056448889da413c4ea622220d",
+            "method": "pooled",
+            "dim": 8,
+            "vec": [
+              -0.6041989922523499,
+              0.28035077452659607,
+              0.5079077482223511,
+              -0.0958666056394577,
+              0.021372882649302483,
+              0.1107795313000679,
+              0.06402608752250671,
+              0.5218794345855713
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "upgrade-twin-fresh-build",
+      "notes": "The same documents as `upgrade-backfills-newly-eligible-blocks`, drained once by this engine: its `embed_tasks`, `doc_tasks`, `embeddings` and `doc_embeddings` are what the upgraded index must equal.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "glossary/flux.md",
+                "source": "# Flux\n\nA flux is a substance added to a melt to lower its melting point.\n\nSee also\n"
+              },
+              {
+                "path": "notes/furnace.md",
+                "source": "# Furnace\n\nShort: a furnace holds the charge at a steady heat.\n\nShort: the bellows feed it air through the tuyere.\n\nThe furnace is charged from the top with alternating layers of ore and charcoal, and the draught is kept even for the whole of the firing so the bloom forms slowly.\n\nTap it.\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "glossary/flux.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 3
+              }
+            },
+            {
+              "path": "notes/furnace.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 5
+              }
+            }
+          ],
+          {
+            "embedded": 6,
+            "cached": 0,
+            "doc_embedded": 1,
+            "doc_cached": 0,
+            "doc_pooled": 1
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "33bbb7907605f916940feb625f41f595497405fb6e4bd571d02c820f63297644",
+            "ctx": "Flux · glossary/flux.md · Flux · heading"
+          },
+          {
+            "block_id": "b_1",
+            "content_hash": "79dffbfa00da12c491a72d446e4c83b3bf2cc985b99c9d4737238a4894ce7529",
+            "ctx": "Flux · glossary/flux.md · Flux · paragraph"
+          },
+          {
+            "block_id": "b_3",
+            "content_hash": "bbdfc6efada100c6386e3e4b9c6bebedb74654449985c2cc6199d5a12600cef8",
+            "ctx": "Furnace · notes/furnace.md · Furnace · heading"
+          },
+          {
+            "block_id": "b_4",
+            "content_hash": "0d4e45808f3415686dbeb3018484ab87a14e98182c17b8875e1ba01cba272a1a",
+            "ctx": "Furnace · notes/furnace.md · Furnace · paragraph"
+          },
+          {
+            "block_id": "b_5",
+            "content_hash": "3c0f59b87d3ee2410f58ef53a8afe8d163fcf7c747f01fbc923693a5a736b0ce",
+            "ctx": "Furnace · notes/furnace.md · Furnace · paragraph"
+          },
+          {
+            "block_id": "b_6",
+            "content_hash": "c309756053e81842a8fbacec8a8735879700e4911c5c0cfa5bd0935f850297e4",
+            "ctx": "Furnace · notes/furnace.md · Furnace · paragraph"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_0",
+            "header": "Flux · glossary/flux.md",
+            "input_hash": "49872b59d99e7ba6af5652bdfb398b109b69827db0a49c71ff4cd7ce7bdb8e5c",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "33bbb7907605f916940feb625f41f595497405fb6e4bd571d02c820f63297644",
+                "tokens": 2
+              },
+              {
+                "content_hash": "79dffbfa00da12c491a72d446e4c83b3bf2cc985b99c9d4737238a4894ce7529",
+                "tokens": 19
+              }
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "header": "Furnace · notes/furnace.md",
+            "input_hash": "65ffc3b7f8879b18f4057a3e26cb04d7ae40c2d056448889da413c4ea622220d",
+            "method_if_embedded": "pooled",
+            "blocks": [
+              {
+                "content_hash": "bbdfc6efada100c6386e3e4b9c6bebedb74654449985c2cc6199d5a12600cef8",
+                "tokens": 2
+              },
+              {
+                "content_hash": "0d4e45808f3415686dbeb3018484ab87a14e98182c17b8875e1ba01cba272a1a",
+                "tokens": 13
+              },
+              {
+                "content_hash": "3c0f59b87d3ee2410f58ef53a8afe8d163fcf7c747f01fbc923693a5a736b0ce",
+                "tokens": 12
+              },
+              {
+                "content_hash": "c309756053e81842a8fbacec8a8735879700e4911c5c0cfa5bd0935f850297e4",
+                "tokens": 41
+              }
+            ]
+          }
+        ],
+        "embeddings": [
+          {
+            "content_hash": "0d4e45808f3415686dbeb3018484ab87a14e98182c17b8875e1ba01cba272a1a",
+            "ctx_hash": "eab63eb61018802ae34afe78c18ac3ab6dde13feac53979d4e11ce2e152b4017",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.2329232096672058,
+              0.2765418291091919,
+              0.035744357854127884,
+              0.40439876914024353,
+              0.2677333354949951,
+              0.5039616823196411,
+              0.45825475454330444,
+              0.4108520746231079
+            ]
+          },
+          {
+            "content_hash": "33bbb7907605f916940feb625f41f595497405fb6e4bd571d02c820f63297644",
+            "ctx_hash": "0ea809a572c593cbf7488373b471df91514c1875a93c68ce6d930db43a4a95a4",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.456289678812027,
+              -0.6756847500801086,
+              -0.3128751218318939,
+              -0.12389308214187622,
+              -0.009265664033591747,
+              0.45576855540275574,
+              -0.11161530017852783,
+              -0.04172154515981674
+            ]
+          },
+          {
+            "content_hash": "3c0f59b87d3ee2410f58ef53a8afe8d163fcf7c747f01fbc923693a5a736b0ce",
+            "ctx_hash": "eab63eb61018802ae34afe78c18ac3ab6dde13feac53979d4e11ce2e152b4017",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.19400519132614136,
+              -0.3429267406463623,
+              0.39739611744880676,
+              0.417921245098114,
+              0.4287480413913727,
+              0.4507370591163635,
+              0.14863945543766022,
+              -0.3210902214050293
+            ]
+          },
+          {
+            "content_hash": "79dffbfa00da12c491a72d446e4c83b3bf2cc985b99c9d4737238a4894ce7529",
+            "ctx_hash": "c444190cbefc96ad04299e761b45f204d9b9e2934cc7411a49bd983efbd3042d",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.1482314169406891,
+              -0.3543783128261566,
+              0.06548511981964111,
+              0.467957466840744,
+              0.477501779794693,
+              0.5138949155807495,
+              0.34433168172836304,
+              -0.13605418801307678
+            ]
+          },
+          {
+            "content_hash": "bbdfc6efada100c6386e3e4b9c6bebedb74654449985c2cc6199d5a12600cef8",
+            "ctx_hash": "a80e133fe3e0da013f2cf6c4c8860cb4ec936f3e3f8256eeec8c64147ef002c8",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.3462708592414856,
+              -0.26029613614082336,
+              0.12909947335720062,
+              -0.4251024127006531,
+              0.16408281028270721,
+              0.3584325909614563,
+              -0.46482956409454346,
+              -0.49345725774765015
+            ]
+          },
+          {
+            "content_hash": "c309756053e81842a8fbacec8a8735879700e4911c5c0cfa5bd0935f850297e4",
+            "ctx_hash": "eab63eb61018802ae34afe78c18ac3ab6dde13feac53979d4e11ce2e152b4017",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.586175799369812,
+              0.2974538505077362,
+              0.3589664399623871,
+              -0.32284125685691833,
+              -0.19764061272144318,
+              -0.20169220864772797,
+              -0.10399458557367325,
+              0.4942462146282196
+            ]
+          }
+        ],
+        "doc_embeddings": [
+          {
+            "doc_id": "d_0",
+            "model": "fixture-hash-8",
+            "input_hash": "49872b59d99e7ba6af5652bdfb398b109b69827db0a49c71ff4cd7ce7bdb8e5c",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              -0.28024378418922424,
+              -0.43551385402679443,
+              0.46107736229896545,
+              -0.02237810380756855,
+              0.2435465157032013,
+              -0.23285487294197083,
+              0.6339725852012634,
+              0.05692499130964279
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "model": "fixture-hash-8",
+            "input_hash": "65ffc3b7f8879b18f4057a3e26cb04d7ae40c2d056448889da413c4ea622220d",
+            "method": "pooled",
+            "dim": 8,
+            "vec": [
+              -0.6041989922523499,
+              0.28035077452659607,
+              0.5079077482223511,
+              -0.0958666056394577,
+              0.021372882649302483,
+              0.1107795313000679,
+              0.06402608752250671,
+              0.5218794345855713
             ]
           }
         ]

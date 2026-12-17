@@ -513,14 +513,25 @@
             "truncated": false
           }
         ],
-        "embed_tasks": [],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "49e184e0355620c746513317214b19f768ede2e8858f4d34c5c2e58d2af56610",
+            "ctx": "a.md · a.md ·  · paragraph"
+          }
+        ],
         "doc_tasks": [
           {
             "doc_id": "d_0",
             "header": "a.md · a.md",
             "input_hash": "8fa0361895675eae36e15087300f3b6cb6648b9f52340654da9e7f15166c83fa",
             "method_if_embedded": "whole",
-            "blocks": []
+            "blocks": [
+              {
+                "content_hash": "49e184e0355620c746513317214b19f768ede2e8858f4d34c5c2e58d2af56610",
+                "tokens": 19
+              }
+            ]
           }
         ],
         "embeddings": [],

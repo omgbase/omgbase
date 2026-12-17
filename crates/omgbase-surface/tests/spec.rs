@@ -598,6 +598,11 @@ fn is_git_case(c: &Json) -> bool {
 /// message }` for an enable with no provider. Need the semantic module:
 /// skipped without it (README §7.3).
 const EMBED_STEP_KINDS: [&str; 2] = ["embed_enable", "embed_disable"];
+/// README §6 (6.20): `{ "drain": true }` — the two passes of `spec/search`
+/// §2.6 with the fixture embedder; a case that carries one serves with that
+/// embedder as its provider. Outcome `{ embedded, cached, doc_embedded,
+/// doc_cached, doc_pooled }`.
+const DRAIN_STEP: &str = "drain";
 
 /// The history capability's `version`/`sync_status` answer on a composition
 /// without the history module (Phase 4a): no module, so `unavailable`; a
@@ -1192,7 +1197,15 @@ fn run_reads_case(c: &Json, corpus: Option<&[(String, String)]>) -> Result<Json,
         cli_spec: Some(cli_spec_version()),
         ..omgbase_surface::BuildInfo::default()
     };
-    let mut surface = Surface::new(store, &repo_id, None)
+    // README §6 (6.20): a case with a `drain` step serves with the fixture
+    // embedder as its provider.
+    let provider: Option<Box<dyn omgbase_search::EmbeddingProvider>> = c["steps"]
+        .as_array()
+        .is_some_and(|steps| steps.iter().any(|s| s.get(DRAIN_STEP).is_some()))
+        .then(|| {
+            Box::new(omgbase_search::FixtureEmbedder) as Box<dyn omgbase_search::EmbeddingProvider>
+        });
+    let mut surface = Surface::new(store, &repo_id, provider)
         .with_config(config.clone())
         .with_clock(move || tick.borrow().clone())
         .with_build_info(build);
@@ -1353,6 +1366,25 @@ fn run_reads_case(c: &Json, corpus: Option<&[(String, String)]>) -> Result<Json,
                 }
             };
             steps.push(out);
+        } else if step.get(DRAIN_STEP).is_some() {
+            // README §6 (6.20): `spec/search` §2.6 with the fixture embedder
+            // — the block pass, then the document pass.
+            let store = surface.store();
+            let sem = store
+                .require_semantic()
+                .map_err(|e| format!("step {i}: {e}"))?;
+            let embedder = omgbase_search::FixtureEmbedder;
+            let blocks = sem
+                .embed(store.conn(), &repo_id, &embedder)
+                .map_err(|e| format!("step {i}: {e}"))?;
+            let docs = sem
+                .embed_docs(store.conn(), &repo_id, &embedder)
+                .map_err(|e| format!("step {i}: {e}"))?;
+            steps.push(json!({
+                "embedded": blocks.embedded, "cached": blocks.cached,
+                "doc_embedded": docs.embedded, "doc_cached": docs.cached,
+                "doc_pooled": docs.pooled,
+            }));
         } else if let Some(kind) = EMBED_STEP_KINDS.iter().find(|k| step.get(**k).is_some()) {
             let body = &step[*kind];
             let ts = body["ts"].as_str().ok_or("embed step ts")?;
@@ -1521,7 +1553,7 @@ fn run_reads_case(c: &Json, corpus: Option<&[(String, String)]>) -> Result<Json,
             } }));
         } else {
             return Err(format!(
-                "step {i}: none of observe, sweep, gc, exec, read, recover, history_*, read_at, history_enable, history_disable, history_purge, git_checkpoint, git_log, git_tree, git_fault, the remote steps, embed_enable, embed_disable"
+                "step {i}: none of observe, sweep, gc, exec, read, recover, history_*, read_at, history_enable, history_disable, history_purge, git_checkpoint, git_log, git_tree, git_fault, the remote steps, embed_enable, embed_disable, drain"
             ));
         }
     }
@@ -2028,7 +2060,7 @@ fn check(c: &SpecCase, suite: &SuiteState<'_>, ledger: &mut Ledger) -> Result<()
                 ledger.skip(&c.id, "needs the history module");
                 return Ok(());
             }
-            if !flags.semantic && has_step(&EMBED_STEP_KINDS) {
+            if !flags.semantic && (has_step(&EMBED_STEP_KINDS) || has_step(&[DRAIN_STEP])) {
                 ledger.skip(&c.id, "needs the semantic module");
                 return Ok(());
             }

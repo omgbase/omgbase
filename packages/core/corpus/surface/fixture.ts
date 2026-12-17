@@ -38,6 +38,9 @@ import { CapabilityUnavailable, SEMANTIC_DISABLED_FIX } from "../../src/core/cap
 import { buildServer, type ServerContext } from "../../src/mcp/server.js";
 import { SemanticProviderMissing, disableSemantic, enableSemantic, semanticProviderOf, type CoverageInterval, type SemanticLifecycleResult } from "../../src/core/store/manifest.js";
 import { deepEqualTol } from "../reconcile/fixture.js";
+import { fixtureEmbedder } from "../search/fixture.js";
+import { EmbeddingWorker } from "../../src/semantic/embeddings.js";
+import { buildEmbedTasks, buildDocEmbedTasks } from "../../src/semantic/tasks.js";
 import { FIXTURE_REPO_SLUG, TS_RE, createFixtureRepo, isHistoryStep, isLifecycleStep, needsGitProvider, runExecStep, runGcStep, runHistoryStep, runLifecycleStep, toOutcome, validateSteps, type ExtraStepValidator, type HistoryContext, type Step as StoreStep, type StepOutcome as StoreStepOutcome } from "../store/fixture.js";
 
 export { deepEqualTol, FIXTURE_REPO_SLUG };
@@ -90,10 +93,21 @@ export interface EmbedStep {
   embed_enable?: { ts: string; provider?: string };
   embed_disable?: { ts: string };
 }
-export type Step = StoreStep | ReadStep | RecoverStep | EmbedStep;
+/**
+ * A `drain` step (README §6, 6.20): the block pass then the document pass of
+ * `spec/search` §2.6 with the fixture embedder (`spec/search` §6). A case that
+ * carries one runs with that embedder as the server's provider, so its
+ * `semantic(…)` queries and the vector leg of `blocks_resolve`/`docs_resolve`
+ * are live. Outcome `{ embedded, cached, doc_embedded, doc_cached, doc_pooled }`.
+ */
+export interface DrainStep {
+  drain: true;
+}
+export type Step = StoreStep | ReadStep | RecoverStep | EmbedStep | DrainStep;
 
-export function isEmbedStep(step: object): step is EmbedStep {
-  return "embed_enable" in step || "embed_disable" in step;
+/** A step that needs the semantic module: the lifecycle devices and `drain`. */
+export function isEmbedStep(step: object): step is EmbedStep | DrainStep {
+  return "embed_enable" in step || "embed_disable" in step || "drain" in step;
 }
 
 /** A tool error, as the fixture records it: the envelope minus its prose. */
@@ -648,7 +662,12 @@ export async function runReadsCase(c: ReadsCaseInput, corpus?: Record<string, st
           }
         }
       }
-      const ctx: ServerContext = { store, repoId, ...(dir ? { rootPath: dir } : {}) };
+      // README §6 (6.20): a case with a `drain` step serves with the fixture embedder as its provider.
+      const embedder = c.steps.some((s) => "drain" in s) ? fixtureEmbedder() : null;
+      const embedQuery = embedder
+        ? async (text: string) => ({ model: embedder.model, vec: Float32Array.from((await embedder.embed([text]))[0]!) })
+        : undefined;
+      const ctx: ServerContext = { store, repoId, ...(dir ? { rootPath: dir } : {}), ...(embedQuery ? { embedQuery } : {}) };
       server = buildServer(ctx);
       const [clientT, serverT] = InMemoryTransport.createLinkedPair();
       client = new Client({ name: "surface-spec", version: "0" });
@@ -701,6 +720,12 @@ export async function runReadsCase(c: ReadsCaseInput, corpus?: Record<string, st
         } else if (isLifecycleStep(step)) {
           // spec/store §9.4 (Phase 4a/4b): `history_disable` / `history_enable` / `history_purge` around the reads — the D3 states on the wire.
           steps.push(runLifecycleStep(store, repoId, step));
+        } else if ("drain" in step) {
+          // spec/search §2.6: the block pass, then the document pass.
+          const worker = new EmbeddingWorker(store, embedder);
+          const blocks = await worker.process(buildEmbedTasks(store, repoId));
+          const docs = await worker.processDocs(buildDocEmbedTasks(store, repoId));
+          steps.push({ embedded: blocks.embedded, cached: blocks.cached, doc_embedded: docs.embedded, doc_cached: docs.cached, doc_pooled: docs.pooled });
         } else if (isEmbedStep(step)) {
           steps.push(runEmbedStep(store, repoId, step));
         } else {
@@ -791,6 +816,9 @@ const validateEmbedEnable: ExtraStepValidator = (body, here, problems) => {
     if (typeof body.ts !== "string" || !TS_RE.test(body.ts)) problems.push(`${here}: \`ts\` must be RFC 3339 UTC with three fractional digits and Z`);
     if (body.provider !== undefined && (typeof body.provider !== "string" || body.provider === "")) problems.push(`${here}: \`provider\` must be a non-empty string`);
   }
+};
+const validateDrain: ExtraStepValidator = (body, here, problems) => {
+  if (body !== true) problems.push(`${here}: \`drain\` is exactly \`true\``);
 };
 const validateEmbedDisable: ExtraStepValidator = (body, here, problems) => {
   if (!isRecord(body) || Object.keys(body).some((k) => k !== "ts")) problems.push(`${here}: embed_disable takes only \`ts\``);
@@ -910,7 +938,7 @@ export function validateFixtureFile(file: string, doc: unknown, opts: ValidateOp
     } else if (kind === "reads" || kind === "examples") {
       if (c.workspace !== undefined && typeof c.workspace !== "boolean") problems.push(`${at}: \`workspace\` must be a boolean`);
       if (c.capabilities !== undefined && (!isRecord(c.capabilities) || Object.keys(c.capabilities).some((k) => k !== "history") || typeof c.capabilities.history !== "boolean")) problems.push(`${at}: \`capabilities\` is exactly { history: boolean } (README §6, 6.4)`);
-      stepCount = validateSteps(at, c.steps, problems, { read: validateRead, recover: validateRecover, embed_enable: validateEmbedEnable, embed_disable: validateEmbedDisable });
+      stepCount = validateSteps(at, c.steps, problems, { read: validateRead, recover: validateRecover, embed_enable: validateEmbedEnable, embed_disable: validateEmbedDisable, drain: validateDrain });
     } else {
       const has = ["parts", "cursor"].filter((k) => c[k] !== undefined);
       if (has.length !== 1) problems.push(`${at}: exactly one of \`parts\` / \`cursor\``);

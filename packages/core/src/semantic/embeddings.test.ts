@@ -132,7 +132,7 @@ describe("embedding worker", () => {
     expect(stale).toEqual([t!.blockId]);
   });
 
-  it("tiny blocks are not embedded alone (< 24 tokens)", () => {
+  it("tiny blocks are not embedded alone (< 8 tokens)", () => {
     expect(shouldEmbed("short")).toBe(false);
     expect(shouldEmbed(new Array(30).fill("word").join(" "))).toBe(true);
   });

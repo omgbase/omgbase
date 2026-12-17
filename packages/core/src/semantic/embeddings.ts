@@ -53,10 +53,13 @@ export interface EmbedTask {
 // value only affects request chunking, never whether work happens.
 const DEFAULT_EMBED_BATCH = 32;
 
+/** The non-heading token floor of spec/search §2.1 (8 since 3.3; 24 before): a one-sentence definition embeds, a fragment ("See also", a bare link, a label) does not. */
+export const MIN_EMBED_TOKENS = 8;
+
 // The token floor of spec/search §2.1: a non-heading leaf embeds on its own
 // only when its text has at least `minTokens` whitespace tokens. This is the
 // floor alone — which blocks embed is `shouldEmbedBlock`.
-export function shouldEmbed(text: string, minTokens = 24): boolean {
+export function shouldEmbed(text: string, minTokens = MIN_EMBED_TOKENS): boolean {
   return text.trim().split(/\s+/).filter(Boolean).length >= minTokens;
 }
 
@@ -64,7 +67,7 @@ export function shouldEmbed(text: string, minTokens = 24): boolean {
  * spec/search §2.1 (3.1): whether a live leaf block of `type` embeds on its
  * own. A `heading` embeds whenever its text has at least one token — its input
  * is the §2.2 context prefix plus the heading, never just the few words — and
- * every other block needs the 24-token floor (`shouldEmbed`).
+ * every other block needs the 8-token floor (`shouldEmbed`).
  */
 export function shouldEmbedBlock(type: string, text: string): boolean {
   return type === "heading" ? shouldEmbed(text, 1) : shouldEmbed(text);

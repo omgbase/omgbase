@@ -23397,6 +23397,307 @@
           }
         ]
       }
+    },
+    {
+      "name": "semantic-projection-and-order-agree",
+      "notes": "§1.3 `semantic()` (6.20; `spec/search` §2.1 3.3, §3): one vector per block, read the same way wherever the function appears. After a drain with the fixture embedder, the score projected in `select` and the `order by semantic(…) desc` order agree — the rows come out by descending projected score — and the same scores come back under another ordering (`order by _id`) and through a `where`. A block with no vector of its own projects null and sorts last: the fragments under the 8-token floor (`See also`, the bare link, the two-word item) and the `list` container; `semantic()` on a block never falls back to its document's vector. The 14-token definition, the 11-token item, the 9-token sentence, the long paragraph and both headings have scores. The last step is the document grain (`doc_embeddings`), where every document has a score.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-27T10:00:00.000Z",
+            "items": [
+              {
+                "path": "glossary/flux.md",
+                "source": "# Flux\n\nA flux is a substance added to a melt to lower its melting point.\n\nSee also\n\n[Borax](borax.md)\n\n- Status: settled\n- A flux also binds the impurities so they float as slag.\n"
+              },
+              {
+                "path": "glossary/slag.md",
+                "source": "# Slag\n\nSlag is the glassy waste that floats on a melt.\n\nIt is skimmed off before the pour, and what is left of it in the metal shows as dark inclusions when the piece is filed and polished afterwards.\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        },
+        {
+          "read": {
+            "tool": "query",
+            "args": {
+              "query": "blocks { select _type, _text, score: semantic(\"what lowers the melting point\") order by semantic(\"what lowers the melting point\") desc }"
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "query",
+            "args": {
+              "query": "blocks { select score: semantic(\"what lowers the melting point\") order by _id }"
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "query",
+            "args": {
+              "query": "blocks { select score: semantic(\"what lowers the melting point\") where semantic(\"what lowers the melting point\") != null order by semantic(\"what lowers the melting point\") desc limit 3 }"
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "query",
+            "args": {
+              "query": "blocks { select _text where semantic(\"what lowers the melting point\") == null order by _id }"
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "query",
+            "args": {
+              "query": "docs { select score: semantic(\"what lowers the melting point\") order by semantic(\"what lowers the melting point\") desc }"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "glossary/flux.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 7
+              }
+            },
+            {
+              "path": "glossary/slag.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 3
+              }
+            }
+          ],
+          {
+            "embedded": 6,
+            "cached": 0,
+            "doc_embedded": 0,
+            "doc_cached": 0,
+            "doc_pooled": 2
+          },
+          {
+            "hits": [
+              {
+                "_id": "b_9",
+                "_path": "/glossary/slag.md",
+                "_type": "paragraph",
+                "_text": "It is skimmed off before the pour, and what is left of it in the metal shows as dark inclusions when the piece is filed and polished afterwards.",
+                "score": 0.4862601218157348
+              },
+              {
+                "_id": "b_1",
+                "_path": "/glossary/flux.md",
+                "_type": "paragraph",
+                "_text": "A flux is a substance added to a melt to lower its melting point.",
+                "score": 0.1992341683882148
+              },
+              {
+                "_id": "b_8",
+                "_path": "/glossary/slag.md",
+                "_type": "paragraph",
+                "_text": "Slag is the glassy waste that floats on a melt.",
+                "score": 0.050261961557858614
+              },
+              {
+                "_id": "b_7",
+                "_path": "/glossary/slag.md",
+                "_type": "heading",
+                "_text": "Slag",
+                "score": -0.10565821171206857
+              },
+              {
+                "_id": "b_0",
+                "_path": "/glossary/flux.md",
+                "_type": "heading",
+                "_text": "Flux",
+                "score": -0.17864540856720648
+              },
+              {
+                "_id": "b_6",
+                "_path": "/glossary/flux.md",
+                "_type": "list_item",
+                "_text": "A flux also binds the impurities so they float as slag.",
+                "score": -0.31821017303604787
+              },
+              {
+                "_id": "b_2",
+                "_path": "/glossary/flux.md",
+                "_type": "paragraph",
+                "_text": "See also",
+                "score": null
+              },
+              {
+                "_id": "b_3",
+                "_path": "/glossary/flux.md",
+                "_type": "paragraph",
+                "_text": "[Borax](borax.md)",
+                "score": null
+              },
+              {
+                "_id": "b_4",
+                "_path": "/glossary/flux.md",
+                "_type": "list",
+                "_text": "Status: settled A flux also binds the impurities so they float as slag.",
+                "score": null
+              },
+              {
+                "_id": "b_5",
+                "_path": "/glossary/flux.md",
+                "_type": "list_item",
+                "_text": "Status: settled",
+                "score": null
+              }
+            ],
+            "truncated": false,
+            "cursor": null,
+            "consumer": "collect"
+          },
+          {
+            "hits": [
+              {
+                "_id": "b_0",
+                "_path": "/glossary/flux.md",
+                "score": -0.17864540856720648
+              },
+              {
+                "_id": "b_1",
+                "_path": "/glossary/flux.md",
+                "score": 0.1992341683882148
+              },
+              {
+                "_id": "b_2",
+                "_path": "/glossary/flux.md",
+                "score": null
+              },
+              {
+                "_id": "b_3",
+                "_path": "/glossary/flux.md",
+                "score": null
+              },
+              {
+                "_id": "b_4",
+                "_path": "/glossary/flux.md",
+                "score": null
+              },
+              {
+                "_id": "b_5",
+                "_path": "/glossary/flux.md",
+                "score": null
+              },
+              {
+                "_id": "b_6",
+                "_path": "/glossary/flux.md",
+                "score": -0.31821017303604787
+              },
+              {
+                "_id": "b_7",
+                "_path": "/glossary/slag.md",
+                "score": -0.10565821171206857
+              },
+              {
+                "_id": "b_8",
+                "_path": "/glossary/slag.md",
+                "score": 0.050261961557858614
+              },
+              {
+                "_id": "b_9",
+                "_path": "/glossary/slag.md",
+                "score": 0.4862601218157348
+              }
+            ],
+            "truncated": false,
+            "cursor": null,
+            "consumer": "collect"
+          },
+          {
+            "hits": [
+              {
+                "_id": "b_9",
+                "_path": "/glossary/slag.md",
+                "score": 0.4862601218157348
+              },
+              {
+                "_id": "b_1",
+                "_path": "/glossary/flux.md",
+                "score": 0.1992341683882148
+              },
+              {
+                "_id": "b_8",
+                "_path": "/glossary/slag.md",
+                "score": 0.050261961557858614
+              }
+            ],
+            "truncated": false,
+            "cursor": null,
+            "consumer": "collect"
+          },
+          {
+            "hits": [
+              {
+                "_id": "b_2",
+                "_path": "/glossary/flux.md",
+                "_text": "See also"
+              },
+              {
+                "_id": "b_3",
+                "_path": "/glossary/flux.md",
+                "_text": "[Borax](borax.md)"
+              },
+              {
+                "_id": "b_4",
+                "_path": "/glossary/flux.md",
+                "_text": "Status: settled A flux also binds the impurities so they float as slag."
+              },
+              {
+                "_id": "b_5",
+                "_path": "/glossary/flux.md",
+                "_text": "Status: settled"
+              }
+            ],
+            "truncated": false,
+            "cursor": null,
+            "consumer": "collect"
+          },
+          {
+            "hits": [
+              {
+                "_id": "d_1",
+                "_path": "/glossary/slag.md",
+                "score": 0.46645186721123966
+              },
+              {
+                "_id": "d_0",
+                "_path": "/glossary/flux.md",
+                "score": -0.05884531958965354
+              }
+            ],
+            "truncated": false,
+            "cursor": null,
+            "consumer": "collect"
+          }
+        ]
+      }
     }
   ]
 }

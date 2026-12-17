@@ -131,7 +131,7 @@ export function makeBlockContextResolver(store: Store, scope: { repoId: string }
  * Build EmbedTask[] for every embeddable live block in the repo: the live
  * LEAF blocks (spec/search §2.1, 1.2 — a container's text is its children's
  * text, so embedding it would pool the same words twice) that `shouldEmbedBlock`
- * keeps: a non-empty heading, or any other leaf over the 24-token floor.
+ * keeps: a non-empty heading, or any other leaf at or over the 8-token floor.
  */
 export function buildEmbedTasks(store: Store, repoId: string, scope: TaskScope = {}): EmbedTask[] {
   const narrow = scopeClause("b", scope);
@@ -141,7 +141,7 @@ export function buildEmbedTasks(store: Store, repoId: string, scope: TaskScope =
               b.ordinal, b.type, b.text, b.raw_hash
        FROM blocks b JOIN docs d ON d.doc_id = b.doc_id
        WHERE b.repo_id = ? AND ${LIVE_LEAF_SQL}${narrow.sql}
-       ORDER BY d.path, b.ordinal`,
+       ORDER BY d.path, b.ordinal, b.block_id`,
     )
     .all(repoId, ...narrow.params) as BlockRow[];
   const contexts = makeBlockContextResolver(store, { repoId });

@@ -1359,6 +1359,16 @@ and, with no workspace, `repo_not_found` with the tailored hint
 `--server` is refused (§2.3). Serving itself is unpinned here (it is the
 interop suite of `spec/surface` §7).
 
+With a live embedding provider the server drains the semantic index in the
+background after each write and each watcher checkpoint, and (cli 5.9) once
+at startup when the index is not fresh — never drained, built under another
+index identity, or behind the feed head (`spec/search` §2.6) — announcing it
+on stderr: `[mcp] semantic index not current — draining in the background`,
+then `[mcp] embedded <n> block(s)` when the pass wrote something. `watch`
+does the same at its start. So an engine upgrade that changes what is
+embedded backfills an existing repository without a write and without `embed
+drain`; `embed status` reads not fresh until the pass completes.
+
 ### `merge`
 
 `merge <blocks…|-> [--sep <s>] [--actor <s>] [--dry-run]` — a `merge` op:
@@ -1685,11 +1695,11 @@ spelled it `id` through 4.x; `rootPath` is `""` for a sourceless repo, as
 `repos_status` reports it; through cli 5.x `commits`, `unconverged`,
 `sync.lastCommitSeq` and `sync.lastCheckpoint`).
 `embedQueue` is the embedding queue depth of `spec/search` §2.3 — the
-embeddable blocks (live non-empty headings and other live leaves of ≥ 24
+embeddable blocks (live non-empty headings and other live leaves of ≥ 8
 tokens, §2.1) whose current
 `(content_hash, ctx_hash)` has no cached vector for the `embedding.model`
 setting when one is named, else for any model — counted from the cache
-without a provider (143 for the alchemy fixture with no vectors).
+without a provider (211 for the alchemy fixture with no vectors; 143 under the 24-token floor of search 3.2).
 
 ### `sync`
 
@@ -2327,6 +2337,14 @@ was `b_314`).
 
 ## 10. Decisions
 
+- 2026-12-17, cli 5.9 (search 3.3): **`mcp` drains a stale semantic index
+  at startup** (§6 `mcp`) — before, only a write or a watcher checkpoint
+  that ingested something scheduled a drain, so a server restarted on an
+  engine with a new eligibility rule served queries without the newly
+  eligible vectors until an unrelated write arrived. No argv changed. The
+  figures that count embeddable blocks follow `spec/search` 3.3's 8-token
+  floor: `status`'s `embedQueue` and `embed status`'s `embeddable`/`queued`
+  (the alchemy fixture's `embedQueue` moved with it).
 - 2026-12-16, cli 5.8 (surface 6.19, search 3.2): **`find --docs`** — the
   `docs_resolve` tool as a verb flag (§6 `find`): one line per document,
   `<id>  <path>  <best preview>` and `  (+<n> more)` when other blocks of it

@@ -114,8 +114,15 @@ A live **leaf** block (§1.1: no live child row) embeds on its own when
   heading's own chain contains the heading itself, so even a one-word heading
   embeds as a meaningful string. A heading with no token (`#` alone, `##`
   and spaces) does not embed;
-- any other `type`, and its `text` has at least **24 tokens**
-  (`should_embed`, the token floor).
+- any other `type`, and its `text` has at least **8 tokens**
+  (`should_embed`, the token floor; 24 through 3.2). A one-sentence
+  definition is the atomic knowledge record this index most needs to find,
+  and it is typically 8 to 23 tokens long; a fragment under 8 tokens (`See
+  also`, a bare link, a label) carries too little meaning of its own beyond
+  the context prefix and stays unembedded. The price is block vectors: on a
+  measured repository of 42k blocks the floor of 24 embedded 15.9k
+  non-heading blocks and the floor of 8 embeds 28.0k (beside 7.9k headings)
+  — roughly half again as many vectors.
 
 Tokens are the non-empty pieces of the text split on `\s+`. Frontmatter is
 not a block and never embeds. Containers never embed (1.2): a container's
@@ -192,10 +199,13 @@ the current input is stale. The token budget is
 
 ### 2.5 Pooling
 
-Over the document's embeddable blocks (§2.1) in `(path, ordinal)` order —
+Over the document's embeddable blocks (§2.1) in `(path, ordinal, block_id
+bytewise)` order (3.3: nested blocks share ordinals with top-level ones, and
+the sum below is order-sensitive in its last bits, so the tie is pinned) —
 headings included since 3.1, at their own weight like any other block (a
-one-word heading weighs 2, a three-word heading 4, against 32 for a 24-token
-paragraph, so a heading tilts a pooled vector without dominating it) — each
+one-word heading weighs 2, a three-word heading 4, against 11 for an 8-token
+sentence and 32 for a 24-token paragraph, so a heading or a short sentence
+tilts a pooled vector without dominating it) — each
 with its `(content_hash, ctx)` and weight `w = max(1,
 estimate_tokens(text))`: skip blocks with no cached vector; accumulate
 `acc[i] += w × v[i]` over `min(dim, |v|)` components in **f64**; if no
@@ -211,6 +221,35 @@ document can pool from vectors cached moments earlier. A drain never blocks a
 mutation; hosts debounce (500 ms) and single-flight. Vectors under another
 `model` are never read or overwritten; `prune_foreign_vectors` deletes them
 on request.
+
+**The index identity (3.3).** A host's drain records, per repository, the
+feed position it is current to and the **identity** the vectors were
+produced under: `{ model, dims, chunking }` — the provider's model and
+vector length, and `chunking`, the version of the rule that decides what is
+embedded and with which input (§2.1–§2.4). `chunking` is **3** (2 under
+search 3.1–3.2, when the non-heading floor was 24 tokens; 1 before headings
+embedded). An index is **fresh** when its recorded identity is the engine's
+and its position is the feed head. A drain that finds another identity
+recorded is a **full pass** — every embeddable block and every document,
+whatever the feed says — and restamps the identity. When only `chunking`
+differs (the same model and dims: an eligibility change), nothing that has
+a vector is embedded again: the block cache is content-addressed (§2.3), so
+a row is still the vector of its key, and the pass embeds exactly the
+blocks that became eligible. The **pooled** document vectors of the
+repository under the model are deleted before the pass and re-pooled by it:
+their freshness key is the document input (§2.4), which an eligibility
+change leaves alone, while the set of blocks they average moved; `whole`
+vectors are a function of the input and stay. The result is the index a
+fresh build gives (`embed::upgrade-backfills-newly-eligible-blocks` against
+`embed::upgrade-twin-fresh-build`).
+
+**A host that drains owes a stale index a drain.** When it opens a
+repository with a live provider and the index is not fresh — no recorded
+drain, another identity, or a position behind the head — the host schedules
+a drain then, in the background, without waiting for a write: an upgraded
+engine backfills an existing repository by itself. `omg embed status`
+reports such an index as not fresh until the pass completes, and `omg embed
+drain` runs the same pass on demand.
 
 ## 3. Vectors and similarity
 
@@ -365,14 +404,19 @@ ordering, fusion) and is exactly reproducible.
   with the vectors given as float32-representable decimals; compared within
   1e-9.
 - **Observation scripts** (as `spec/store` §9.4: `steps` of
-  `observe`/`sweep`, plus three new steps `{ "drain": true }` — run the block
-  pass then the document pass with the fixture embedder — `{ "search":
+  `observe`/`sweep`/`exec`, plus three new steps `{ "drain": true }` — run
+  the block pass then the document pass with the fixture embedder; its second
+  form `{ "drain": { "indexed_under": { "chunking": N } } }` (3.3) is §2.6's
+  identity change: the runner records the fixture identity with `chunking: N`
+  at the feed head, then runs the drain a host runs — `{ "search":
   { "text"?, "semantic"?, "limit"? } }` whose outcome is recorded in
   `expect.steps`, and `{ "rebuild": "fts" }` — the §1.1 rebuild,
   `'delete-all'` plus every live leaf, outcome `{ "rebuilt": "fts" }`).
   `expect` after the last step:
   - `steps`: per step as in `spec/store`, plus for `drain` `{ embedded,
-    cached, doc_embedded, doc_cached, doc_pooled }`; for `search` the hits:
+    cached, doc_embedded, doc_cached, doc_pooled }` — the `indexed_under`
+    form adds `chunking` (the recorded identity's after the pass) and `fresh`
+    (§2.6, under the engine's identity); for `search` the hits:
     text-only → `text_search` hits (`score` within 1e-6); semantic-only →
     the query embedded with the fixture embedder **and rounded to float32**
     like a stored vector, `vector_search` hits (`cosine` within 1e-9); both
@@ -398,8 +442,10 @@ ordering, fusion) and is exactly reproducible.
 
 Suites: `sanitize.json`, `cosine.json`, `fts.json` (index maintenance across
 edits and tombstones, ranking without ties, truncation, prefix and phrase
-queries), `embed.json` (should-embed threshold, headings at any length and
-the empty heading, a heading's pooling weight, context prefix incl. title
+queries), `embed.json` (should-embed threshold, a short definition against
+the fragments under the floor, headings at any length and
+the empty heading, a heading's pooling weight, the backfill of an index
+built under an older chunking, context prefix incl. title
 fallbacks and heading chains, cache hits across identical blocks and across
 revisions, ctx invalidation on heading rename, whole vs pooled by budget,
 pooling math, foreign-model isolation), `rank.json` (vector ordering and
@@ -414,8 +460,8 @@ history module plays no part in this suite (no step reaches a history table;
 (`OMGBASE_CAPABILITIES=core|history`): the pure cases (`sanitize`, `cosine`)
 run unchanged; an observation script with a `drain`, a `resolve`, a
 `resolve_docs` or a `search`
-carrying `semantic` needs the provider and is skipped (49 of the reference's
-64 scripts); the text-only scripts run and are compared with the four
+carrying `semantic` needs the provider and is skipped (54 of the reference's
+69 scripts); the text-only scripts run and are compared with the four
 semantic projections — `embed_tasks`, `doc_tasks`, `embeddings`,
 `doc_embeddings` — EMPTIED on both sides (no vector table exists; the runner
 computes none of them). The runner prints `[search spec] composition=<name>:
@@ -461,8 +507,32 @@ provider. **Allowlist (Rust).** `crates/omgbase-search/tests/spec-passing.txt`
   since FTS5's `'rebuild'` reads the whole content table
   (`fts::containers-have-no-row`, `fts::rebuild-indexes-leaves-only`,
   `embed::single-item-list-is-one-task`).
-- **Open — the host's drain policy is unpinned** (§2.6 pins what a drain
-  does, not when): both hosts trigger it after every successful non-dry-run
+- **Fixed (3.3) — an index built under an older eligibility rule waited for
+  a write, and its pooled document vectors never caught up.** `omg mcp`
+  scheduled a drain only after a write or a watcher checkpoint that ingested
+  something, so a server upgraded across an eligibility change (3.1's
+  headings) served queries with no vector for the newly eligible blocks
+  until some unrelated write arrived, and then for as long as the pass took.
+  Both hosts now schedule a drain when they open a repository whose index is
+  not fresh (§2.6). The pass itself differed between the engines and was
+  wrong in one of two ways: the reference deleted every vector of the model
+  and embedded the whole repository again — an empty index for the length
+  of the pass — and the port kept everything, including the pooled document
+  vectors, which are keyed by the document input and so stayed pooled from
+  the *old* set of blocks for good. One rule now (§2.6 "The index
+  identity"): keep the content-addressed block vectors, embed only what
+  became eligible, drop and re-pool the pooled document vectors
+  (`embed::upgrade-backfills-newly-eligible-blocks`).
+- **Fixed (3.3) — the order of a document's blocks was unpinned between
+  equal ordinals.** Nested blocks share ordinals with top-level ones; the
+  reference left the tie to SQLite and the port broke it by `block_id`. The
+  pooling sum is order-sensitive in its last bits and `doc_tasks.blocks`
+  lists them, so the tie is `block_id` bytewise in both
+  (`embed::short-definition-embeds-fragments-do-not`, the first case where a
+  nested and a top-level block of one ordinal both embed).
+- **Open — the rest of the host's drain policy is unpinned** (§2.6 pins
+  what a drain does and that a stale index gets one at open, not the
+  cadence): both hosts trigger it after every successful non-dry-run
   write and after a watcher checkpoint that ingested or deleted something,
   debounce 500 ms, run single-flight with one re-run if dirtied mid-drain,
   flush at shutdown, log `embedded N block(s)`, and never fail a tool call
@@ -487,12 +557,13 @@ provider. **Allowlist (Rust).** `crates/omgbase-search/tests/spec-passing.txt`
   Such a block now takes its document's vector rank (§4 step 2), the
   computed title boosts it, and `exact` rewards the literal match
   (`rank::resolve-short-document-heading-first`).
-- **Pinned — short non-heading blocks never reach the document vector.**
+- **Pinned — blocks under the floor never reach the document vector.**
   The pooled fallback averages *cached block vectors*, and only headings and
-  blocks of ≥ 24 tokens are embedded, so a long document made of short
-  paragraphs and items that is over the budget pools from its headings alone
-  — and one with no heading either stays queued forever (no row). Recorded
-  for a decision.
+  blocks of ≥ 8 tokens are embedded (≥ 24 through 3.2, when a long document
+  of one-sentence paragraphs pooled from its headings alone), so a document
+  over the budget made only of fragments under 8 tokens pools from its
+  headings — and one with no heading either stays queued forever (no row;
+  `embed::pooled-doc-with-no-embeddable-blocks-stays-queued`).
 - **Fixed (3.1) — short feature notes were invisible to vector search.** A
   note made of a heading and a one-line paragraph had no embeddable block:
   no heading is 24 tokens long, so neither block had a vector and the note
@@ -529,6 +600,33 @@ provider. **Allowlist (Rust).** `crates/omgbase-search/tests/spec-passing.txt`
 
 ## Decisions
 
+- 2026-12-17, search 3.3: the non-heading token floor is **8** (24 before);
+  headings stay at one token (§2.1). A short note's one-sentence body — a
+  definition, a decision, a rule — is 8 to 23 tokens and had no vector, so
+  `semantic()` was null for it and `vector_search` could not return it
+  however exactly the query described it; fragments under 8 tokens stay
+  out, since their embedding would be their context prefix. Measured on a
+  42k-block repository: 15.9k non-heading blocks reach 24 tokens, 24.4k
+  reach 12, 28.0k reach 8, beside 7.9k headings — 8 costs about half again
+  as many block vectors as 24. `semantic()` on a block stays pure passage
+  similarity: null still means the block has no vector of its own, and it
+  does not fall back to the document's. The index identity moves to
+  `chunking: 3` and §2.6 now says what an identity change does and that a
+  host drains a stale index when it opens the repository, so an existing
+  repository backfills by itself and embeds only the newly eligible blocks.
+  The pooling order is pinned to `(path, ordinal, block_id)`. No stored
+  shape changed (a minor). Fixtures: `embed::should-embed-threshold` moved
+  to 7/8/9 tokens; five new `embed.json` cases and
+  `rank::vector-short-definition-is-a-hit`; the cases whose documents hold
+  a block of 8 to 23 tokens gained its task, vector and pooling weight
+  (`embed::heading-embeds-regardless-of-length`, `fts::edit-changes-results`,
+  `rank::resolve-locator-and-preview`,
+  `rank::resolve-short-document-heading-first`,
+  `rank::resolve-docs-one-hit-per-document`,
+  `rank::resolve-docs-best-passage-not-sum`). One ranking consequence, in
+  `rank::resolve-short-document-heading-first`: a short paragraph that used
+  to borrow its document's vector rank (§4 step 2) now has a vector of its
+  own and ranks by it — no hit changed place.
 - 2026-12-16, search 3.2: a new layer operation, `resolve_docs` (§4) —
   `hybrid` over the whole candidate set, grouped by document, a document
   scored by its best passage, `limit` counting documents, each hit `{ _id,

@@ -536,3 +536,91 @@ fn a_write_schedules_a_drain_and_shutdown_flushes_it() {
         "the query path and the drain share one provider process"
     );
 }
+
+/// `spec/search` §2.6 "The index identity": a server that opens a
+/// repository whose index was built under an older eligibility rule drains
+/// it at startup — no write, no watcher checkpoint, no `omg embed drain`.
+#[test]
+fn an_index_under_an_older_chunking_is_backfilled_at_startup_without_a_write() {
+    const DEFINITION: &str = "A flux is a substance added to a melt to lower its melting point.";
+    let w = TempDir::new("mcp", "backfill");
+    let Some(embedder) = fake_embedder(&w) else {
+        eprintln!("skipping: `node` is not on PATH (the fake embedder needs it)");
+        return;
+    };
+    let repo = bootstrap_with(&w, Some(&embedder));
+    let db = w.path().join(".omgbase/omgbase.db");
+
+    // Build the index with this engine: one heading, one short definition.
+    let mut s = Server::spawn(&w, &["--no-watch"], &[]);
+    let (res, err) = s.call(
+        "docs_create",
+        json!({ "path": "flux.md", "markdown": format!("# Flux\n\n{DEFINITION}\n") }),
+    );
+    assert!(!err, "{res}");
+    let (status, stderr) = s.close();
+    assert!(status.success(), "{stderr}");
+    assert_eq!(count(&db, "embeddings"), 2, "{stderr}");
+
+    // The state an engine with the previous rule left, constructed directly:
+    // no vector for the short paragraph, the watermark at the head under the
+    // previous chunking.
+    let (current, head) = {
+        let store = omgbase_store::Store::open(&db).expect("open store");
+        let gone = store
+            .conn()
+            .execute(
+                "DELETE FROM embeddings WHERE content_hash IN (SELECT raw_hash FROM blocks WHERE text = ?1)",
+                [DEFINITION],
+            )
+            .expect("delete");
+        assert_eq!(gone, 1);
+        let mark = omgbase_store::semantic::watermark::read(store.conn(), &repo)
+            .expect("read")
+            .expect("the first session wrote a watermark");
+        let mut older = mark.clone();
+        older.index.chunking -= 1;
+        omgbase_store::semantic::watermark::write(store.conn(), &repo, &older).expect("write");
+        (mark.index, mark.processed_seq)
+    };
+    assert_eq!(count(&db, "embeddings"), 1);
+
+    // A second session that never writes: the backfill runs by itself.
+    let mut s = Server::spawn(&w, &["--no-watch"], &[]);
+    assert!(
+        s.wait_stderr(
+            "semantic index not current — draining in the background",
+            Duration::from_secs(10)
+        ),
+        "{}",
+        s.stderr()
+    );
+    assert!(
+        s.wait_stderr("[mcp] embedded 1 block(s)", Duration::from_secs(20)),
+        "the drain ran while the server was up, before any call: {}",
+        s.stderr()
+    );
+    // Reads see it — the projection is the block's own vector, no longer null.
+    let (res, err) = s.call(
+        "query",
+        json!({ "query": "blocks { select _text, s: semantic(\"flux\") where _type == \"paragraph\" }" }),
+    );
+    assert!(!err, "{res}");
+    let text = res.to_string();
+    assert!(text.contains(DEFINITION), "{text}");
+    assert!(!text.contains("\"s\":null"), "{text}");
+    let (status, stderr) = s.close();
+    assert!(status.success(), "{stderr}");
+
+    assert_eq!(count(&db, "embeddings"), 2);
+    let store = omgbase_store::Store::open(&db).expect("open store");
+    let mark = omgbase_store::semantic::watermark::read(store.conn(), &repo)
+        .expect("read")
+        .expect("watermark");
+    assert_eq!(
+        mark.index, current,
+        "restamped under this engine's identity"
+    );
+    assert_eq!(mark.processed_seq, head, "no document was touched");
+    assert_eq!(current.chunking, omgbase_store::CHUNKING_VERSION);
+}

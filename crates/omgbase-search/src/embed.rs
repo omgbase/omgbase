@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use crate::fts::split_ws;
 
 /// §2.1: the minimum token count for a non-heading block to embed on its own.
-pub const MIN_EMBED_TOKENS: usize = 24;
+pub const MIN_EMBED_TOKENS: usize = 8;
 /// §2.1 (3.1): the block type that embeds at any length.
 pub const HEADING_TYPE: &str = "heading";
 /// §2.3: cache misses are embedded in requests of this many inputs.
@@ -258,9 +258,9 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join(" ")
         };
-        assert!(!should_embed(&words(23)));
-        assert!(should_embed(&words(24)));
-        assert!(should_embed(&format!("  {}  \n", words(24))));
+        assert!(!should_embed(&words(7)));
+        assert!(should_embed(&words(8)));
+        assert!(should_embed(&format!("  {}  \n", words(8))));
         assert!(!should_embed(""));
         // 3.1: a heading needs one word, every other block the floor.
         assert!(should_embed_block("heading", "Intentions"));
@@ -268,8 +268,8 @@ mod tests {
         assert!(!should_embed_block("heading", ""));
         assert!(!should_embed_block("heading", "  \n"));
         assert!(!should_embed_block("paragraph", "Let go of it."));
-        assert!(should_embed_block("paragraph", &words(24)));
-        assert!(!should_embed_block("list_item", &words(23)));
+        assert!(should_embed_block("paragraph", &words(8)));
+        assert!(!should_embed_block("list_item", &words(7)));
         assert_eq!(estimate_tokens(""), 0);
         assert_eq!(estimate_tokens("one"), 2);
         assert_eq!(estimate_tokens("one two three"), 4); // ceil(3.9)

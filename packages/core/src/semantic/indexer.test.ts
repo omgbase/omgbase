@@ -6,7 +6,7 @@ import { tombstoneObservedDeletion } from "../sync/tombstone.js";
 import { EmbeddingWorker, type EmbeddingProvider } from "./embeddings.js";
 import { buildDocEmbedTasks, buildEmbedTasks } from "./tasks.js";
 import {
-  CHUNKING_VERSION, WATERMARK_SOURCE, clearWatermark, drainMode, drainRepo, feedHead, freshness, indexIdentity, readWatermark, writeWatermark,
+  CHUNKING_VERSION, WATERMARK_SOURCE, clearWatermark, drainMode, drainRepo, feedHead, freshness, indexIdentity, needsDrain, readWatermark, writeWatermark,
 } from "./indexer.js";
 
 // The semantic indexer (modular-core Phase 2): the watermark, the three modes,
@@ -45,9 +45,9 @@ describe("the watermark", () => {
     const { repoId } = seed();
     expect(readWatermark(store!, repoId)).toBeNull();
     writeWatermark(store!, repoId, { processed_seq: 3, identity: { model: "m", dims: 4, chunking: CHUNKING_VERSION } });
-    expect(readWatermark(store!, repoId)).toEqual({ processed_seq: 3, identity: { model: "m", dims: 4, chunking: 2 } });
+    expect(readWatermark(store!, repoId)).toEqual({ processed_seq: 3, identity: { model: "m", dims: 4, chunking: CHUNKING_VERSION } });
     const row = store!.db.prepare("SELECT source_id, path, revision, cursor FROM sync_state WHERE repo_id = ?").get(repoId) as Record<string, string>;
-    expect(row).toEqual({ source_id: WATERMARK_SOURCE, path: "", revision: '{"model":"m","dims":4,"chunking":2}', cursor: '{"processed_seq":3}' });
+    expect(row).toEqual({ source_id: WATERMARK_SOURCE, path: "", revision: `{"model":"m","dims":4,"chunking":${CHUNKING_VERSION}}`, cursor: '{"processed_seq":3}' });
     writeWatermark(store!, repoId, { processed_seq: 4, identity: { model: "m", dims: 4, chunking: CHUNKING_VERSION } });
     expect(readWatermark(store!, repoId)?.processed_seq).toBe(4);
     clearWatermark(store!, repoId);
@@ -237,5 +237,64 @@ describe("drainRepo", () => {
     expect(r.docStale).toBe(1);
     const docA = (store!.db.prepare("SELECT doc_id FROM docs WHERE path = 'a.md'").get() as { doc_id: string }).doc_id;
     expect(count("SELECT count(*) c FROM doc_embeddings WHERE doc_id = ?", docA)).toBe(0);
+  });
+});
+
+describe("an eligibility change backfills by itself (spec/search §2.6 \"The index identity\")", () => {
+  it("an index built under the previous chunking, with no document mutation: the next drain embeds exactly the newly eligible blocks, re-pools, restamps the watermark and reports fresh", async () => {
+    store = new Store({ path: ":memory:" });
+    const repoId = ensureRepo(store, "t", "/tmp");
+    const DEFINITION = "A flux is a substance added to a melt to lower its melting point.";
+    const SHORT = "Short: the bellows feed it air through the tuyere.";
+    ingestFile(store, repoId, "flux.md", `# Flux\n\n${DEFINITION}\n\nSee also\n`, { ts: "2026-01-01T00:00:00.000Z" });
+    ingestFile(store, repoId, "furnace.md", `# Furnace\n\n${SHORT}\n\n${LONG("furnace")}\n`, { ts: "2026-01-02T00:00:00.000Z" });
+    // A 44-token document budget: flux.md embeds whole, furnace.md is pooled from its blocks.
+    const p = Object.assign(provider(), { maxInputTokens: 60 });
+    const worker = new EmbeddingWorker(store, p);
+    const built = await drainRepo(store, repoId, worker, p);
+    expect([built.embedded, built.docEmbedded, built.pooled]).toEqual([5, 1, 1]); // two headings, three paragraphs ("See also" is under the floor)
+    const snapshot = (): unknown => ({
+      blocks: store!.db.prepare("SELECT hex(content_hash) h, hex(ctx_hash) c, model, dim, hex(vec) v FROM embeddings ORDER BY 1, 2").all(),
+      docs: store!.db.prepare("SELECT doc_id, model, hex(input_hash) h, method, dim, hex(vec) v FROM doc_embeddings ORDER BY 1").all(),
+    });
+    const fresh = snapshot();
+    const head = feedHead(store, repoId);
+
+    // The state the previous engine left, constructed directly: no vector for
+    // the blocks under ITS floor, a pooled vector that never saw them, and a
+    // watermark at the head under the previous chunking.
+    const gone = store.db.prepare("DELETE FROM embeddings WHERE content_hash IN (SELECT raw_hash FROM blocks WHERE text IN (?, ?))").run(DEFINITION, SHORT).changes;
+    expect(gone).toBe(2);
+    store.db.prepare("UPDATE doc_embeddings SET vec = zeroblob(16) WHERE method = 'pooled'").run();
+    const identity = indexIdentity(p);
+    writeWatermark(store, repoId, { processed_seq: head!, identity: { ...identity, chunking: CHUNKING_VERSION - 1 } });
+    // The index says so before anything runs: not fresh, and a host owes it a drain.
+    expect(freshness(store, repoId, identity).fresh).toBe(false);
+    expect(needsDrain(store, repoId, identity)).toBe(true);
+
+    p.calls.length = 0;
+    const r = await drainRepo(store, repoId, worker, p);
+    expect(r.mode).toBe("rescan");
+    expect([r.embedded, r.cached]).toEqual([2, 3]); // nothing that had a vector is embedded again
+    expect(p.calls.flat().map((t) => t.split("\n")[1]).sort()).toEqual([DEFINITION, SHORT].sort());
+    expect([r.docEmbedded, r.docCached, r.pooled]).toEqual([0, 1, 1]); // the whole vector is kept, the pooled one redone
+    expect(r.pruned).toEqual({ blocks: 0, docs: 1 });
+    expect(snapshot()).toEqual(fresh);
+    expect(readWatermark(store, repoId)).toEqual({ processed_seq: head, identity });
+    expect(freshness(store, repoId, identity).fresh).toBe(true);
+    expect(needsDrain(store, repoId, identity)).toBe(false);
+    expect(feedHead(store, repoId)).toBe(head); // no document was touched
+  });
+
+  it("needsDrain: true without a watermark, under another identity and behind the head; false once current", async () => {
+    const { repoId } = seed();
+    const p = provider();
+    const identity = indexIdentity(p);
+    expect(needsDrain(store!, repoId, identity)).toBe(true);
+    await drainRepo(store!, repoId, new EmbeddingWorker(store!, p), p);
+    expect(needsDrain(store!, repoId, identity)).toBe(false);
+    expect(needsDrain(store!, repoId, { ...identity, model: "other" })).toBe(true);
+    ingestFile(store!, repoId, "c.md", `# C\n\n${LONG("gamma")}\n`, { ts: "2026-01-03T00:00:00.000Z" });
+    expect(needsDrain(store!, repoId, identity)).toBe(true);
   });
 });

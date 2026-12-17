@@ -749,7 +749,14 @@ entry read, so the names stay bare under the 5.0 rule (§1.2):
   provider's model (docs: `doc_embeddings`; blocks: the `embeddings` row for
   the block's current `(raw_hash, ctx_hash)`, `spec/search` §3 — since 1.1;
   before, the first row for the `raw_hash` whatever its context) or null
-  when none.
+  when none. It is one function of the row wherever it appears: the score
+  projected in `select`, the `order by semantic(…)` key and a `where`
+  comparison read the same vector and give the same number, and a row with
+  no vector projects null and sorts last under `desc`. On a block it is pure
+  passage similarity — a block with no vector of its own (a container, a
+  fragment under `spec/search` §2.1's floor, a block the drain has not
+  reached) is null and never takes its document's vector
+  (`reads::semantic-projection-and-order-agree`, 6.20).
 - blocks only (`filter_invalid` elsewhere): `under(id)` — `ancestor_path`
   contains `/id/` or the block is `id`; `under_heading(s)` — some section
   containing the block's top ordinal has a heading whose text contains `s`
@@ -3055,7 +3062,13 @@ necessary.
   the wall clock) then runs `embed enable` at `ts`, `embed_disable` runs
   `embed disable` at `ts`; the outcome `{ semantic: { state, coverage,
   provider, changed } }` or `{ error: "provider_unavailable", message }` for
-  an enable with no provider — `reads::semantic-switched-off`; and the
+  an enable with no provider — `reads::semantic-switched-off`; since 6.20
+  `{ "drain": true }`, the block pass then the document pass of `spec/search`
+  §2.6 with the fixture embedder (`spec/search` §6), outcome `{ embedded,
+  cached, doc_embedded, doc_cached, doc_pooled }` — a case that carries one
+  is served with that embedder as its provider, so its `semantic(…)` queries
+  and the vector leg of the resolve tools are live; every other case has no
+  provider, as before; and the
   `feed_capped` alert on a `query` result after an `exec` step capped the
   feed — `reads::feed-capped`) with `read`
   steps (a `version` read is recorded with every leaf value replaced by its
@@ -3363,7 +3376,7 @@ mappings above are keyed on the MODULE the composition lacks, not on the
 name: without the semantic module (`core`, `history`) the
 `provider_unavailable` → `capability_unavailable { semantic, disabled }`
 mapping applies and a `reads.json` case with an `embed_enable`/`embed_disable`
-step is skipped; without the history module (`core`, `semantic`) the history
+or a `drain` step is skipped; without the history module (`core`, `semantic`) the history
 mapping applies — `{ history, unavailable }` accepted, the core history state
 in `sync_status`, `coverage_from` `"<null>"` in the `version` shape, a
 `revisions` query accepted as answered — and a case with a retention or
@@ -3891,6 +3904,16 @@ both and runs both harnesses.
 
 ## Decisions
 
+- 2026-12-17, surface 6.20 (`spec/search` 3.3): no tool, argument or result
+  key changed. §1.3 states what `semantic()` already was — one function of
+  the row, so its projection, its ordering and its comparison agree, null
+  for a row with no vector and never a document fallback on a block — and
+  `spec/search` 3.3 moves which blocks have a vector (the non-heading floor
+  is 8 tokens, 24 before), so more rows score. The fixture contract gains a
+  `drain` step: a `reads.json` case that carries one is served with the
+  fixture embedder, which is what lets a case pin live vectors
+  (`reads::semantic-projection-and-order-agree`); until now no case of this
+  suite had a provider and `semantic()` was pinned only where it fails.
 - 2026-12-16, surface 6.19 (`spec/search` 3.2): **`docs_resolve`**, a new
   read tool rendering `spec/search` §4 `resolve_docs`, in the full catalog
   and in the `minimal` profile (ten tools become eleven; registered right

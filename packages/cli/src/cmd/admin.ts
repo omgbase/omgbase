@@ -462,6 +462,8 @@ async function runEmbed(cli: Cli, args: string[]): Promise<number> {
       const wm = fresh.processed_seq === null ? "none (the first drain bootstraps)" : `${fresh.processed_seq}${fresh.head !== null ? ` of ${fresh.head}` : ""}${fresh.fresh === true ? " (current)" : fresh.fresh === false ? " (behind)" : ""}`;
       cli.io.out(`  watermark ${wm}`);
       if (fresh.identity && (fresh.identity.model !== loaded.provider.model || fresh.identity.dims !== loaded.provider.dim)) cli.io.out(cli.style.dim(`  the index was built under ${fresh.identity.model} (${fresh.identity.dims}d) — the next drain rebuilds it`));
+      // The same model under another eligibility rule (spec/search §2.6): the vectors are kept, the newly eligible blocks are queued.
+      else if (fresh.identity && fresh.identity.chunking !== indexIdentity(loaded.provider).chunking) cli.io.out(cli.style.dim(`  the index was built under an earlier embedding rule (chunking ${fresh.identity.chunking}) — the next drain backfills it; \`omg mcp\` and \`omg watch\` run one at startup`));
       // `status` reports but never embeds — point the reader at the verb that does.
       if (payload.queued > 0 || payload.docsQueued > 0) cli.io.out(cli.style.dim(`  run \`omg embed drain\` to embed the ${payload.queued} queued block(s) + ${payload.docsQueued} doc(s)`));
       // Stale vectors from another model don't affect search (queries filter by

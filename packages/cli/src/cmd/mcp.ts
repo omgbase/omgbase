@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import {
-  serveStdio, Watcher, WatchLease, watchLeaseLive, freshnessSweep, withWriterLock, awaitReady, WATCH_READY_PATIENCE_MS, EmbedDrainer, EngineError, resolveSettings,
+  serveStdio, Watcher, WatchLease, watchLeaseLive, freshnessSweep, withWriterLock, awaitReady, WATCH_READY_PATIENCE_MS, EmbedDrainer, EngineError, resolveSettings, indexIdentity, needsDrain,
   parseToolsProfile, TOOLS_PROFILES, readCapability, historyProviderOf, NATIVE_PROVIDER, runProviderCheckpoint, type SyncSource, type ToolsProfile,
 } from "@omgbase/core";
 import { createCheckpointScheduler, readGitConfig, type CheckpointScheduler } from "@omgbase/git-adapter";
@@ -206,6 +206,15 @@ async function runMcp(cli: Cli, args: string[]): Promise<number> {
   }
 
   if (drainer) cli.io.err(cli.style.dim(`[mcp] auto-embed on mutation enabled`));
+  // A repository whose index is not current when the server opens it — never
+  // drained, built under another identity (a model switch, or an engine whose
+  // eligibility rule moved), or behind the head — is drained now, in the
+  // background: a backfill must not wait for an unrelated write (spec/search
+  // §2.6). A current index costs this one watermark read.
+  if (drainer && embedding && needsDrain(ws.store, repo.repoId, indexIdentity(embedding.provider))) {
+    cli.io.err(cli.style.dim(`[mcp] semantic index not current — draining in the background`));
+    drainer.schedule();
+  }
   if (tools !== "full") cli.io.err(cli.style.dim(`[mcp] tools profile: ${tools}`));
 
   // The query surface's `embedQuery`: a live vectorizer when the embedder loaded.

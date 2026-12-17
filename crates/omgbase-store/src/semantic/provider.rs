@@ -17,9 +17,10 @@ use crate::core::semantic_shapes::{
 use crate::error::Result;
 use crate::semantic::search::{
     block_vector, build_doc_embed_tasks, build_doc_embed_tasks_for_docs, build_embed_tasks,
-    build_embed_tasks_for_doc, doc_heads, doc_vector_search, embed_process, embed_process_docs,
-    embed_process_docs_at, foreign_vector_count, hybrid_search, live_docs, prune_foreign_vectors,
-    prune_gone, prune_gone_docs, resolve, resolve_docs, stale_blocks, stale_docs, vector_search,
+    build_embed_tasks_for_doc, doc_heads, doc_vector_search, drop_pooled_docs, embed_process,
+    embed_process_docs, embed_process_docs_at, foreign_vector_count, hybrid_search, live_docs,
+    prune_foreign_vectors, prune_gone, prune_gone_docs, resolve, resolve_docs, stale_blocks,
+    stale_docs, vector_search,
 };
 use crate::semantic::watermark::{self, Watermark};
 
@@ -315,6 +316,22 @@ impl SemanticProvider for Provider {
         // watermark and the next drain's, whether or not this pass saw it.
         let head = feed_head(store, repo_id)?;
         let mark = watermark::read(conn, repo_id)?;
+        // §2.6 "The index identity": the same model and dims under another
+        // `chunking` is an eligibility change. The block cache is content
+        // addressed, so its vectors stay (the full pass embeds only what
+        // became eligible); the pooled document vectors are keyed by the
+        // document input, which did not move while the blocks they average
+        // did — dropped here, re-pooled by the pass.
+        let repooled = match &mark {
+            Some(m)
+                if m.index != identity
+                    && m.index.model == identity.model
+                    && m.index.dim == identity.dim =>
+            {
+                drop_pooled_docs(conn, repo_id, &identity.model)?
+            }
+            _ => 0,
+        };
         let (mode, touched) = match mark {
             Some(m) if m.index == identity => {
                 if m.processed_seq > head {
@@ -328,7 +345,7 @@ impl SemanticProvider for Provider {
             }
             _ => (DrainMode::Bootstrap, None),
         };
-        self.run(
+        let mut outcome = self.run(
             store,
             repo_id,
             provider,
@@ -338,7 +355,9 @@ impl SemanticProvider for Provider {
                 mode,
                 touched,
             },
-        )
+        )?;
+        outcome.pruned.docs += repooled;
+        Ok(outcome)
     }
 
     fn rebuild(
@@ -698,5 +717,121 @@ mod tests {
         // marks the row stale on read).
         let s = embed_process_docs(store.conn(), &tasks, &FixtureEmbedder).unwrap();
         assert_eq!((s.embedded, s.skipped), (1, 0));
+    }
+
+    /// `spec/search` §2.6 "The index identity" (the reference's twin is in
+    /// `indexer.test.ts`; `embed::upgrade-backfills-newly-eligible-blocks`
+    /// pins the figures for both engines).
+    #[test]
+    fn an_eligibility_change_backfills_without_a_document_mutation() {
+        const DEFINITION: &str =
+            "A flux is a substance added to a melt to lower its melting point.";
+        const SHORT: &str = "Short: the bellows feed it air through the tuyere.";
+        let (mut store, repo) = fresh();
+        let p = Provider;
+        observe(
+            &mut store,
+            &repo,
+            "flux.md",
+            &format!("# Flux\n\n{DEFINITION}\n\nSee also\n"),
+        );
+        // Over the fixture embedder's 48-token budget: pooled from its blocks.
+        observe(
+            &mut store,
+            &repo,
+            "furnace.md",
+            &format!("# Furnace\n\n{SHORT}\n\n{}{}", para("one"), para("two")),
+        );
+        let built = p.drain(&store, &repo, &FixtureEmbedder).unwrap();
+        assert_eq!(
+            (
+                built.stats.blocks.embedded,
+                built.stats.docs.embedded,
+                built.stats.docs.pooled
+            ),
+            (5, 1, 1),
+            "two headings and three paragraphs (`See also` is under the floor)"
+        );
+        let snapshot = |conn: &Connection| -> Vec<String> {
+            let mut rows: Vec<String> = Vec::new();
+            for sql in [
+                "SELECT hex(content_hash) || hex(ctx_hash) || model || dim || hex(vec) FROM embeddings ORDER BY 1",
+                "SELECT doc_id || model || hex(input_hash) || method || dim || hex(vec) FROM doc_embeddings ORDER BY 1",
+            ] {
+                let mut stmt = conn.prepare(sql).unwrap();
+                rows.extend(
+                    stmt.query_map([], |r| r.get::<_, String>(0))
+                        .unwrap()
+                        .map(std::result::Result::unwrap),
+                );
+            }
+            rows
+        };
+        let fresh_index = snapshot(store.conn());
+        let identity = IndexIdentity::of(&FixtureEmbedder);
+        let head = feed_head(&store, &repo).unwrap();
+
+        // The state the previous engine left, constructed directly: no vector
+        // for the blocks under ITS floor, a pooled vector that never saw
+        // them, a watermark at the head under the previous chunking.
+        let gone = store
+            .conn()
+            .execute(
+                "DELETE FROM embeddings WHERE content_hash IN (SELECT raw_hash FROM blocks WHERE text IN (?1, ?2))",
+                params![DEFINITION, SHORT],
+            )
+            .unwrap();
+        assert_eq!(gone, 2);
+        store
+            .conn()
+            .execute(
+                "UPDATE doc_embeddings SET vec = zeroblob(32) WHERE method = 'pooled'",
+                [],
+            )
+            .unwrap();
+        watermark::write(
+            store.conn(),
+            &repo,
+            &Watermark {
+                processed_seq: head,
+                index: IndexIdentity {
+                    chunking: identity.chunking - 1,
+                    ..identity.clone()
+                },
+            },
+        )
+        .unwrap();
+        assert!(
+            !p.freshness(&store, &repo, Some(&identity)).unwrap().fresh,
+            "an index under another chunking is not fresh, whatever its seq"
+        );
+
+        let d = p.drain(&store, &repo, &FixtureEmbedder).unwrap();
+        assert_eq!(d.mode, DrainMode::Bootstrap, "a full pass");
+        assert_eq!(
+            (d.stats.blocks.embedded, d.stats.blocks.cached),
+            (2, 3),
+            "only the newly eligible blocks are embedded"
+        );
+        assert_eq!(
+            (
+                d.stats.docs.embedded,
+                d.stats.docs.cached,
+                d.stats.docs.pooled
+            ),
+            (0, 1, 1),
+            "the whole vector is kept, the pooled one redone"
+        );
+        assert_eq!(d.pruned, PrunedVectors { blocks: 0, docs: 1 });
+        assert_eq!(snapshot(store.conn()), fresh_index);
+        assert_eq!(
+            watermark::read(store.conn(), &repo).unwrap(),
+            Some(Watermark {
+                processed_seq: head,
+                index: identity.clone()
+            })
+        );
+        assert!(p.freshness(&store, &repo, Some(&identity)).unwrap().fresh);
+        assert_eq!(feed_head(&store, &repo).unwrap(), head, "no mutation");
     }
 }

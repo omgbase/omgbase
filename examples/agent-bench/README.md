@@ -511,7 +511,7 @@ three weeks on call, asleep in the sync, taken off the rota).
 **The grep-blind guard** (`test/semantic-plants.test.ts`) pins both halves for
 every plant — no stemmed content word of the question anywhere in the target,
 at least one in every decoy — plus the embedding floor (a planted passage must
-be ≥ 24 whitespace tokens or `semantic()` never ranks it, spec/search §2.1),
+be ≥ 24 whitespace tokens — well clear of the 8-token floor under which `semantic()` never ranks a passage, spec/search §2.1),
 that nothing planted carries a `window`, an `after:` or a task (so the other
 timeline tasks' answers do not move), and that the task file is the plant's:
 the prompt opens with the question, the `answer` is exactly the target, the

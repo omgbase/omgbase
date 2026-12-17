@@ -46,8 +46,17 @@ import { buildEmbedTasks, buildDocEmbedTasks } from "./tasks.js";
 // floor has a stale document vector until the next rescan (its path is in the
 // doc header; the feed does not name the moved doc, D11 fixes that in Phase 3).
 
-/** The chunking rule the vectors were produced under (spec/search §2.1–§2.4: non-empty heading leaves and the other leaf blocks over the 24-token floor, the context prefix, the document header). Bump when any of them changes — 2 since search 3.1 (headings embed at any length), so an index built under 1 rescans and embeds the headings of documents no feed entry names. */
-export const CHUNKING_VERSION = 2;
+/**
+ * The chunking rule the vectors were produced under (spec/search §2.1–§2.4:
+ * non-empty heading leaves and the other leaf blocks at or over the 8-token
+ * floor, the context prefix, the document header). Bump when any of them
+ * changes: 2 since search 3.1 (headings embed at any length), 3 since search
+ * 3.3 (the floor fell from 24 tokens to 8). An index stamped with another
+ * value backfills by itself — the next drain is a full pass (spec/search §2.6
+ * "The index identity"), and a host that drains schedules one when it opens
+ * such a repository (`needsDrain`).
+ */
+export const CHUNKING_VERSION = 3;
 
 /** What the index was built with — a change to any member invalidates every vector of the repository. */
 export interface SemanticIndexIdentity { model: string; dims: number; chunking: number }
@@ -174,16 +183,28 @@ export async function drainRepo(store: Store, repoId: string, worker: EmbeddingW
     if (changed === null) mode = "rescan";
   }
 
-  // An identity change invalidates: another model's vectors are foreign (the
-  // prune), the same model under other dims or chunking is this model's own
-  // dead weight — gone before anything is re-embedded under the new identity.
+  // An identity change (spec/search §2.6 "The index identity"). Another model
+  // or other dims: the old identity's vectors are dead weight — gone before
+  // anything is re-embedded under the new one. The same model and dims under
+  // another CHUNKING (an eligibility change): the block cache is content
+  // addressed, so every vector it holds is still the vector of its key — kept,
+  // and the full pass below embeds only the blocks that became eligible. The
+  // POOLED document vectors are the exception: their freshness key is the
+  // document input, which an eligibility change leaves alone, while the set
+  // of blocks they average moved — dropped here, re-pooled by the pass.
   let pruned = { blocks: 0, docs: 0 };
   if (wm && !sameIdentity(wm.identity, identity)) {
     const old = wm.identity;
-    pruned = store.write((db) => ({
-      blocks: db.prepare("DELETE FROM embeddings WHERE model = ?").run(old.model).changes,
-      docs: db.prepare("DELETE FROM doc_embeddings WHERE model = ?").run(old.model).changes,
-    }));
+    const chunkingOnly = old.model === identity.model && old.dims === identity.dims;
+    pruned = store.write((db) => chunkingOnly
+      ? {
+          blocks: 0,
+          docs: db.prepare("DELETE FROM doc_embeddings WHERE model = ? AND method = 'pooled' AND doc_id IN (SELECT doc_id FROM docs WHERE repo_id = ?)").run(identity.model, repoId).changes,
+        }
+      : {
+          blocks: db.prepare("DELETE FROM embeddings WHERE model = ?").run(old.model).changes,
+          docs: db.prepare("DELETE FROM doc_embeddings WHERE model = ?").run(old.model).changes,
+        });
   }
 
   const progress = (phase: "blocks" | "docs") => (p: { embedded: number; total: number }) => opts.onProgress?.({ phase, ...p });
@@ -229,4 +250,16 @@ export function freshness(store: Store, repoId: string, identity?: SemanticIndex
   if (!wm || head === null) return { processed_seq: wm?.processed_seq ?? null, head, identity: wm?.identity ?? null, fresh: null };
   const identityOk = identity ? sameIdentity(wm.identity, identity) : true;
   return { processed_seq: wm.processed_seq, head, identity: wm.identity, fresh: identityOk && wm.processed_seq >= head };
+}
+
+/**
+ * Whether a host that drains owes this repository a pass nothing else would
+ * trigger: no watermark (never drained), a watermark under another identity (a
+ * model switch, or an engine whose eligibility rule moved — `chunking`), or one
+ * behind the head. A host asks when it opens the repository and schedules a
+ * drain on `true`, so a backfill never waits for an unrelated write
+ * (spec/search §2.6).
+ */
+export function needsDrain(store: Store, repoId: string, identity: SemanticIndexIdentity): boolean {
+  return freshness(store, repoId, identity).fresh !== true;
 }

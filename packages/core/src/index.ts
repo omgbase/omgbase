@@ -101,7 +101,7 @@ export {
   EmbeddingWorker,
   SemanticUnavailable,
   contextPrefix,
-  shouldEmbed,
+  shouldEmbed, MIN_EMBED_TOKENS,
   shouldEmbedBlock,
   estimateTokens,
   type EmbeddingProvider,
@@ -116,7 +116,7 @@ export {
 export { buildEmbedTasks, buildDocEmbedTasks, staleEmbedCount, type TaskScope } from "./semantic/tasks.js";
 export { EmbedDrainer, type DrainerOptions } from "./semantic/drain.js";
 export {
-  drainRepo, drainMode, freshness as semanticFreshness, readWatermark, writeWatermark, clearWatermark, feedHead, indexIdentity, sameIdentity, CHUNKING_VERSION, WATERMARK_SOURCE,
+  drainRepo, drainMode, freshness as semanticFreshness, readWatermark, writeWatermark, clearWatermark, feedHead, indexIdentity, sameIdentity, needsDrain, CHUNKING_VERSION, WATERMARK_SOURCE,
   type DrainMode, type DrainOptions, type DrainResult, type SemanticIndexIdentity, type SemanticWatermark,
 } from "./semantic/indexer.js";
 export { embeddingSettings, type EmbeddingSettings } from "./semantic/provider.js";

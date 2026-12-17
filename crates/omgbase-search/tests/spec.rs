@@ -30,8 +30,9 @@ use omgbase_search::{
     token_budget,
 };
 use omgbase_store::search::{build_doc_embed_tasks, build_embed_tasks};
+use omgbase_store::semantic::watermark;
 use omgbase_store::{
-    BatchItem, BatchOutcome, Composition, HybridQuery, QueryVector, RebuildTarget,
+    BatchItem, BatchOutcome, Composition, HybridQuery, IndexIdentity, QueryVector, RebuildTarget,
     SequentialMinter, Store,
 };
 use rusqlite::Connection;
@@ -288,8 +289,21 @@ fn validate_steps(at: &str, steps: Option<&Json>, problems: &mut Vec<String>) ->
                 }
             }
             "drain" => {
-                if body != &Json::Bool(true) {
-                    problems.push(format!("{here}: drain is `true`"));
+                let under_ok = body.as_object().is_some_and(|b| {
+                    b.len() == 1
+                        && b.get("indexed_under")
+                            .and_then(Json::as_object)
+                            .is_some_and(|u| {
+                                u.len() == 1
+                                    && u.get("chunking")
+                                        .and_then(Json::as_u64)
+                                        .is_some_and(|n| n >= 1)
+                            })
+                });
+                if body != &Json::Bool(true) && !under_ok {
+                    problems.push(format!(
+                        "{here}: drain is `true` or `{{ \"indexed_under\": {{ \"chunking\": <positive integer> }} }}`"
+                    ));
                 }
             }
             "rebuild" => {
@@ -856,6 +870,46 @@ fn run_case_script(c: &Json) -> Result<Evaluation, String> {
             // `spec/store` §9.4 (14.2): authored SQL, verbatim, one transaction.
             let changes = exec_sql(store.conn(), exec).map_err(|e| format!("step {i}: {e}"))?;
             steps.push(json!({ "changes": changes }));
+        } else if let Some(under) = step.get("drain").and_then(|d| d.get("indexed_under")) {
+            // §2.6 "The index identity": the index says it was built under
+            // another chunking — stamp the watermark so, at the feed head,
+            // and run the drain a host runs (positioned by the watermark).
+            let sem = capability(&store)?;
+            let identity = IndexIdentity::of(&embedder);
+            let chunking = under["chunking"].as_u64().ok_or("indexed_under.chunking")? as u32;
+            let head = store
+                .feed_status(&repo_id)
+                .map_err(|e| format!("step {i}: {e}"))?
+                .head;
+            watermark::write(
+                store.conn(),
+                &repo_id,
+                &watermark::Watermark {
+                    processed_seq: head,
+                    index: IndexIdentity {
+                        chunking,
+                        ..identity.clone()
+                    },
+                },
+            )
+            .map_err(|e| format!("step {i}: {e}"))?;
+            let d = sem
+                .drain(&store, &repo_id, &embedder)
+                .map_err(|e| format!("step {i}: {e}"))?
+                .stats;
+            let after = watermark::read(store.conn(), &repo_id)
+                .map_err(|e| format!("step {i}: {e}"))?
+                .map_or(0, |m| m.index.chunking);
+            let fresh = sem
+                .freshness(&store, &repo_id, Some(&identity))
+                .map_err(|e| format!("step {i}: {e}"))?
+                .fresh;
+            steps.push(json!({
+                "embedded": d.blocks.embedded, "cached": d.blocks.cached,
+                "doc_embedded": d.docs.embedded, "doc_cached": d.docs.cached,
+                "doc_pooled": d.docs.pooled,
+                "chunking": after, "fresh": fresh,
+            }));
         } else if step.get("drain").is_some() {
             // §2.6 through the capability (Phase 2): the block pass, then the
             // document pass, each over every task — the figures the fixtures

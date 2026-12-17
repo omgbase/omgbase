@@ -42,6 +42,7 @@ use omgbase_search::{EmbeddingProvider, EmbeddingSettings, create_external_provi
 use omgbase_store::manifest::{
     ManifestState, NATIVE_PROVIDER, history_provider_of, provider_config_of, read_capability,
 };
+use omgbase_store::{IndexIdentity, Store};
 use omgbase_surface::{Profile, Surface};
 use omgbase_sync::workspace::{WORKSPACE_ENV, find_root};
 use omgbase_sync::{run_provider_checkpoint, with_writer_lock};
@@ -134,6 +135,17 @@ fn start_drainer(
             })
         }) as DrainFn)
     })
+}
+
+/// Whether the host owes the repository a drain nothing else would trigger
+/// (`spec/search` §2.6): its watermark is absent, was written under another
+/// index identity than `provider`'s, or is behind the feed head. A store
+/// that cannot say (no semantic module) owes none.
+fn index_needs_drain(store: &Store, repo_id: &str, provider: &dyn EmbeddingProvider) -> bool {
+    store
+        .require_semantic()
+        .and_then(|sem| sem.freshness(store, repo_id, Some(&IndexIdentity::of(provider))))
+        .is_ok_and(|f| !f.fresh)
 }
 
 // ---- shutdown -------------------------------------------------------------------------
@@ -464,6 +476,19 @@ pub fn mcp(cli: &mut Cli, args: &[String]) -> Result<i32> {
     eprintln!("[mcp] serving {} on stdio · {status}", repo.slug);
     if drainer.is_some() {
         eprintln!("[mcp] auto-embed on mutation enabled");
+    }
+    // A repository whose index is not current when the server opens it —
+    // never drained, built under another identity (a model switch, or an
+    // engine whose eligibility rule moved), or behind the head — is drained
+    // now, in the background: a backfill must not wait for an unrelated
+    // write (`spec/search` §2.6). A current index costs one watermark read.
+    if let (Some(h), Some(p)) = (&drain_handle, &provider) {
+        let probe = open_store_at(&db, &minters, &crate::stamp(clock.as_ref()))
+            .map_err(|e| CliError::engine("error", e))?;
+        if index_needs_drain(&probe, &repo.repo_id, p) {
+            eprintln!("[mcp] semantic index not current — draining in the background");
+            h.schedule();
+        }
     }
     if profile != Profile::Full {
         eprintln!("[mcp] tools profile: {profile}");

@@ -679,6 +679,186 @@
       }
     },
     {
+      "name": "vector-short-definition-is-a-hit",
+      "notes": "§2.1 (3.3) at block level: the 14-token definition has a vector of its own, so a query that is exactly its embedding input (context prefix, newline, text — the only similarity the hash embedder can express) finds it first with cosine 1; the heading and the 11-token item are hits too; `See also`, the bare link and the two-word label are under the floor, have no vector and are no hit at any limit.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "glossary/flux.md",
+                "source": "# Flux\n\nA flux is a substance added to a melt to lower its melting point.\n\nSee also\n\n[Borax](borax.md)\n\n- Status: settled\n- A flux also binds the impurities so they float as slag.\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        },
+        {
+          "search": {
+            "semantic": "Flux · glossary/flux.md · Flux · paragraph\nA flux is a substance added to a melt to lower its melting point."
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "glossary/flux.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 7
+              }
+            }
+          ],
+          {
+            "embedded": 3,
+            "cached": 0,
+            "doc_embedded": 0,
+            "doc_cached": 0,
+            "doc_pooled": 1
+          },
+          {
+            "hits": [
+              {
+                "block_id": "b_1",
+                "doc_id": "d_0",
+                "path": "glossary/flux.md",
+                "cosine": 1
+              },
+              {
+                "block_id": "b_0",
+                "doc_id": "d_0",
+                "path": "glossary/flux.md",
+                "cosine": 0.42565560930409424
+              },
+              {
+                "block_id": "b_6",
+                "doc_id": "d_0",
+                "path": "glossary/flux.md",
+                "cosine": -0.14691237269098986
+              }
+            ]
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "33bbb7907605f916940feb625f41f595497405fb6e4bd571d02c820f63297644",
+            "ctx": "Flux · glossary/flux.md · Flux · heading"
+          },
+          {
+            "block_id": "b_1",
+            "content_hash": "79dffbfa00da12c491a72d446e4c83b3bf2cc985b99c9d4737238a4894ce7529",
+            "ctx": "Flux · glossary/flux.md · Flux · paragraph"
+          },
+          {
+            "block_id": "b_6",
+            "content_hash": "b260a8742647619cb526169246feda6d90de0b1bacee2fee5acb9125453b2f98",
+            "ctx": "Flux · glossary/flux.md · Flux · list_item"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_0",
+            "header": "Flux · glossary/flux.md",
+            "input_hash": "ddf959cbdfb84b1a7d60e8d30b9af833c6636ce381fbe7ce8b4f8747038f327e",
+            "method_if_embedded": "pooled",
+            "blocks": [
+              {
+                "content_hash": "33bbb7907605f916940feb625f41f595497405fb6e4bd571d02c820f63297644",
+                "tokens": 2
+              },
+              {
+                "content_hash": "79dffbfa00da12c491a72d446e4c83b3bf2cc985b99c9d4737238a4894ce7529",
+                "tokens": 19
+              },
+              {
+                "content_hash": "b260a8742647619cb526169246feda6d90de0b1bacee2fee5acb9125453b2f98",
+                "tokens": 15
+              }
+            ]
+          }
+        ],
+        "embeddings": [
+          {
+            "content_hash": "33bbb7907605f916940feb625f41f595497405fb6e4bd571d02c820f63297644",
+            "ctx_hash": "0ea809a572c593cbf7488373b471df91514c1875a93c68ce6d930db43a4a95a4",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.456289678812027,
+              -0.6756847500801086,
+              -0.3128751218318939,
+              -0.12389308214187622,
+              -0.009265664033591747,
+              0.45576855540275574,
+              -0.11161530017852783,
+              -0.04172154515981674
+            ]
+          },
+          {
+            "content_hash": "79dffbfa00da12c491a72d446e4c83b3bf2cc985b99c9d4737238a4894ce7529",
+            "ctx_hash": "c444190cbefc96ad04299e761b45f204d9b9e2934cc7411a49bd983efbd3042d",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.1482314169406891,
+              -0.3543783128261566,
+              0.06548511981964111,
+              0.467957466840744,
+              0.477501779794693,
+              0.5138949155807495,
+              0.34433168172836304,
+              -0.13605418801307678
+            ]
+          },
+          {
+            "content_hash": "b260a8742647619cb526169246feda6d90de0b1bacee2fee5acb9125453b2f98",
+            "ctx_hash": "4a8fbf4b2d65b25369023cacd19d5151461546501189f347b76241f4388285ea",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.12687309086322784,
+              0.00418831454589963,
+              -0.4537009000778198,
+              0.002735834801569581,
+              0.05639799311757088,
+              -0.6003217697143555,
+              0.611782431602478,
+              0.20047202706336975
+            ]
+          }
+        ],
+        "doc_embeddings": [
+          {
+            "doc_id": "d_0",
+            "model": "fixture-hash-8",
+            "input_hash": "ddf959cbdfb84b1a7d60e8d30b9af833c6636ce381fbe7ce8b4f8747038f327e",
+            "method": "pooled",
+            "dim": 8,
+            "vec": [
+              0.07988472282886505,
+              -0.35096168518066406,
+              -0.2706916630268097,
+              0.3799561858177185,
+              0.4331372082233429,
+              0.07309599965810776,
+              0.677962601184845,
+              0.014814548194408417
+            ]
+          }
+        ]
+      }
+    },
+    {
       "name": "vector-renamed-heading-absent-until-drain",
       "notes": "§3 (1.1): a block's vector is the row for its CURRENT (content_hash, ctx_hash) only. After the heading rename the block's ctx changed, so it has no vector — it is absent from vector search (FTS still finds it) — until the drain re-embeds it; then it is back with the current-context cosine, and the old row is cache, never a candidate.",
       "steps": [
@@ -3471,6 +3651,11 @@
             "block_id": "b_3",
             "content_hash": "30168c25873a40d34a41b00091d8fac99a66351c41e9a74661da3a3cfdc606c3",
             "ctx": "Harbor · a.md · Harbor · list_item"
+          },
+          {
+            "block_id": "b_1",
+            "content_hash": "6e0ac8fffa03337acf4eba733a2a88997285b52effdb66b188d45ba997068de0",
+            "ctx": "Harbor · a.md · Harbor · paragraph"
           }
         ],
         "doc_tasks": [
@@ -3487,6 +3672,10 @@
               {
                 "content_hash": "30168c25873a40d34a41b00091d8fac99a66351c41e9a74661da3a3cfdc606c3",
                 "tokens": 32
+              },
+              {
+                "content_hash": "6e0ac8fffa03337acf4eba733a2a88997285b52effdb66b188d45ba997068de0",
+                "tokens": 26
               }
             ]
           }
@@ -5293,7 +5482,7 @@
             }
           ],
           {
-            "embedded": 4,
+            "embedded": 5,
             "cached": 0,
             "doc_embedded": 5,
             "doc_cached": 0,
@@ -5306,7 +5495,7 @@
                 "locator": "projects/atn/features/release-intention.md#heading[0]",
                 "preview": "Release an intention",
                 "evidence": {
-                  "rrf": 0.03278688524590164,
+                  "rrf": 0.03252247488101534,
                   "boosts": {
                     "title": 1.25,
                     "heading": 1.15,
@@ -5314,7 +5503,7 @@
                     "exact": 2
                   },
                   "fts_rank": 1,
-                  "vector_rank": 1,
+                  "vector_rank": 2,
                   "cosine": 0.05063126918759877
                 }
               },
@@ -5323,16 +5512,15 @@
                 "locator": "projects/atn/features/release-intention.md#paragraph[1]",
                 "preview": "Releasing an intention means letting go of it without completing it.",
                 "evidence": {
-                  "rrf": 0.03200204813108039,
+                  "rrf": 0.03252247488101534,
                   "boosts": {
                     "title": 1.25,
                     "heading": 1.15,
                     "path": 1.1
                   },
                   "fts_rank": 2,
-                  "vector_rank": 3,
-                  "cosine": 0.11260178857741407,
-                  "vector_from": "document"
+                  "vector_rank": 1,
+                  "cosine": 0.32571138328473137
                 }
               },
               {
@@ -5340,10 +5528,10 @@
                 "locator": "projects/atn/notes/2026-11-02.md#paragraph[0]",
                 "preview": "Today we talked about how to release an intention cleanly when the…",
                 "evidence": {
-                  "rrf": 0.031754032258064516,
+                  "rrf": 0.03149801587301587,
                   "boosts": {},
                   "fts_rank": 4,
-                  "vector_rank": 2,
+                  "vector_rank": 3,
                   "cosine": -0.0011091237983827603
                 }
               },
@@ -5352,10 +5540,10 @@
                 "locator": "projects/atn/notes/2026-11-16.md#paragraph[0]",
                 "preview": "The release flow needs an undo: releasing an intention by accident should…",
                 "evidence": {
-                  "rrf": 0.031746031746031744,
+                  "rrf": 0.03149801587301587,
                   "boosts": {},
                   "fts_rank": 3,
-                  "vector_rank": 3,
+                  "vector_rank": 4,
                   "cosine": -0.12019044642940734
                 }
               }
@@ -5368,16 +5556,15 @@
                 "locator": "projects/atn/features/release-intention.md#paragraph[1]",
                 "preview": "Releasing an intention means letting go of it without completing it.",
                 "evidence": {
-                  "rrf": 0.03252247488101534,
+                  "rrf": 0.03177805800756621,
                   "boosts": {
                     "title": 1.25,
                     "heading": 1.15,
                     "path": 1.1
                   },
                   "fts_rank": 1,
-                  "vector_rank": 2,
-                  "cosine": 0.25859499390937946,
-                  "vector_from": "document"
+                  "vector_rank": 5,
+                  "cosine": -0.39765594871046045
                 }
               },
               {
@@ -5427,6 +5614,11 @@
             "ctx": "Release an intention · projects/atn/features/release-intention.md · Release an intention · heading"
           },
           {
+            "block_id": "b_1",
+            "content_hash": "7f49dd1a18a76e112117c81beb4697bb110d1ddd6c38d40608baecd1f22dfde3",
+            "ctx": "Release an intention · projects/atn/features/release-intention.md · Release an intention · paragraph"
+          },
+          {
             "block_id": "b_2",
             "content_hash": "6c6ce4f1e0094b84fcc500e82785172f9d878d3e03e8c0990c237a243135f6d1",
             "ctx": "projects/atn/notes/2026-11-02.md · projects/atn/notes/2026-11-02.md ·  · paragraph"
@@ -5459,6 +5651,10 @@
               {
                 "content_hash": "5817df1e27de52789d7a2c0fa8f1811ddfe8b3d0fd08359c824cfbfd6b5df4f9",
                 "tokens": 4
+              },
+              {
+                "content_hash": "7f49dd1a18a76e112117c81beb4697bb110d1ddd6c38d40608baecd1f22dfde3",
+                "tokens": 15
               }
             ]
           },
@@ -5546,6 +5742,22 @@
               0.23647776246070862,
               -0.4772498309612274,
               0.37203511595726013
+            ]
+          },
+          {
+            "content_hash": "7f49dd1a18a76e112117c81beb4697bb110d1ddd6c38d40608baecd1f22dfde3",
+            "ctx_hash": "1ae370fce8e98ca3aa2887ac48de97dd8d563114dcb31f084ab37f7f33148fc3",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.3460390269756317,
+              -0.025586199015378952,
+              0.7536415457725525,
+              -0.06869350373744965,
+              -0.4671088457107544,
+              -0.2529982924461365,
+              -0.10072008520364761,
+              -0.12068410217761993
             ]
           },
           {
@@ -5860,6 +6072,11 @@
             "ctx": "Ships · c.md · Ships · heading"
           },
           {
+            "block_id": "b_6",
+            "content_hash": "81f076a35e0bbdd9db3dffcf3719dd85a5ca332c9f1422b47b60f3c90abcea91",
+            "ctx": "Ships · c.md · Ships · paragraph"
+          },
+          {
             "block_id": "b_8",
             "content_hash": "586415f713f75d859b9175d8d3f96e23340fe60f112dba2affad20736944ab84",
             "ctx": "Mountains · d.md · Mountains · heading"
@@ -5894,6 +6111,10 @@
               {
                 "content_hash": "2c8cbe5bc910d281101c8d0e730d5b09e8c8e54c24764929a2a6aed42e42989f",
                 "tokens": 2
+              },
+              {
+                "content_hash": "81f076a35e0bbdd9db3dffcf3719dd85a5ca332c9f1422b47b60f3c90abcea91",
+                "tokens": 11
               }
             ]
           },
@@ -6015,6 +6236,11 @@
             "ctx": "Notes · many.md · Notes · heading"
           },
           {
+            "block_id": "b_4",
+            "content_hash": "988a652332ba3ba8783a941ce57db49ac1617fa5c1e86c59f1485c7707c31e85",
+            "ctx": "Notes · many.md · Notes · paragraph"
+          },
+          {
             "block_id": "b_5",
             "content_hash": "9f9560378cf1bd5e0770d423834cbd619b50e631a62575c15099725f8632966f",
             "ctx": "Tide table · one.md · Tide table · heading"
@@ -6030,6 +6256,10 @@
               {
                 "content_hash": "360aa5ebfa18efd19f60eb2432c11d53e21586ff3a392ca246980970de15f0c4",
                 "tokens": 2
+              },
+              {
+                "content_hash": "988a652332ba3ba8783a941ce57db49ac1617fa5c1e86c59f1485c7707c31e85",
+                "tokens": 11
               }
             ]
           },

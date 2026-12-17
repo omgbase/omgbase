@@ -391,3 +391,69 @@ describe("omg mcp --tools (spec/surface §4 \"Profiles\", spec/cli `mcp` 4.2)", 
     }
   }, 30000);
 });
+
+// spec/search §2.6 "The index identity": a server that opens a repository whose
+// index was built under an older eligibility rule drains it at startup — no
+// write, no watcher checkpoint, no `omg embed drain`. (The Rust host's twin is
+// crates/omgbase/tests/mcp_watch.rs.)
+describe("omg mcp — an index under an older chunking is backfilled at startup", () => {
+  const FAKE = resolve(HERE, "..", "..", "core", "test", "fixtures", "fake-embedder.mjs");
+  const DEFINITION = "A flux is a substance added to a melt to lower its melting point.";
+  const env = { ...process.env, NO_COLOR: "1" };
+
+  it("drains without any write, restamps the watermark, and status reports fresh", async () => {
+    const root = mkdtempSync(join(tmpdir(), "omg-mcp-backfill-"));
+    try {
+      writeFileSync(join(root, "flux.md"), `# Flux\n\n${DEFINITION}\n`);
+      execFileSync("node", [BIN, "init", root, "--yes", "--embedder", `node ${FAKE}`], { encoding: "utf8", env });
+      execFileSync("node", [BIN, "-C", root, "source", "add", ".", "-y"], { encoding: "utf8", env });
+      execFileSync("node", [BIN, "-C", root, "embed", "drain"], { encoding: "utf8", env });
+      const status = (): { queued: number; watermark: { processed_seq: number | null; head: number | null; fresh: boolean | null; identity: { chunking: number } | null } } =>
+        JSON.parse(execFileSync("node", [BIN, "-C", root, "embed", "status", "--json"], { encoding: "utf8", env })) as ReturnType<typeof status>;
+      const built = status();
+      expect(built.queued).toBe(0);
+      expect(built.watermark.fresh).toBe(true);
+      const current = built.watermark.identity!.chunking;
+
+      // The state an engine with the previous rule left, constructed directly:
+      // no vector for the short paragraph, the watermark under the previous chunking.
+      const { Store } = await import("@omgbase/core");
+      const opened = new Store({ path: join(root, ".omgbase", "omgbase.db") });
+      const db = opened.db;
+      const gone = db.prepare("DELETE FROM embeddings WHERE content_hash IN (SELECT raw_hash FROM blocks WHERE text = ?)").run(DEFINITION).changes;
+      const marked = db.prepare("UPDATE sync_state SET revision = json_set(revision, '$.chunking', json_extract(revision, '$.chunking') - 1) WHERE source_id = '$semantic'").run().changes;
+      opened.close();
+      expect([Number(gone), Number(marked)]).toEqual([1, 1]);
+      const stale = status();
+      expect(stale.queued).toBe(1);
+      expect(stale.watermark.fresh).toBe(false); // behind by identity, though its seq is the head
+      expect(stale.watermark.identity!.chunking).toBe(current - 1);
+
+      const child = spawn("node", [BIN, "-C", root, "mcp", "--no-watch"], { stdio: ["pipe", "pipe", "pipe"], env }) as ChildProcessWithoutNullStreams;
+      let stderr = "";
+      child.stderr.on("data", (d: Buffer) => { stderr += d.toString(); });
+      const rpc = new RpcClient(child);
+      await rpc.send("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "vitest", version: "0" } });
+      rpc.notify("notifications/initialized", {});
+      // No tool call: the drain is the server's own doing.
+      const deadline = Date.now() + 15000;
+      while (!stderr.includes("[mcp] embedded 1 block(s)") && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+      expect(stderr).toContain("semantic index not current — draining in the background");
+      expect(stderr).toContain("[mcp] embedded 1 block(s)");
+      // Reads see the vector: the projection is no longer null.
+      const q = await rpc.send("tools/call", { name: "query", arguments: { query: 'blocks { select _text, s: semantic("flux") where _type == "paragraph" }' } });
+      const text = (q.result as { content?: { text?: string }[] }).content?.[0]?.text ?? "";
+      expect(text).toContain(DEFINITION);
+      expect(text).not.toMatch(/"s":\s*null/);
+      await new Promise<void>((res) => { child.on("exit", () => res()); child.stdin.end(); setTimeout(() => { child.kill("SIGKILL"); res(); }, 4000); });
+
+      const after = status();
+      expect(after.queued).toBe(0);
+      expect(after.watermark.fresh).toBe(true);
+      expect(after.watermark.identity!.chunking).toBe(current);
+      expect(after.watermark.processed_seq).toBe(built.watermark.processed_seq); // no document was touched
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 40000);
+});

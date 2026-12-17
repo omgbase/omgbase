@@ -696,6 +696,18 @@ pub fn prune_gone_docs(conn: &Connection, model: &str) -> Result<usize> {
     )?)
 }
 
+/// §2.6 "The index identity": delete the repository's **pooled** document
+/// vectors under `model` — the rows an eligibility change (another
+/// `chunking`) leaves looking fresh, since their key is the document input,
+/// while the set of blocks they average moved. The next document pass
+/// re-pools them; `whole` rows are a function of the input alone and stay.
+pub fn drop_pooled_docs(conn: &Connection, repo_id: &str, model: &str) -> Result<usize> {
+    Ok(conn.execute(
+        "DELETE FROM doc_embeddings WHERE model = ?1 AND method = 'pooled' AND doc_id IN (SELECT doc_id FROM docs WHERE repo_id = ?2)",
+        params![model, repo_id],
+    )?)
+}
+
 /// The live documents among `doc_ids` (the catch-up tells a changed document
 /// from a deleted one by this).
 pub fn live_docs(conn: &Connection, doc_ids: &HashSet<String>) -> Result<Vec<String>> {

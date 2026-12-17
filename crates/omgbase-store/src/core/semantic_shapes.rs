@@ -107,12 +107,14 @@ pub struct IndexIdentity {
     pub chunking: u32,
 }
 
-/// The chunking rule this engine embeds under (`spec/search` 3.1: live
-/// non-empty headings and the other live leaves over
+/// The chunking rule this engine embeds under (`spec/search` §2.1–§2.4:
+/// live non-empty headings and the other live leaves at or over
 /// [`omgbase_search::MIN_EMBED_TOKENS`], context prefix §2.2, document input
-/// §2.4). Bump when the rule changes, so every stored watermark expires — 2
-/// since search 3.1 made headings embed at any length.
-pub const CHUNKING_VERSION: u32 = 2;
+/// §2.4). Bump when the rule changes, so every stored watermark expires and
+/// the next drain is a full pass (§2.6 "The index identity") — 2 since
+/// search 3.1 made headings embed at any length, 3 since search 3.3 lowered
+/// the non-heading floor from 24 tokens to 8.
+pub const CHUNKING_VERSION: u32 = 3;
 
 impl IndexIdentity {
     /// The identity a provider embeds under.

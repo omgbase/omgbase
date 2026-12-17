@@ -32,6 +32,7 @@ import { observeBatch } from "../../src/sync/observe.js";
 import { sanitizeFtsQuery } from "../../src/search/fts-query.js";
 import { EmbeddingWorker, estimateTokens, type EmbeddingProvider } from "../../src/semantic/embeddings.js";
 import { buildEmbedTasks, buildDocEmbedTasks } from "../../src/semantic/tasks.js";
+import { drainRepo, feedHead, freshness, indexIdentity, readWatermark, writeWatermark } from "../../src/semantic/indexer.js";
 import { textSearch } from "../../src/search/text.js";
 import { vectorSearch } from "../../src/semantic/vector.js";
 import { hybridSearch, type HybridHit } from "../../src/search/rrf.js";
@@ -98,7 +99,9 @@ export interface CosineCase {
 
 export type SearchQuery = { text?: string; semantic?: string; limit?: number };
 export type ResolveQuery = { query: string; semantic?: string; limit?: number };
-export type Step = StoreStep | { drain: true } | { search: SearchQuery } | { resolve: ResolveQuery } | { resolve_docs: ResolveQuery } | { rebuild: "fts" };
+/** `true` — the two passes; `{ indexed_under: { chunking } }` — the host's watermark-positioned drain of an index stamped under another chunking (§2.6 "The index identity", 3.3). */
+export type DrainStep = true | { indexed_under: { chunking: number } };
+export type Step = StoreStep | { drain: DrainStep } | { search: SearchQuery } | { resolve: ResolveQuery } | { resolve_docs: ResolveQuery } | { rebuild: "fts" };
 
 export interface DrainOutcome {
   embedded: number;
@@ -106,6 +109,9 @@ export interface DrainOutcome {
   doc_embedded: number;
   doc_cached: number;
   doc_pooled: number;
+  /** The `indexed_under` form only: the watermark's chunking after the pass, and whether the index is fresh under the engine's identity. */
+  chunking?: number;
+  fresh?: boolean;
 }
 export interface TextHitRow {
   _id: string;
@@ -315,6 +321,18 @@ export async function runObserveCase(c: ObserveCaseInput): Promise<Evaluation> {
         steps.push(runExecStep(store, step.exec.sql));
       } else if (isHistoryStep(step)) {
         throw new Error("retention steps (spec/store §9.4, 15.0) are not run by the search runner");
+      } else if ("drain" in step && step.drain !== true) {
+        // README §2.6 "The index identity": the index says it was built under
+        // another chunking — stamp the watermark so, at the feed head, and run
+        // the drain a host runs (positioned by the watermark).
+        const identity = indexIdentity(provider);
+        writeWatermark(store, repoId, { processed_seq: feedHead(store, repoId) ?? 0, identity: { ...identity, chunking: step.drain.indexed_under.chunking } });
+        const r = await drainRepo(store, repoId, worker, provider);
+        steps.push({
+          embedded: r.embedded, cached: r.cached, doc_embedded: r.docEmbedded, doc_cached: r.docCached, doc_pooled: r.pooled,
+          chunking: readWatermark(store, repoId)?.identity.chunking ?? 0,
+          fresh: freshness(store, repoId, identity).fresh === true,
+        });
       } else if ("drain" in step) {
         // README §2.6: the block pass, then the document pass, in one drain.
         const blocks = await worker.process(buildEmbedTasks(store, repoId));
@@ -547,7 +565,10 @@ const optPosInt = (v: unknown): boolean => v === undefined || (typeof v === "num
 /** The search-spec steps (README §7): `drain`, `search`, `resolve` and `resolve_docs` (§4), `rebuild` (§1.1). */
 export const EXTRA_STEPS = {
   drain: (body: unknown, here: string, problems: string[]): void => {
-    if (body !== true) problems.push(`${here}: \`drain\` is exactly \`true\``);
+    if (body === true) return;
+    const under = isRecord(body) && Object.keys(body).length === 1 ? body.indexed_under : undefined;
+    const ok = isRecord(under) && Object.keys(under).length === 1 && typeof under.chunking === "number" && Number.isInteger(under.chunking) && under.chunking >= 1;
+    if (!ok) problems.push(`${here}: \`drain\` is \`true\` or \`{ "indexed_under": { "chunking": <positive integer> } }\``);
   },
   rebuild: (body: unknown, here: string, problems: string[]): void => {
     if (body !== "fts") problems.push(`${here}: \`rebuild\` is exactly \`"fts"\``);
