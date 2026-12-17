@@ -1675,6 +1675,9 @@ function lowerContent(ctx: LoweringContext, i: number, docId: string, content: s
     return;
   }
   const d = ctx.planner.ensureDoc(docId);
+  // §7 (4.12): the opset was verified against verbatim placement; lower it so.
+  // No other effect of the plan may address this document (§11.3 "identity").
+  ctx.planner.placeVerbatim(docId);
   if (opset.frontmatter) {
     // The whole-document planner's frontmatter keeps the leading trivia in
     // front (its legacy `set_frontmatter`); as a file head that is `leading + raw`.

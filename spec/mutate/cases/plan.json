@@ -3962,6 +3962,1619 @@
         "resurrection_pool": [],
         "pending_materializations": []
       }
+    },
+    {
+      "name": "list-remarked-beside-remarked-list-keeps-ids",
+      "notes": "§7 (4.12): one save re-marks two neighboring lists — `+` to `-`, `-` to `*`. The proposed content is authoritative: the planner's ops place each block's raw verbatim, so the first list's update is not given another marker for standing, for the length of one op, beside the second list as it still was. The top-level lowering reproduces the content — no fallback diagnostic, `updated: 2` — and every top-level block keeps its id (through 4.11 the first update was disambiguated to `* Alpha…`, the lowering diverged, and the plan fell back to full replace: bytes right, every id of the document new).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "# T\n\n+ Alpha is the first paragraph of this note about planning.\n\n- bravo is the first item of the list\n- charlie is the second item of the list\n\nDelta closes the note with a last paragraph.\n"
+              }
+            ]
+          }
+        },
+        {
+          "plan": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "doc": "a.md",
+            "content": "# T\n\n- Alpha is the first paragraph of this note about planning.\n\n* bravo is the first item of the list\n* charlie is the second item of the list\n\nDelta closes the note with a last paragraph.\n",
+            "apply": true
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 7
+              }
+            }
+          ],
+          {
+            "opset": {
+              "version": 1,
+              "kind": "doc_update",
+              "target": {
+                "_id": "d_0",
+                "_path": "a.md"
+              },
+              "precondition": {
+                "_id": "d_0",
+                "_path": "a.md",
+                "base_revision": "r_0",
+                "_hash": "40beee44ef0211b4bbc5e3388158fb5fd3a705880b6c14a73c7d4d191ed83ded"
+              },
+              "matcher_v": "m2.3",
+              "ops": [
+                {
+                  "op": {
+                    "op": "update",
+                    "block": "b_1",
+                    "markdown": "- Alpha is the first paragraph of this note about planning.",
+                    "expect": {
+                      "content_hash": "d70876b56c7674922cd9fe51ac1bbdfc475538d6c99c10ad67d25149c2e2211a"
+                    },
+                    "child_ids": {
+                      "/0": "b_2"
+                    }
+                  },
+                  "disposition": "edited",
+                  "blocks": [
+                    "b_1"
+                  ],
+                  "confidence": 0.99,
+                  "reason": "normalized_hash",
+                  "detail": {}
+                },
+                {
+                  "op": {
+                    "op": "update",
+                    "block": "b_3",
+                    "markdown": "* bravo is the first item of the list\n* charlie is the second item of the list",
+                    "expect": {
+                      "content_hash": "e675f71c44dc8182bfc15110e2d0bff8ae790e79603524000da65169ecb01c93"
+                    },
+                    "child_ids": {
+                      "/0": "b_4",
+                      "/1": "b_5"
+                    }
+                  },
+                  "disposition": "edited",
+                  "blocks": [
+                    "b_3"
+                  ],
+                  "confidence": 0.99,
+                  "reason": "normalized_hash",
+                  "detail": {}
+                }
+              ],
+              "summary": {
+                "preserved": 2,
+                "updated": 2,
+                "moved": 0,
+                "created": 0,
+                "removed": 0,
+                "split": 0,
+                "merged": 0,
+                "ambiguous": 0
+              },
+              "converges": true,
+              "diagnostics": []
+            },
+            "apply": {
+              "receipt": {
+                "plan_id": "4b9cb1783d6c4af2cef07ed15fb724bbf6c21da5eb788cf04ce6a420cc80ad05",
+                "commit": "c_1",
+                "revisions": [
+                  {
+                    "_id": "d_0",
+                    "_path": "a.md",
+                    "_hash": "50353e281ed15ff35e22117546c4d971c7db5803039e504306419e3c44e5397b"
+                  }
+                ],
+                "new_ids": {
+                  "$new.0": "b_12",
+                  "$new.1": "b_13",
+                  "$new.2": "b_14",
+                  "$new.3": "b_15",
+                  "$new.4": "b_16"
+                },
+                "committed": true,
+                "summary": [
+                  "set content of /a.md"
+                ],
+                "frontmatter_dropped": []
+              }
+            }
+          }
+        ],
+        "files": {
+          "a.md": "# T\n\n- Alpha is the first paragraph of this note about planning.\n\n* bravo is the first item of the list\n* charlie is the second item of the list\n\nDelta closes the note with a last paragraph.\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "a.md",
+            "format": "markdown",
+            "head": "r_1",
+            "file_hash": "50353e281ed15ff35e22117546c4d971c7db5803039e504306419e3c44e5397b",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": null,
+            "frontmatter_trivia": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "text": "T",
+            "raw": "# T",
+            "raw_hash": "4321893dc18b145ad336300ff5929711a5a3836075522f016a319d8b3793304e",
+            "norm_hash": "e632b7095b0bf32c260fa4c539e9fd7b852d0de454e9be26f24d0d6f91d069d3",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "Alpha is the first paragraph of this note about planning.",
+            "raw": "- Alpha is the first paragraph of this note about planning.",
+            "raw_hash": "a881b995a791ea20bc95bf6d43fe1e8cf9a27840f95708de11b037e70a6ba9cf",
+            "norm_hash": "7c9b4c91c0f67dc878a3b261d0964304a6df65088272e4406fa475c7fff72eb5",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_2",
+            "doc_id": "d_0",
+            "parent_block": "b_1",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_1/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "Alpha is the first paragraph of this note about planning.",
+            "raw": "- Alpha is the first paragraph of this note about planning.",
+            "raw_hash": "a881b995a791ea20bc95bf6d43fe1e8cf9a27840f95708de11b037e70a6ba9cf",
+            "norm_hash": "7c9b4c91c0f67dc878a3b261d0964304a6df65088272e4406fa475c7fff72eb5",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_3",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "bravo is the first item of the list charlie is the second item of the list",
+            "raw": "* bravo is the first item of the list\n* charlie is the second item of the list",
+            "raw_hash": "0e9a23f440ace6ddd356aa859204d6ad9805575434d0d004008108066081b87e",
+            "norm_hash": "c4e6dbfce994716f2f9bf9ba443eeeebdd3b1c690fa0553efba117015eb34256",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_4",
+            "doc_id": "d_0",
+            "parent_block": "b_3",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_3/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "bravo is the first item of the list",
+            "raw": "* bravo is the first item of the list",
+            "raw_hash": "34ec4bc8008bb2cd18f52969ee1449d28170519cdf509db65f6ca280ebf2b663",
+            "norm_hash": "368d36625ea4a0bfe32b575e39e15df53bd3d40464dd3e6142283c7dd5c0553c",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_5",
+            "doc_id": "d_0",
+            "parent_block": "b_3",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_3/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "charlie is the second item of the list",
+            "raw": "* charlie is the second item of the list",
+            "raw_hash": "2ef0e70f4f2580ae1abe9b6320e7643db2f1bb7095d9921b467c9cea2d11ddf9",
+            "norm_hash": "8fb86c918715145770f16991b059dd8e771025552e829285bda05e3a7cc1ea3a",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_6",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "Y",
+            "ordinal": 3,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "Delta closes the note with a last paragraph.",
+            "raw": "Delta closes the note with a last paragraph.",
+            "raw_hash": "1df69debbe68ec0d8243bdfe43e40e4e53a75ece5066d66ac1753995f572a7fd",
+            "norm_hash": "1df69debbe68ec0d8243bdfe43e40e4e53a75ece5066d66ac1753995f572a7fd",
+            "trivia": "\n",
+            "trivia_hash": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_1",
+            "epoch": "ep_0",
+            "seq": 2,
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:update",
+            "reason": null,
+            "batch_id": "c_1",
+            "ops": "{\"effects\":[{\"field\":\"content\",\"op\":\"set\",\"target\":{\"_id\":\"d_0\",\"_path\":\"a.md\",\"kind\":\"document\"},\"value\":\"# T\\n\\n- Alpha is the first paragraph of this note about planning.\\n\\n* bravo is the first item of the list\\n* charlie is the second item of the list\\n\\nDelta closes the note with a last paragraph.\\n\"}],\"plan_id\":\"4b9cb1783d6c4af2cef07ed15fb724bbf6c21da5eb788cf04ce6a420cc80ad05\",\"v\":1}"
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "commit_id": "c_1",
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:update",
+            "reason": null,
+            "batch_id": "c_1",
+            "plan_id": "4b9cb1783d6c4af2cef07ed15fb724bbf6c21da5eb788cf04ce6a420cc80ad05"
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_0",
+            "hash": "40beee44ef0211b4bbc5e3388158fb5fd3a705880b6c14a73c7d4d191ed83ded",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_1",
+            "hash": "50353e281ed15ff35e22117546c4d971c7db5803039e504306419e3c44e5397b",
+            "kind": "changed",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "1b66d69904fdd9c678e6cb5d57b58b141bc39dde37ce8d56cb2ef1f389a74301",
+            "frontmatter_blob": null,
+            "rendered_hash": "40beee44ef0211b4bbc5e3388158fb5fd3a705880b6c14a73c7d4d191ed83ded",
+            "path": "a.md",
+            "commit_id": "c_0",
+            "archive": null
+          },
+          {
+            "rev_id": "r_1",
+            "doc_id": "d_0",
+            "seq": 2,
+            "root_tree": "2e56e7a4752d503572d2a89f397d392b37cbbf7537e8d7cc2f4f204d5f49f33e",
+            "frontmatter_blob": null,
+            "rendered_hash": "50353e281ed15ff35e22117546c4d971c7db5803039e504306419e3c44e5397b",
+            "path": "a.md",
+            "commit_id": "c_1",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_2",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_3",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_4",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_5",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_6",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_1",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_2",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_3",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_4",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_5",
+            "kind": "edited",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
+    },
+    {
+      "name": "inserted-list-and-paragraph-before-list-keep-ids",
+      "notes": "§7 (4.12): the insert twin, with nothing re-marked. A `-` list and a paragraph are added before an existing `-` list. The lowering inserts them one op at a time, so the new list stands beside the old one until the paragraph lands between them; the planner's insert places it verbatim all the same, the lowering converges with no fallback diagnostic, and the heading, the old list and its items and the closing paragraph keep their ids (through 4.11 the new list was re-bulleted `*` against a neighbor it does not have in the proposed content, and the save fell back to full replace).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "# T\n\n- bravo is the first item of the list\n- charlie is the second item of the list\n\nDelta closes the note with a last paragraph.\n"
+              }
+            ]
+          }
+        },
+        {
+          "plan": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "doc": "a.md",
+            "content": "# T\n\n- an entirely new list goes first\n\nAlpha is the first paragraph of this note about planning.\n\n- bravo is the first item of the list\n- charlie is the second item of the list\n\nDelta closes the note with a last paragraph.\n",
+            "apply": true
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 5
+              }
+            }
+          ],
+          {
+            "opset": {
+              "version": 1,
+              "kind": "doc_update",
+              "target": {
+                "_id": "d_0",
+                "_path": "a.md"
+              },
+              "precondition": {
+                "_id": "d_0",
+                "_path": "a.md",
+                "base_revision": "r_0",
+                "_hash": "0bc8cc21b5e4454704ea89599659376429862696e8fa3d402d5aaf54f92cebc3"
+              },
+              "matcher_v": "m2.3",
+              "ops": [
+                {
+                  "op": {
+                    "op": "insert",
+                    "doc": "d_0",
+                    "to": {
+                      "parent": {
+                        "doc": true
+                      },
+                      "at": {
+                        "after": "b_0"
+                      }
+                    },
+                    "markdown": "- an entirely new list goes first"
+                  },
+                  "disposition": "inserted",
+                  "blocks": [],
+                  "confidence": null,
+                  "reason": null
+                },
+                {
+                  "op": {
+                    "op": "insert",
+                    "doc": "d_0",
+                    "to": {
+                      "parent": {
+                        "doc": true
+                      },
+                      "at": {
+                        "after": "$0.ids[0]"
+                      }
+                    },
+                    "markdown": "Alpha is the first paragraph of this note about planning."
+                  },
+                  "disposition": "inserted",
+                  "blocks": [],
+                  "confidence": null,
+                  "reason": null
+                },
+                {
+                  "op": {
+                    "op": "update",
+                    "block": "b_0",
+                    "trivia": "\n\n"
+                  },
+                  "disposition": "retiled",
+                  "blocks": [
+                    "b_0"
+                  ],
+                  "confidence": null,
+                  "reason": null
+                },
+                {
+                  "op": {
+                    "op": "update",
+                    "block": "$0.ids[0]",
+                    "trivia": "\n\n"
+                  },
+                  "disposition": "retiled",
+                  "blocks": [],
+                  "confidence": null,
+                  "reason": null
+                },
+                {
+                  "op": {
+                    "op": "update",
+                    "block": "$1.ids[0]",
+                    "trivia": "\n\n"
+                  },
+                  "disposition": "retiled",
+                  "blocks": [],
+                  "confidence": null,
+                  "reason": null
+                }
+              ],
+              "summary": {
+                "preserved": 3,
+                "updated": 0,
+                "moved": 0,
+                "created": 2,
+                "removed": 0,
+                "split": 0,
+                "merged": 0,
+                "ambiguous": 0
+              },
+              "converges": true,
+              "diagnostics": []
+            },
+            "apply": {
+              "receipt": {
+                "plan_id": "9c972362f8f1ecab0533e8b99ebfc26df3a6572c239e12828c3e9e2a85a2e98a",
+                "commit": "c_1",
+                "revisions": [
+                  {
+                    "_id": "d_0",
+                    "_path": "a.md",
+                    "_hash": "a055e94af11641cd2b3bef66e57b222b07157cfde0a8de9434834933aa443537"
+                  }
+                ],
+                "new_ids": {
+                  "$new.0": "b_11",
+                  "$new.1": "b_12",
+                  "$new.2": "b_13"
+                },
+                "committed": true,
+                "summary": [
+                  "set content of /a.md"
+                ],
+                "frontmatter_dropped": []
+              }
+            }
+          }
+        ],
+        "files": {
+          "a.md": "# T\n\n- an entirely new list goes first\n\nAlpha is the first paragraph of this note about planning.\n\n- bravo is the first item of the list\n- charlie is the second item of the list\n\nDelta closes the note with a last paragraph.\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "a.md",
+            "format": "markdown",
+            "head": "r_1",
+            "file_hash": "a055e94af11641cd2b3bef66e57b222b07157cfde0a8de9434834933aa443537",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": null,
+            "frontmatter_trivia": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "text": "T",
+            "raw": "# T",
+            "raw_hash": "4321893dc18b145ad336300ff5929711a5a3836075522f016a319d8b3793304e",
+            "norm_hash": "e632b7095b0bf32c260fa4c539e9fd7b852d0de454e9be26f24d0d6f91d069d3",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_11",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "an entirely new list goes first",
+            "raw": "- an entirely new list goes first",
+            "raw_hash": "c7eb15a0cbae1be6a40e4ecf2992f3876dd2c2bc91328ef7a2e54cb43b85e01d",
+            "norm_hash": "52fed214b3f351e24c99358f9c7c815480e5beb7efc3783f0be11f05339a89d5",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_12",
+            "doc_id": "d_0",
+            "parent_block": "b_11",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_11/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "an entirely new list goes first",
+            "raw": "- an entirely new list goes first",
+            "raw_hash": "c7eb15a0cbae1be6a40e4ecf2992f3876dd2c2bc91328ef7a2e54cb43b85e01d",
+            "norm_hash": "52fed214b3f351e24c99358f9c7c815480e5beb7efc3783f0be11f05339a89d5",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_13",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "Alpha is the first paragraph of this note about planning.",
+            "raw": "Alpha is the first paragraph of this note about planning.",
+            "raw_hash": "7c9b4c91c0f67dc878a3b261d0964304a6df65088272e4406fa475c7fff72eb5",
+            "norm_hash": "7c9b4c91c0f67dc878a3b261d0964304a6df65088272e4406fa475c7fff72eb5",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "Y",
+            "ordinal": 3,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "bravo is the first item of the list charlie is the second item of the list",
+            "raw": "- bravo is the first item of the list\n- charlie is the second item of the list",
+            "raw_hash": "e675f71c44dc8182bfc15110e2d0bff8ae790e79603524000da65169ecb01c93",
+            "norm_hash": "c4e6dbfce994716f2f9bf9ba443eeeebdd3b1c690fa0553efba117015eb34256",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_2",
+            "doc_id": "d_0",
+            "parent_block": "b_1",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_1/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "bravo is the first item of the list",
+            "raw": "- bravo is the first item of the list",
+            "raw_hash": "b663fe7912d7d37e7fe06d398a8fcbd55c510966ac959bcb9dd03868ca28544f",
+            "norm_hash": "368d36625ea4a0bfe32b575e39e15df53bd3d40464dd3e6142283c7dd5c0553c",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_3",
+            "doc_id": "d_0",
+            "parent_block": "b_1",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_1/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "charlie is the second item of the list",
+            "raw": "- charlie is the second item of the list",
+            "raw_hash": "589137db984554602065d23839bc2abda008b34de72d5a663a011fc26eee6efb",
+            "norm_hash": "8fb86c918715145770f16991b059dd8e771025552e829285bda05e3a7cc1ea3a",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_4",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "Z",
+            "ordinal": 4,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "Delta closes the note with a last paragraph.",
+            "raw": "Delta closes the note with a last paragraph.",
+            "raw_hash": "1df69debbe68ec0d8243bdfe43e40e4e53a75ece5066d66ac1753995f572a7fd",
+            "norm_hash": "1df69debbe68ec0d8243bdfe43e40e4e53a75ece5066d66ac1753995f572a7fd",
+            "trivia": "\n",
+            "trivia_hash": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_1",
+            "epoch": "ep_0",
+            "seq": 2,
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:update",
+            "reason": null,
+            "batch_id": "c_1",
+            "ops": "{\"effects\":[{\"field\":\"content\",\"op\":\"set\",\"target\":{\"_id\":\"d_0\",\"_path\":\"a.md\",\"kind\":\"document\"},\"value\":\"# T\\n\\n- an entirely new list goes first\\n\\nAlpha is the first paragraph of this note about planning.\\n\\n- bravo is the first item of the list\\n- charlie is the second item of the list\\n\\nDelta closes the note with a last paragraph.\\n\"}],\"plan_id\":\"9c972362f8f1ecab0533e8b99ebfc26df3a6572c239e12828c3e9e2a85a2e98a\",\"v\":1}"
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "commit_id": "c_1",
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:update",
+            "reason": null,
+            "batch_id": "c_1",
+            "plan_id": "9c972362f8f1ecab0533e8b99ebfc26df3a6572c239e12828c3e9e2a85a2e98a"
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_0",
+            "hash": "0bc8cc21b5e4454704ea89599659376429862696e8fa3d402d5aaf54f92cebc3",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_1",
+            "hash": "a055e94af11641cd2b3bef66e57b222b07157cfde0a8de9434834933aa443537",
+            "kind": "changed",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "9ccf59cd1a86596d826a6b97cd2daf982cdb7ab4f7bfc44a72e68659a9786998",
+            "frontmatter_blob": null,
+            "rendered_hash": "0bc8cc21b5e4454704ea89599659376429862696e8fa3d402d5aaf54f92cebc3",
+            "path": "a.md",
+            "commit_id": "c_0",
+            "archive": null
+          },
+          {
+            "rev_id": "r_1",
+            "doc_id": "d_0",
+            "seq": 2,
+            "root_tree": "99eb06b24c81c95deb8b0a8a4ea41773abc47dc7f9a0f5bf2d67fd047bb66523",
+            "frontmatter_blob": null,
+            "rendered_hash": "a055e94af11641cd2b3bef66e57b222b07157cfde0a8de9434834933aa443537",
+            "path": "a.md",
+            "commit_id": "c_1",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_2",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_3",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_4",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_1",
+            "kind": "moved",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_11",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_12",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_13",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_4",
+            "kind": "moved",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
+    },
+    {
+      "name": "inserted-list-where-moved-list-stood-keeps-ids",
+      "notes": "§7 (4.12): a new `-` list takes the place of a `-` list that the same save moves below the paragraph. Verbatim placement again: no fallback diagnostic, the moved list and the paragraph keep their ids.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "# T\n\n- bravo is the first item of the list\n- charlie is the second item of the list\n\nDelta closes the note with a last paragraph.\n"
+              }
+            ]
+          }
+        },
+        {
+          "plan": {
+            "ts": "2026-09-26T10:01:00.000Z",
+            "doc": "a.md",
+            "content": "# T\n\n- an entirely new list goes first\n- and a second item\n\nDelta closes the note with a last paragraph.\n\n- bravo is the first item of the list\n- charlie is the second item of the list\n",
+            "apply": true
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 5
+              }
+            }
+          ],
+          {
+            "opset": {
+              "version": 1,
+              "kind": "doc_update",
+              "target": {
+                "_id": "d_0",
+                "_path": "a.md"
+              },
+              "precondition": {
+                "_id": "d_0",
+                "_path": "a.md",
+                "base_revision": "r_0",
+                "_hash": "0bc8cc21b5e4454704ea89599659376429862696e8fa3d402d5aaf54f92cebc3"
+              },
+              "matcher_v": "m2.3",
+              "ops": [
+                {
+                  "op": {
+                    "op": "insert",
+                    "doc": "d_0",
+                    "to": {
+                      "parent": {
+                        "doc": true
+                      },
+                      "at": {
+                        "after": "b_0"
+                      }
+                    },
+                    "markdown": "- an entirely new list goes first\n- and a second item"
+                  },
+                  "disposition": "inserted",
+                  "blocks": [],
+                  "confidence": null,
+                  "reason": null
+                },
+                {
+                  "op": {
+                    "op": "move",
+                    "blocks": [
+                      "b_1"
+                    ],
+                    "to": {
+                      "parent": {
+                        "doc": true
+                      },
+                      "at": {
+                        "after": "b_4"
+                      }
+                    }
+                  },
+                  "disposition": "moved",
+                  "blocks": [
+                    "b_1"
+                  ],
+                  "confidence": 1,
+                  "reason": "exact_hash",
+                  "detail": {}
+                },
+                {
+                  "op": {
+                    "op": "update",
+                    "block": "b_0",
+                    "trivia": "\n\n"
+                  },
+                  "disposition": "retiled",
+                  "blocks": [
+                    "b_0"
+                  ],
+                  "confidence": null,
+                  "reason": null
+                },
+                {
+                  "op": {
+                    "op": "update",
+                    "block": "$0.ids[0]",
+                    "trivia": "\n\n"
+                  },
+                  "disposition": "retiled",
+                  "blocks": [],
+                  "confidence": null,
+                  "reason": null
+                },
+                {
+                  "op": {
+                    "op": "update",
+                    "block": "b_4",
+                    "trivia": "\n\n"
+                  },
+                  "disposition": "retiled",
+                  "blocks": [
+                    "b_4"
+                  ],
+                  "confidence": null,
+                  "reason": null
+                },
+                {
+                  "op": {
+                    "op": "update",
+                    "block": "b_1",
+                    "trivia": "\n"
+                  },
+                  "disposition": "retiled",
+                  "blocks": [
+                    "b_1"
+                  ],
+                  "confidence": null,
+                  "reason": null
+                }
+              ],
+              "summary": {
+                "preserved": 2,
+                "updated": 0,
+                "moved": 1,
+                "created": 1,
+                "removed": 0,
+                "split": 0,
+                "merged": 0,
+                "ambiguous": 0
+              },
+              "converges": true,
+              "diagnostics": []
+            },
+            "apply": {
+              "receipt": {
+                "plan_id": "3bde1bffb124bdd4e25b617c0244e98774ff91554109a0f6be1c57dc5afa714f",
+                "commit": "c_1",
+                "revisions": [
+                  {
+                    "_id": "d_0",
+                    "_path": "a.md",
+                    "_hash": "9a431cfad0540eb3c1da72cceb75a59abed667154e3a7d200b5e83ee6dc8dc92"
+                  }
+                ],
+                "new_ids": {
+                  "$new.0": "b_11",
+                  "$new.1": "b_12",
+                  "$new.2": "b_13"
+                },
+                "committed": true,
+                "summary": [
+                  "set content of /a.md"
+                ],
+                "frontmatter_dropped": []
+              }
+            }
+          }
+        ],
+        "files": {
+          "a.md": "# T\n\n- an entirely new list goes first\n- and a second item\n\nDelta closes the note with a last paragraph.\n\n- bravo is the first item of the list\n- charlie is the second item of the list\n"
+        },
+        "docs": [
+          {
+            "doc_id": "d_0",
+            "path": "a.md",
+            "format": "markdown",
+            "head": "r_1",
+            "file_hash": "9a431cfad0540eb3c1da72cceb75a59abed667154e3a7d200b5e83ee6dc8dc92",
+            "conflicted": 0,
+            "leading_trivia": "",
+            "frontmatter_raw": null,
+            "frontmatter_trivia": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "blocks": [
+          {
+            "block_id": "b_0",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "text": "T",
+            "raw": "# T",
+            "raw_hash": "4321893dc18b145ad336300ff5929711a5a3836075522f016a319d8b3793304e",
+            "norm_hash": "e632b7095b0bf32c260fa4c539e9fd7b852d0de454e9be26f24d0d6f91d069d3",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_11",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "an entirely new list goes first and a second item",
+            "raw": "- an entirely new list goes first\n- and a second item",
+            "raw_hash": "4697be4b8f489a220247cd4cce622d9465f6956d3c5bb181ef7194021ab2f117",
+            "norm_hash": "6c12675823f02aecb93e55a299d1b8f8971f4180862c752f37c8e73d55a4584b",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_12",
+            "doc_id": "d_0",
+            "parent_block": "b_11",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_11/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "an entirely new list goes first",
+            "raw": "- an entirely new list goes first",
+            "raw_hash": "c7eb15a0cbae1be6a40e4ecf2992f3876dd2c2bc91328ef7a2e54cb43b85e01d",
+            "norm_hash": "52fed214b3f351e24c99358f9c7c815480e5beb7efc3783f0be11f05339a89d5",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_13",
+            "doc_id": "d_0",
+            "parent_block": "b_11",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_11/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "and a second item",
+            "raw": "- and a second item",
+            "raw_hash": "281d816501737c64e42fe819c54db1f454411d46200d2f0aa5f8e40a339439fa",
+            "norm_hash": "d3c93fa264d8ca6e73defc23144987f94ef89994e581387fd9327db6299daac4",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:01:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_4",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "X",
+            "ordinal": 2,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "paragraph",
+            "attrs": {},
+            "text": "Delta closes the note with a last paragraph.",
+            "raw": "Delta closes the note with a last paragraph.",
+            "raw_hash": "1df69debbe68ec0d8243bdfe43e40e4e53a75ece5066d66ac1753995f572a7fd",
+            "norm_hash": "1df69debbe68ec0d8243bdfe43e40e4e53a75ece5066d66ac1753995f572a7fd",
+            "trivia": "\n\n",
+            "trivia_hash": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_1",
+            "doc_id": "d_0",
+            "parent_block": null,
+            "order_key": "Y",
+            "ordinal": 3,
+            "depth": 0,
+            "ancestor_path": "/",
+            "type": "list",
+            "attrs": {
+              "ordered": false
+            },
+            "text": "bravo is the first item of the list charlie is the second item of the list",
+            "raw": "- bravo is the first item of the list\n- charlie is the second item of the list",
+            "raw_hash": "e675f71c44dc8182bfc15110e2d0bff8ae790e79603524000da65169ecb01c93",
+            "norm_hash": "c4e6dbfce994716f2f9bf9ba443eeeebdd3b1c690fa0553efba117015eb34256",
+            "trivia": "\n",
+            "trivia_hash": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:01:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_2",
+            "doc_id": "d_0",
+            "parent_block": "b_1",
+            "order_key": "V",
+            "ordinal": 0,
+            "depth": 1,
+            "ancestor_path": "/b_1/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "bravo is the first item of the list",
+            "raw": "- bravo is the first item of the list",
+            "raw_hash": "b663fe7912d7d37e7fe06d398a8fcbd55c510966ac959bcb9dd03868ca28544f",
+            "norm_hash": "368d36625ea4a0bfe32b575e39e15df53bd3d40464dd3e6142283c7dd5c0553c",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          },
+          {
+            "block_id": "b_3",
+            "doc_id": "d_0",
+            "parent_block": "b_1",
+            "order_key": "W",
+            "ordinal": 1,
+            "depth": 1,
+            "ancestor_path": "/b_1/",
+            "type": "list_item",
+            "attrs": {},
+            "text": "charlie is the second item of the list",
+            "raw": "- charlie is the second item of the list",
+            "raw_hash": "589137db984554602065d23839bc2abda008b34de72d5a663a011fc26eee6efb",
+            "norm_hash": "8fb86c918715145770f16991b059dd8e771025552e829285bda05e3a7cc1ea3a",
+            "trivia": null,
+            "trivia_hash": null,
+            "created_at": "2026-09-26T10:00:00.000Z",
+            "updated_at": "2026-09-26T10:00:00.000Z",
+            "deleted_at": null
+          }
+        ],
+        "commits": [
+          {
+            "commit_id": "c_0",
+            "epoch": "ep_0",
+            "seq": 1,
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "ops": null
+          },
+          {
+            "commit_id": "c_1",
+            "epoch": "ep_0",
+            "seq": 2,
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:update",
+            "reason": null,
+            "batch_id": "c_1",
+            "ops": "{\"effects\":[{\"field\":\"content\",\"op\":\"set\",\"target\":{\"_id\":\"d_0\",\"_path\":\"a.md\",\"kind\":\"document\"},\"value\":\"# T\\n\\n- an entirely new list goes first\\n- and a second item\\n\\nDelta closes the note with a last paragraph.\\n\\n- bravo is the first item of the list\\n- charlie is the second item of the list\\n\"}],\"plan_id\":\"3bde1bffb124bdd4e25b617c0244e98774ff91554109a0f6be1c57dc5afa714f\",\"v\":1}"
+          }
+        ],
+        "feed": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "commit_id": "c_0",
+            "ts": "2026-09-26T10:00:00.000Z",
+            "origin": "observed",
+            "actor": null,
+            "reason": null,
+            "batch_id": "c_0",
+            "plan_id": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "commit_id": "c_1",
+            "ts": "2026-09-26T10:01:00.000Z",
+            "origin": "api",
+            "actor": "agent:update",
+            "reason": null,
+            "batch_id": "c_1",
+            "plan_id": "3bde1bffb124bdd4e25b617c0244e98774ff91554109a0f6be1c57dc5afa714f"
+          }
+        ],
+        "feed_entries": [
+          {
+            "epoch": "ep_0",
+            "seq": 1,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_0",
+            "hash": "0bc8cc21b5e4454704ea89599659376429862696e8fa3d402d5aaf54f92cebc3",
+            "kind": "created",
+            "from_path": null
+          },
+          {
+            "epoch": "ep_0",
+            "seq": 2,
+            "doc_id": "d_0",
+            "path": "a.md",
+            "head": "r_1",
+            "hash": "9a431cfad0540eb3c1da72cceb75a59abed667154e3a7d200b5e83ee6dc8dc92",
+            "kind": "changed",
+            "from_path": null
+          }
+        ],
+        "revisions": [
+          {
+            "rev_id": "r_0",
+            "doc_id": "d_0",
+            "seq": 1,
+            "root_tree": "9ccf59cd1a86596d826a6b97cd2daf982cdb7ab4f7bfc44a72e68659a9786998",
+            "frontmatter_blob": null,
+            "rendered_hash": "0bc8cc21b5e4454704ea89599659376429862696e8fa3d402d5aaf54f92cebc3",
+            "path": "a.md",
+            "commit_id": "c_0",
+            "archive": null
+          },
+          {
+            "rev_id": "r_1",
+            "doc_id": "d_0",
+            "seq": 2,
+            "root_tree": "ec5cacb6cdb9a33dbd795053c7edf67fac51b8c65c9d662f72a66656e1bbc087",
+            "frontmatter_blob": null,
+            "rendered_hash": "9a431cfad0540eb3c1da72cceb75a59abed667154e3a7d200b5e83ee6dc8dc92",
+            "path": "a.md",
+            "commit_id": "c_1",
+            "archive": null
+          }
+        ],
+        "dispositions": [
+          {
+            "commit_id": "c_0",
+            "block_id": "b_0",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_1",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_2",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_3",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_0",
+            "block_id": "b_4",
+            "kind": "inserted",
+            "confidence": null,
+            "reason": null,
+            "matcher_v": "m2.3",
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_1",
+            "kind": "moved",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_11",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_12",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          },
+          {
+            "commit_id": "c_1",
+            "block_id": "b_13",
+            "kind": "inserted",
+            "confidence": 1,
+            "reason": "api",
+            "matcher_v": null,
+            "detail": {}
+          }
+        ],
+        "resurrection_pool": [],
+        "pending_materializations": []
+      }
     }
   ]
 }

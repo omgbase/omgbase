@@ -529,6 +529,10 @@ pub(crate) struct OpsRunner {
     pub(crate) loaded: Vec<LoadedDoc>,
     /// Per op, in push order (`$n.ids[i]` placeholders resolve against these).
     pub(crate) results: Vec<OpResult>,
+    /// Documents whose content this changeset sets WHOLE (`spec/mutate` §7,
+    /// 4.12): every op on them is the whole-document planner's, lowered from
+    /// content that is authoritative, so their blocks are placed verbatim.
+    verbatim: HashSet<String>,
 }
 
 impl OpsRunner {
@@ -537,7 +541,19 @@ impl OpsRunner {
             repo_id: repo_id.to_owned(),
             loaded: Vec::new(),
             results: Vec::new(),
+            verbatim: HashSet::new(),
         }
+    }
+
+    /// `spec/mutate` §7 (4.12): `doc_id`'s content is set whole by this
+    /// changeset. Its inserts and updates run with NO prior neighbor, so the
+    /// list-edge disambiguation of §2.1/§2.2 — which protects a neighbor a
+    /// FRAGMENT's caller could not see — never rewrites a marker the
+    /// proposed content spells out. Two lists the lowering leaves side by
+    /// side for the length of an op are not side by side in the content,
+    /// which the planner verifies byte for byte.
+    pub(crate) fn place_verbatim(&mut self, doc_id: &str) {
+        self.verbatim.insert(doc_id.to_owned());
     }
 
     /// The loaded documents and results (§4 step 4 renders them).
@@ -673,7 +689,9 @@ impl OpsRunner {
                 let d = self.ensure_doc(store, &doc_id)?;
                 let mut mint = store.ids.at(&store.conn);
                 let mut minter = mint.deferred("b");
+                let verbatim = self.verbatim.contains(&doc_id);
                 let LoadedDoc { doc, prior_ids, .. } = &mut self.loaded[d];
+                let neighbors: &[String] = if verbatim { &[] } else { prior_ids };
                 let result = op_insert(
                     doc,
                     to,
@@ -681,7 +699,7 @@ impl OpsRunner {
                     i,
                     expect.as_ref(),
                     &mut minter,
-                    Some(prior_ids.as_slice()),
+                    Some(neighbors),
                 );
                 minter.finish()?;
                 result?
@@ -707,15 +725,10 @@ impl OpsRunner {
                 };
                 let mut mint = store.ids.at(&store.conn);
                 let mut minter = mint.deferred("b");
+                let verbatim = self.verbatim.contains(&doc_id);
                 let LoadedDoc { doc, prior_ids, .. } = &mut self.loaded[d];
-                let result = op_update(
-                    doc,
-                    block,
-                    i,
-                    &args,
-                    &mut minter,
-                    Some(prior_ids.as_slice()),
-                );
+                let neighbors: &[String] = if verbatim { &[] } else { prior_ids };
+                let result = op_update(doc, block, i, &args, &mut minter, Some(neighbors));
                 minter.finish()?;
                 result?
             }

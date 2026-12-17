@@ -135,6 +135,8 @@ type Verified = { ok: true } | { ok: false; actual: string | null; error: string
 function verify(store: Store, repoId: string, docId: string, path: string, ops: Op[], head: string | undefined, expected: string, currentContent: string): Verified {
   try {
     const planner = new ChangesetPlanner(store, repoId);
+    // §7 (4.12): the proposed content is authoritative — its blocks are placed verbatim.
+    planner.placeVerbatim(docId);
     if (head !== undefined) planner.setHead(docId, head);
     for (const op of ops) planner.push(op);
     const res = planner.finish();

@@ -144,6 +144,9 @@ export function planChangeset(store: Store, req: Omit<ApplyRequest, "dryRun" | "
  * minted (`results`) before lowering the next effect, and it sets a document's
  * file head (`setHead`) for a frontmatter effect.
  */
+/** No block is a pre-existing neighbor: what a verbatim document's ops see (`placeVerbatim`). */
+const NO_NEIGHBORS: Set<string> = new Set();
+
 export class ChangesetPlanner {
   /** Per op, in push order: the ids each op reported (`"$n.ids[i]"` placeholders resolve against these). */
   readonly results: OpResult[] = [];
@@ -156,6 +159,10 @@ export class ChangesetPlanner {
   // Block ids present in each doc BEFORE any op — used to label intent
   // dispositions (edited vs inserted) on the known-id commit path.
   private readonly priorIds = new Map<string, Set<string>>();
+  // Documents whose content this changeset sets WHOLE (spec/mutate §7, 4.12):
+  // every op on them is the whole-document planner's, lowered from content that
+  // is authoritative, so their blocks are placed verbatim.
+  private readonly verbatim = new Set<string>();
   // The row triple `(path, head, file_hash)` each document is loaded
   // against — the commit's precondition (spec/mutate §4 step 5, 2.2).
   private readonly bases = new Map<string, DocBase>();
@@ -264,6 +271,24 @@ export class ChangesetPlanner {
     d.frontmatterRaw = raw;
   }
 
+  /**
+   * spec/mutate §7 (4.12): `docId`'s content is set whole by this changeset.
+   * Its inserts and updates run with NO prior neighbor, so the list-edge
+   * disambiguation of §2.1/§2.2 — which protects a neighbor a FRAGMENT's
+   * caller could not see — never rewrites a marker the proposed content
+   * spells out. Two lists the lowering leaves side by side for the length of
+   * an op are not side by side in the content, which the planner verifies
+   * byte for byte.
+   */
+  placeVerbatim(docId: string): void {
+    this.verbatim.add(docId);
+  }
+
+  /** The ids the list-edge disambiguation treats as pre-existing neighbors in `docId`. */
+  private neighborsOf(docId: string): Set<string> | undefined {
+    return this.verbatim.has(docId) ? NO_NEIGHBORS : this.priorIds.get(docId);
+  }
+
   /** Apply one op (spec/mutate §2); `op_index` is its position in `results`. */
   push(rawOp: Op): OpResult {
     const { store, repoId, loaded, results } = this;
@@ -278,14 +303,14 @@ export class ChangesetPlanner {
           ? this.resolveDocArg(rawOp.doc)
           : parentDoc(store, repoId, to, loaded);
         const d = ensureDoc(docId);
-        result = opInsert(d, to, rawOp.markdown, rawOp.expect, i, this.priorIds.get(docId));
+        result = opInsert(d, to, rawOp.markdown, rawOp.expect, i, this.neighborsOf(docId));
         break;
       }
       case "update": {
         const block = this.resolveId(rawOp.block);
         const docId = docIdForBlockLoaded(loaded, block) ?? docIdForBlock(store, repoId, block);
         if (!docId) throw new MutationError("block_missing", `block ${block} not found`, { op_index: i });
-        result = opUpdate(ensureDoc(docId), block, i, rawOp.markdown, rawOp.attrs, rawOp.expect, rawOp.trivia, rawOp.childIds, this.priorIds.get(docId));
+        result = opUpdate(ensureDoc(docId), block, i, rawOp.markdown, rawOp.attrs, rawOp.expect, rawOp.trivia, rawOp.childIds, this.neighborsOf(docId));
         break;
       }
       case "move": {

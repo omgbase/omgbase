@@ -927,6 +927,31 @@ lowering stays pinned on its own — under the 4.0 spellings above.
    is tried; if that converges too the diagnostics say identity was not
    preserved; if neither converges the top-level plan is returned with
    `converges: false`.
+   **The content is authoritative: its blocks are placed verbatim (4.12).**
+   In the replay — the verify here, the lowering of `set content` (§11.3)
+   and `execute`'s replay of a plan that has one (§11.7) — every `insert`
+   and `update` on the document runs with **no pre-existing neighbor**: the
+   list-edge disambiguation of §2.1 and §2.2 does not run, and a list is
+   written with the marker the content gives it. That disambiguation
+   protects a neighbor the caller of a FRAGMENT could not see; here the
+   caller wrote the whole document. The lowering places one block per op,
+   so two same-marker lists can stand side by side for the length of an op
+   — a new list before the paragraph that will separate it from the next,
+   a list re-marked before its neighbor is — but never in the result: the
+   ops' blocks ARE the blocks `content` parses to (step 2), where two
+   adjacent same-marker lists are one list and so one block, and the
+   byte-for-byte check above holds the result to `content`. Which
+   documents: exactly those a `set content` effect of the plan targets —
+   no other effect of a plan may address such a document (§11.3
+   "identity"), so every op on it is this planner's. Through 4.11 the ops
+   ran as a fragment's: the transient neighbor got the placed list
+   re-bulleted, the top-level lowering missed `content` by that one
+   character, and the save fell back to the replace lowering — right
+   bytes, every block id of the document new — for edits as plain as
+   adding a list and a paragraph above an existing list
+   (`plan::inserted-list-and-paragraph-before-list-keep-ids`,
+   `::inserted-list-where-moved-list-stood-keeps-ids`,
+   `::list-remarked-beside-remarked-list-keeps-ids`).
 5. `summary` counts dispositions: `edited` → updated, `moved` → moved,
    `edited_moved` → both, `inserted`/`copied_from`/`resurrected` → created,
    `deleted` → removed, `split_from` → split, `merged_into` → merged;
@@ -1195,7 +1220,9 @@ kept by a rebuild and given to a new item, CRLF `create` and `set_meta`;
 atomicity on error), `commit.json` (api dispositions, known ids, deleted
 prior ids pooled, file-CAS `sync_conflict` after a `disk` step),
 `macros.json`, `docs.json`, `plan.json` (top-level lowering per case class,
-retile, fallback to replace, non-convergent plan refused, stale plan),
+retile, fallback to replace, non-convergent plan refused, stale plan; 4.12:
+three saves whose lowering stands two same-marker lists side by side for
+an op and still preserves identity),
 `materialize.json` (2.2: a crash after COMMIT and what each later step — a
 `materialize`, an observation of the stale, the rendered, new or absent
 file, a second request — does with the pending rows, for `apply`, `create`,
@@ -1266,6 +1293,16 @@ composition=<name>: compared=<n> mapped=<n> skipped=<n>` for
 
 ## 10. Reference oddities surfaced while specifying, and decisions
 
+- **Fixed (4.12) — a whole-document save lost every block id when its
+  lowering put two same-marker lists side by side for one op.** The
+  planner's ops went through `insert` and `update` as a fragment's would,
+  so the list-edge disambiguation (4.3 for `insert`, 4.9 for a single-block
+  `update`) re-bulleted a list against a neighbor it does not have in the
+  proposed content; the identity-preserving lowering then failed its byte
+  check and the replace lowering took over. Since 4.3 for the insert shapes
+  (a new list placed before the block that separates it from an existing
+  list, a new list where a moved list stood), since 4.9 for two neighboring
+  lists re-marked in one save. §7 step 4.
 - **Fixed (4.10) — a rebuilt list doubled the marker of an empty item.**
   The marker pattern wanted a blank after the marker, so an item whose
   first line is the marker alone was treated as having none and got one
@@ -2329,6 +2366,23 @@ bytes stay), `::unset-fm-keeps-comments-and-fences`.
 
 ## Decisions
 
+- 2026-12-17, mutate 4.12: **in a whole-document save the content is
+  authoritative, so its blocks are placed verbatim.** The list-edge
+  disambiguation exists for ops whose caller supplied a fragment and could
+  not see what it would land beside; `set content` supplies everything, and
+  the planner already holds its result to the content byte for byte. So the
+  planner's inserts and updates see no pre-existing neighbor (§7 step 4),
+  at plan time and on replay. Checked before deciding: the plan's blocks
+  are the content's parse, so content that would merge two lists already
+  has them as one block — verbatim placement cannot keep two ids for one
+  list. Scoped by document rather than by a flag on each op: a `set
+  content` document admits no other effect, the opset and the plan digest
+  keep their shape, and `execute` reads the rule off the plan's own
+  effects. Fragment ops (`insert`, `set markdown`) are unchanged — no
+  fixture of theirs moved. The replace lowering stays for content the ops
+  cannot express (`plan::non-convergent-plan-refused`'s leading trivia). A
+  change to what a `set content` plan's ops render and to its identity
+  outcome, no shape changed: a minor.
 - 2026-12-09, mutate 4.11 (`spec/oqx` 0.35, `spec/surface` 6.18): a selector
   is OQX, so it gains the list literal (`select: "docs { _id where stage in
   [\"nigredo\", \"albedo\"] }"`), the one-element list expression and

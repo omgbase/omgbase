@@ -570,6 +570,12 @@ function executeAdmitted(store: Store, req: ExecuteRequest, plan: Plan, docStore
       } else if (prefix === "d") minted.d.push(id);
     },
     () => {
+      // §7 (4.12): a document whose content the plan sets is replayed as it was
+      // planned — verbatim. The plan's own effects name it; no other effect
+      // of the plan addresses that document (§11.3 "identity").
+      for (const e of plan.effects) {
+        if (e.op === "set" && e.field === "content" && e.target.kind === "document") planner.placeVerbatim(e.target._id);
+      }
       const heads = plan.opset.set_frontmatter;
       for (const h of heads) if (!isNewSymbol(h.doc)) planner.setHead(h.doc, h.raw);
       // Re-adopt each created document where the plan did (`before_op`), its

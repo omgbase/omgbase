@@ -203,6 +203,9 @@ impl Store {
         let (doc_id, path) = (info.doc_id.as_str(), info.path.as_str());
         let simulate = |store: &mut Store| -> Result<Option<String>> {
             let mut runner = OpsRunner::new(repo_id);
+            // §7 (4.12): the proposed content is authoritative — its blocks
+            // are placed verbatim.
+            runner.place_verbatim(doc_id);
             if let Some(h) = head {
                 runner.set_head(store, doc_id, h)?;
             }

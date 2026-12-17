@@ -1827,6 +1827,10 @@ impl Store {
                 });
             }
         }
+        // §7 (4.12): the opset was verified against verbatim placement; lower
+        // it so. No other effect of the plan may address this document
+        // (§11.3 "identity").
+        p.runner.place_verbatim(doc_id);
         for planned in &opset.ops {
             self.push_op(p, fx::shift_placeholders(&planned.op, offset))?;
         }
@@ -2339,6 +2343,20 @@ impl Store {
         doc_store: &mut dyn DocStore,
     ) -> Result<(Option<String>, Vec<Revision>)> {
         let mut runner = OpsRunner::new(&ctx.repo_id);
+        // §7 (4.12): a document whose content the plan sets is replayed as it
+        // was planned — verbatim. The plan's own effects name it; no other
+        // effect of the plan addresses that document (§11.3 "identity").
+        for e in &plan.effects {
+            if let Effect::Set {
+                target: Target::Document { id: Some(id), .. },
+                field,
+                ..
+            } = e
+                && field == "content"
+            {
+                runner.place_verbatim(id);
+            }
+        }
         let heads = &plan.opset.set_frontmatter;
         for h in heads {
             if fx::parse_new_symbol(&h.doc).is_none() {
