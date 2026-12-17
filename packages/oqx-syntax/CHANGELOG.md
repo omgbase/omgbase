@@ -4,6 +4,11 @@ All notable changes to `@omgbase/oqx-syntax` are recorded here. The format follo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) (pre-1.0: a minor bump may break).
 
+## [2.1.2] - 2026-12-17
+
+### Patch
+- The generated `vscode/package.json` carries the package version again: the 2.1.1 release left it at 2.1.0, which failed the package's own "generated assets are current" test.
+
 ## [2.1.1] - 2026-12-09
 
 ### Patch

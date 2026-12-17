@@ -4,6 +4,24 @@ All notable changes to `omgbase` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) (pre-1.0: a minor bump may break).
 
+## [0.33.0] - 2026-12-17
+
+### Minor
+- New MCP tool **`docs_resolve`** (spec/surface 6.19, spec/search 3.2 `resolve_docs`, spec/cli 5.8 `find --docs`): "which notes are about X" with one hit per document. `blocks_resolve` ranks passages, so a document with several moderately matching paragraphs could take most of the result slots; `docs_resolve` runs the same hybrid ranking over its whole candidate set, groups it by document and scores each document by its best passage.
+
+  - **Hit shape:** `[{ _id, _path, _title, layer?, best: { _id, locator, preview, evidence }, more }]`. `_id`/`_path`/`_title` are the document's (`_title` is the computed title or `null`), `layer` is the authored property and is absent when the document has none, `best` is the best block as a `blocks_resolve` hit, and `more` counts the document's other matching blocks. Arguments are `blocks_resolve`'s (`query`, `limit?`, `repo?`), and `limit` (default 10) counts documents.
+  - **Catalog:** in the full catalog (48 tools) and in the `minimal` profile, which goes from ten tools to eleven, registered after `blocks_resolve`. The `version` description now says eleven tools.
+  - **CLI:** `omg find <text> --docs` prints one line per document, `<id>  <path>  <best preview>`, followed by `  (+N more)` when other blocks of the document matched. `-n`, `-1`, `--ids`, `--json`, `--jsonl`, `-v` and `--no-semantic` work as they do for `find`.
+  - **Library:** `resolveDocs` and `ResolveDocHit` (`@omgbase/core`). In Rust: `Store::resolve_docs`, `SemanticProvider::resolve_docs`, `ResolveDocHit` (`omgbase-store`), and `group_by_document` (`omgbase-search`).
+
+### Patch
+- Headings embed regardless of length (`spec/search` 3.1, §2.1). A live heading leaf with at least one token now gets its own block vector — its input is the §2.2 context prefix (`doc_title · path · heading_chain · heading`) plus the heading, so even a one-word heading is a meaningful input — while every other leaf keeps the 24-token floor. Short notes (a heading and a one-line paragraph) are no longer invisible to block-level vector search.
+
+  - `shouldEmbedBlock(type, text)` (`@omgbase/core`) and `should_embed_block(block_type, text)` / `HEADING_TYPE` (`omgbase-search`) are the §2.1 rule; `shouldEmbed` / `should_embed` stay as the token floor alone.
+  - Headings join the pooled document vector (§2.5) at the ordinary weight `max(1, estimate_tokens(text))`; the whole-document input (§2.4) is unchanged.
+  - The embedding queue (`staleBlocks` / `stale_blocks`), `omg status`'s `embedQueue` and `omg embed`'s `embeddable`/`queued` count the new rule (the stale check no longer re-applies a text-only floor to the already-filtered tasks).
+  - The semantic index identity's `chunking` is now 2 in both engines, so an index built under search 3.0 rescans once and embeds the headings of documents the feed does not name.
+
 ## [0.32.1] - 2026-12-09
 
 ### Patch

@@ -4,6 +4,34 @@ All notable changes to `omgbase-store` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) (pre-1.0: a minor bump may break).
 
+## [18.0.5] - 2026-12-17
+
+### Patch
+- New MCP tool **`docs_resolve`** (spec/surface 6.19, spec/search 3.2 `resolve_docs`, spec/cli 5.8 `find --docs`): "which notes are about X" with one hit per document. `blocks_resolve` ranks passages, so a document with several moderately matching paragraphs could take most of the result slots; `docs_resolve` runs the same hybrid ranking over its whole candidate set, groups it by document and scores each document by its best passage.
+
+  - **Hit shape:** `[{ _id, _path, _title, layer?, best: { _id, locator, preview, evidence }, more }]`. `_id`/`_path`/`_title` are the document's (`_title` is the computed title or `null`), `layer` is the authored property and is absent when the document has none, `best` is the best block as a `blocks_resolve` hit, and `more` counts the document's other matching blocks. Arguments are `blocks_resolve`'s (`query`, `limit?`, `repo?`), and `limit` (default 10) counts documents.
+  - **Catalog:** in the full catalog (48 tools) and in the `minimal` profile, which goes from ten tools to eleven, registered after `blocks_resolve`. The `version` description now says eleven tools.
+  - **CLI:** `omg find <text> --docs` prints one line per document, `<id>  <path>  <best preview>`, followed by `  (+N more)` when other blocks of the document matched. `-n`, `-1`, `--ids`, `--json`, `--jsonl`, `-v` and `--no-semantic` work as they do for `find`.
+  - **Library:** `resolveDocs` and `ResolveDocHit` (`@omgbase/core`). In Rust: `Store::resolve_docs`, `SemanticProvider::resolve_docs`, `ResolveDocHit` (`omgbase-store`), and `group_by_document` (`omgbase-search`).
+- Hybrid ranking (`blocks_resolve`, spec/search 3.1) no longer buries short documents:
+
+  - **Document-vector fallback.** A candidate block with no vector of its own (under the 24-token embedding threshold, or stale after a context change) now takes its document's rank and cosine from a document-vector search of the same query (limit 200), recorded as `evidence.vectorFrom: "document"`. It adds no new candidates, and a block that has its own vector keeps today's behavior.
+  - **Title boost reads the computed `_title`.** The ×1.25 title boost now applies when the frontmatter `title` or the computed `_title` (the first H1) contains a query term.
+  - **New `exact` boost ×2.0** when the block's text equals the query after trimming, lower-casing and collapsing whitespace. It is multiplied last: `rrf × title × heading × path × layer × recency × exact`.
+
+  Before this change, a note whose H1 was exactly the query (and had no frontmatter title) scored at most about 0.021 and lost to longer passages that appeared in both rankers (0.024–0.030).
+- Headings embed regardless of length (`spec/search` 3.1, §2.1). A live heading leaf with at least one token now gets its own block vector — its input is the §2.2 context prefix (`doc_title · path · heading_chain · heading`) plus the heading, so even a one-word heading is a meaningful input — while every other leaf keeps the 24-token floor. Short notes (a heading and a one-line paragraph) are no longer invisible to block-level vector search.
+
+  - `shouldEmbedBlock(type, text)` (`@omgbase/core`) and `should_embed_block(block_type, text)` / `HEADING_TYPE` (`omgbase-search`) are the §2.1 rule; `shouldEmbed` / `should_embed` stay as the token floor alone.
+  - Headings join the pooled document vector (§2.5) at the ordinary weight `max(1, estimate_tokens(text))`; the whole-document input (§2.4) is unchanged.
+  - The embedding queue (`staleBlocks` / `stale_blocks`), `omg status`'s `embedQueue` and `omg embed`'s `embeddable`/`queued` count the new rule (the stale check no longer re-applies a text-only floor to the already-filtered tasks).
+  - The semantic index identity's `chunking` is now 2 in both engines, so an index built under search 3.0 rescans once and embeds the headings of documents the feed does not name.
+- **A whole-document save keeps block ids when it adds or re-marks a list next to a list** (`spec/mutate` 4.12).
+
+  - `docs_update` (`set content`) lowers the proposed content into block ops one at a time. When that left two same-marker lists side by side for a single step — a new list added above an existing one with a paragraph between them, a new list where a moved list stood, two neighbouring lists re-marked in one save — the list being placed was given another bullet, the identity-preserving plan no longer reproduced the content, and the save fell back to a full replace: the bytes were right, but every block of the document got a new id, losing its history and any link to a block.
+  - In a whole-document save the content is authoritative, so its blocks are now placed exactly as written and the marker disambiguation does not run. The plan converges with no fallback diagnostic and untouched blocks keep their ids.
+  - Block-level writes (`blocks_insert`, `blocks_update`, `insert` effects) are unchanged: a list placed beside a same-marker list still takes another marker.
+
 ## [18.0.4] - 2026-12-09
 
 ### Patch

@@ -578,7 +578,7 @@ checksum = "51d515d32fb182ee37cda2ccdcb92950d6a3c2893aa280e540671c2cd0f3b1d9"
 
 [[package]]
 name = "omgbase"
-version = "0.32.1"
+version = "0.33.0"
 dependencies = [
  "libc",
  "omgbase-git-adapter",
@@ -614,7 +614,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-git-adapter"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "omgbase-format",
  "omgbase-reconcile",
@@ -640,7 +640,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-mutate"
-version = "4.11.0"
+version = "4.12.0"
 dependencies = [
  "omgbase-format",
  "omgbase-reconcile",
@@ -672,7 +672,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-search"
-version = "3.0.2"
+version = "3.2.0"
 dependencies = [
  "omgbase-reconcile",
  "omgbase-store",
@@ -686,7 +686,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-store"
-version = "18.0.4"
+version = "18.0.5"
 dependencies = [
  "getrandom 0.3.4",
  "omgbase-format",
@@ -703,7 +703,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-surface"
-version = "6.18.0"
+version = "6.19.0"
 dependencies = [
  "omgbase-format",
  "omgbase-git-adapter",
@@ -721,7 +721,7 @@ dependencies = [
 
 [[package]]
 name = "omgbase-sync"
-version = "4.6.6"
+version = "4.6.7"
 dependencies = [
  "libc",
  "omgbase-format",

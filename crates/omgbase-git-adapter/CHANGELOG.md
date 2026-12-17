@@ -4,6 +4,11 @@ All notable changes to `omgbase-git-adapter` are recorded here. The format follo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) (pre-1.0: a minor bump may break).
 
+## [0.2.7] - 2026-12-17
+
+### Patch
+- Dependency pins moved: omgbase-store 18.0.4 → 18.0.5.
+
 ## [0.2.6] - 2026-12-09
 
 ### Patch
