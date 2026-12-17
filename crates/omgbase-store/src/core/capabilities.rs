@@ -1057,7 +1057,9 @@ pub trait SemanticProvider {
     ) -> Result<Vec<HybridHit>>;
 
     /// §4 `resolve` with a query vector (the FTS-only form is the core's,
-    /// [`Store::resolve`](crate::Store::resolve)).
+    /// [`Store::resolve`](crate::Store::resolve)). `within` (3.4) is the set
+    /// of documents in scope — every ranker takes its candidates among them;
+    /// `None` is the whole repository.
     fn resolve(
         &self,
         conn: &Connection,
@@ -1065,10 +1067,12 @@ pub trait SemanticProvider {
         query: &str,
         vector: Option<QueryVector>,
         limit: Option<usize>,
+        within: Option<&std::collections::HashSet<String>>,
     ) -> Result<Vec<ResolveHit>>;
 
-    /// §4 `resolve_docs` (3.2) with a query vector (the FTS-only form is the
-    /// core's, [`Store::resolve_docs`](crate::Store::resolve_docs)).
+    /// §4 `resolve_docs` with a query vector (the FTS-only form is the
+    /// core's, [`Store::resolve_docs`](crate::Store::resolve_docs)); `within`
+    /// as for [`resolve`](Self::resolve).
     fn resolve_docs(
         &self,
         conn: &Connection,
@@ -1076,6 +1080,7 @@ pub trait SemanticProvider {
         query: &str,
         vector: Option<QueryVector>,
         limit: Option<usize>,
+        within: Option<&std::collections::HashSet<String>>,
     ) -> Result<Vec<ResolveDocHit>>;
 
     // ---- the drain and the indexer (§2) ---------------------------------------------

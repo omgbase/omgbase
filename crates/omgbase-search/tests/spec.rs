@@ -319,8 +319,13 @@ fn validate_steps(at: &str, steps: Option<&Json>, problems: &mut Vec<String>) ->
                 let allowed: &[&str] = if keys[0] == "search" {
                     &["text", "semantic", "limit"]
                 } else {
-                    &["query", "semantic", "limit"]
+                    &["query", "semantic", "limit", "within"]
                 };
+                if b.get("within")
+                    .is_some_and(|v| !v.as_array().is_some_and(|a| a.iter().all(Json::is_string)))
+                {
+                    problems.push(format!("{here}.within: must be an array of paths"));
+                }
                 let extra = unknown_keys(b, allowed);
                 if !extra.is_empty() {
                     problems.push(format!("{here}: unknown keys {}", extra.join(", ")));
@@ -737,6 +742,7 @@ fn search_step(store: &Store, repo_id: &str, body: &Json) -> Result<Json, String
                         }),
                         terms: None,
                         limit: Some(limit),
+                        within: None,
                     },
                 )
                 .map_err(|e| e.to_string())?;
@@ -763,15 +769,42 @@ fn step_vector(body: &Json) -> Result<Option<QueryVector>, String> {
     }
 }
 
-/// §4 `resolve_docs` (3.2): `query` (+ the fixture-embedded `semantic`),
+/// §7 `within` (3.4): the step names the documents in scope by path; a path
+/// that names no live document is a fixture error. `None` when absent.
+fn step_within(
+    store: &Store,
+    repo_id: &str,
+    body: &Json,
+) -> Result<Option<HashSet<String>>, String> {
+    let Some(paths) = body.get("within").and_then(Json::as_array) else {
+        return Ok(None);
+    };
+    let mut out = HashSet::new();
+    for p in paths {
+        let path = p.as_str().ok_or("within[]")?;
+        let id: Option<String> = store
+            .conn()
+            .query_row(
+                "SELECT doc_id FROM docs WHERE repo_id = ?1 AND path = ?2 AND deleted_at IS NULL",
+                [repo_id, path],
+                |r| r.get(0),
+            )
+            .ok();
+        out.insert(id.ok_or_else(|| format!("within: no live document at {path:?}"))?);
+    }
+    Ok(Some(out))
+}
+
+/// §4 `resolve_docs`: `query` (+ the fixture-embedded `semantic`, + `within`),
 /// limit default 10 documents; a hit is `{ _id, _path, _title, layer?, best,
-/// more }`, `best` a resolve hit.
+/// more, by, document? }` (3.4), `best` a resolve hit.
 fn resolve_docs_step(store: &Store, repo_id: &str, body: &Json) -> Result<Json, String> {
     let query = body["query"].as_str().ok_or("resolve_docs.query")?;
     let vector = step_vector(body)?;
     let limit = body.get("limit").and_then(Json::as_u64).map(|n| n as usize);
+    let within = step_within(store, repo_id, body)?;
     let hits = capability(store)?
-        .resolve_docs(store.conn(), repo_id, query, vector, limit)
+        .resolve_docs(store.conn(), repo_id, query, vector, limit, within.as_ref())
         .map_err(|e| e.to_string())?;
     Ok(json!({
         "hits": hits.iter().map(|h| {
@@ -787,6 +820,10 @@ fn resolve_docs_step(store: &Store, repo_id: &str, body: &Json) -> Result<Json, 
                 "evidence": h.best.evidence.to_json(),
             }));
             m.insert("more".to_owned(), json!(h.more));
+            m.insert("by".to_owned(), json!(h.by.as_str()));
+            if let Some(d) = &h.document {
+                m.insert("document".to_owned(), d.to_json());
+            }
             Json::Object(m)
         }).collect::<Vec<_>>()
     }))
@@ -805,8 +842,9 @@ fn resolve_step(store: &Store, repo_id: &str, body: &Json) -> Result<Json, Strin
         None => None,
     };
     let limit = body.get("limit").and_then(Json::as_u64).map(|n| n as usize);
+    let within = step_within(store, repo_id, body)?;
     let hits = capability(store)?
-        .resolve(store.conn(), repo_id, query, vector, limit)
+        .resolve(store.conn(), repo_id, query, vector, limit, within.as_ref())
         .map_err(|e| e.to_string())?;
     Ok(json!({
         "hits": hits.iter().map(|h| json!({

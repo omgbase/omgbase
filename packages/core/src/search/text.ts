@@ -26,12 +26,16 @@ export function textSearch(
   store: Store,
   repoId: string,
   queryStr: string,
-  opts: { limit?: number } = {},
+  opts: { limit?: number; within?: ReadonlySet<string> } = {},
 ): TextSearchResult {
   const limit = opts.limit ?? 50;
   const match = sanitizeFtsQuery(queryStr);
   if (match === "") return { hits: [], truncated: false };
-  const rows = store.db
+  // `within` (spec/search §4, 3.4): the hits are the best `limit` among the
+  // documents in scope — the bm25 order is read whole (a row's score does not
+  // depend on the scope) and the scope applied before the cap, never after.
+  const scoped = opts.within;
+  const all = store.db
     .prepare(
       `SELECT b.block_id AS "_id", b.doc_id AS _doc_id, d.path AS "_path", b.type AS _type,
               b.text AS _text, bm25(blocks_fts) AS score
@@ -42,7 +46,8 @@ export function textSearch(
        ORDER BY score
        LIMIT ?`,
     )
-    .all(match, repoId, limit + 1) as (TextHit & { score: number })[];
+    .all(match, repoId, scoped ? -1 : limit + 1) as (TextHit & { score: number })[];
+  const rows = scoped ? all.filter((r) => scoped.has(r._doc_id)) : all;
 
   const truncated = rows.length > limit;
   const hits = rows.slice(0, limit).map((r) => ({ ...r, score: -r.score }));

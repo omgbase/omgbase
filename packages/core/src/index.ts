@@ -87,6 +87,7 @@ export { referencePath, storagePath, referencePathOrNull, referenceKeyed } from 
 export * from "./surface-paths.js";
 export { resolveRef, type ResolvedRef } from "./core/read/refs.js";
 export { resolve, resolveDocs, type ResolveHit, type ResolveDocHit, type ResolveInput } from "./search/resolve.js";
+export { docsWhere, type ScopeOptions } from "./oqx-js/scope.js";
 
 // OQX — omgbase Query eXpressions (unified composable query language, slice 1:
 // structural navigation over docs/blocks/nodes). Coexists with query().
@@ -121,8 +122,8 @@ export {
 } from "./semantic/indexer.js";
 export { embeddingSettings, type EmbeddingSettings } from "./semantic/provider.js";
 export { createExternalProvider, type ExternalProvider } from "./semantic/external.js";
-export { hybridSearch, type HybridHit, type HybridInput } from "./search/rrf.js";
-export { vectorSearch, docVectorSearch, type VectorHit, type DocVectorHit } from "./semantic/vector.js";
+export { hybridSearch, hybridRanking, type HybridHit, type HybridInput, type HybridRanking, type DocumentSignal, type Boosts } from "./search/rrf.js";
+export { vectorSearch, docVectorSearch, type VectorHit, type DocVectorHit, type VectorSearchOptions } from "./semantic/vector.js";
 export { capabilityStates, historyState, semanticState, semanticConfigured, historyCompleteness, historyRemote, type CapabilityStates, type SemanticHostReport, type HistoryCompleteness } from "./sync/capability-state.js";
 export { runProviderCheckpoint, runProviderRemoteSync, fsVaultSink } from "./sync/freshness.js";
 // The capability manifest and the alert channel (spec/store §3.1 `capabilities` / `alerts`, 17.0 — modular-core Phase 3e-ii).

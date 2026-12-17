@@ -347,13 +347,21 @@ pub fn card(name: &'static str, prog: &str) -> Option<HelpSpec> {
             s(
                 "Resolve a name/title/concept to ranked hits — full-text, fused with the embedding index when a provider is configured",
             ),
-            vec![s("find <text> [-n <N>] [-1] [-v] [--docs] [--no-semantic]")],
+            vec![s(
+                "find <text> [-n <N>] [-1] [-v] [--docs] [--where <predicate>] [--no-semantic]",
+            )],
             vec![
                 (s("-n <N>"), s("max hits (default 10)")),
                 (
                     s("--docs"),
                     s(
                         "one hit per document, its best passage (which notes are about <text>; a duplicate check before creating one)",
+                    ),
+                ),
+                (
+                    s("--where <predicate>"),
+                    s(
+                        "search only the documents an OQX predicate holds for, as in `docs { where … }` (e.g. --where 'layer == \"canon\"')",
                     ),
                 ),
                 (

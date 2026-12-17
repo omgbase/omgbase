@@ -67,13 +67,15 @@ pub const BLOCKS_SEARCH: &str = r#"Full-text (FTS5, bm25-ranked) keyword search 
 pub const BLOCKS_RESOLVE: &str = r#"blocks_resolve — "the id of the thing I mean": a title or term, ranked to blocks { _id, locator, preview, evidence }.
 {"query":"calcination"}   best on short, entity-shaped input
 {"query":"Emerald Tablet","limit":3}   use the returned _id in the next call (docs_read, a plan target)
+{"query":"mercury","where":"_path.startsWith(\"/substances/\")"}   where: an OQX predicate over the document, as in a docs block; it scopes the search
 Open questions or passages: query with text("...") or order by semantic("...") desc. Grammar: query_syntax."#;
 
 /// `docs_resolve`
-pub const DOCS_RESOLVE: &str = r#"docs_resolve — "which notes are about X": one hit per document, its best passage first { _id, _path, _title, layer?, best: { _id, locator, preview, evidence }, more }.
+pub const DOCS_RESOLVE: &str = r#"docs_resolve — "which notes are about X": one hit per document { _id, _path, _title, layer?, best: { _id, locator, preview, evidence }, more, by, document? }.
 {"query":"calcination"}   more = how many other blocks of that document matched
 {"query":"Emerald Tablet","limit":3}   check for an existing note before creating one; limit counts documents
-For a block id use blocks_resolve. Grammar: query_syntax."#;
+{"query":"fire","where":"type == \"process\" and layer == \"canon\""}   where: an OQX predicate over the document (path, layer, type, any property) scopes the search
+by: "passage" = best itself matched; "document" = the document is similar (document { rank, cosine }) and best only represents it. For a block id use blocks_resolve. Grammar: query_syntax."#;
 
 /// `apply`
 pub const APPLY: &str = r#"apply — plan and commit in one call: the Receipt { plan_id, commit, revisions, new_ids, committed, summary }.

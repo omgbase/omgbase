@@ -265,7 +265,15 @@ describe("typed methods send exactly the wire arguments", () => {
     const h = harness();
     const hits = await h.client.docsResolve("client", { limit: 2 });
     expect(h.last().args).toEqual({ query: "client", limit: 2 });
-    expect(hits).toEqual([{ _id: "d_1", _path: "/plans/today.md", _title: "Today", best: { _id: "b_1", locator: "/plans/today.md#task[0]", preview: "write the client", evidence: { fts: 1 } }, more: 0 }]);
+    expect(hits).toEqual([{ _id: "d_1", _path: "/plans/today.md", _title: "Today", best: { _id: "b_1", locator: "/plans/today.md#task[0]", preview: "write the client", evidence: { fts: 1 } }, more: 0, by: "passage" }]);
+  });
+
+  it("the resolve methods pass `where` — an OQX predicate over the document — through (surface 6.21)", async () => {
+    const h = harness();
+    await h.client.docsResolve("client", { where: 'layer == "canon"' });
+    expect(h.last().args).toEqual({ query: "client", where: 'layer == "canon"' });
+    await h.client.blocksResolve("client", { limit: 1, where: '_path.startsWith("/plans/")' });
+    expect(h.last().args).toEqual({ query: "client", limit: 1, where: '_path.startsWith("/plans/")' });
   });
 
   it("changes_since", async () => {

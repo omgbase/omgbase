@@ -266,8 +266,9 @@ impl SemanticProvider for Provider {
         query: &str,
         vector: Option<QueryVector>,
         limit: Option<usize>,
+        within: Option<&HashSet<String>>,
     ) -> Result<Vec<ResolveHit>> {
-        resolve(conn, repo_id, query, vector, limit)
+        resolve(conn, repo_id, query, vector, limit, within)
     }
 
     fn resolve_docs(
@@ -277,8 +278,9 @@ impl SemanticProvider for Provider {
         query: &str,
         vector: Option<QueryVector>,
         limit: Option<usize>,
+        within: Option<&HashSet<String>>,
     ) -> Result<Vec<ResolveDocHit>> {
-        resolve_docs(conn, repo_id, query, vector, limit)
+        resolve_docs(conn, repo_id, query, vector, limit, within)
     }
 
     fn embed(

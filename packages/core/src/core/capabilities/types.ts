@@ -10,7 +10,7 @@ import type { EvaluateOptions, RetentionPlan, RetentionPolicy } from "../store/r
 import type { ArchiveListing, AttachResult, ExportOptions, ExportResult } from "../store/archive.js";
 import type { BlockContextInput, BlockContextResolver } from "../../semantic/tasks.js";
 import type { EmbeddingWorker } from "../../semantic/embeddings.js";
-import type { DocVectorHit, VectorHit } from "../../semantic/vector.js";
+import type { DocVectorHit, VectorHit, VectorSearchOptions } from "../../semantic/vector.js";
 import type { DrainResult, SemanticIndexIdentity } from "../../semantic/indexer.js";
 
 // The capability seams of the modular-core program, Phase 1
@@ -309,9 +309,9 @@ export interface SemanticProvider {
   /** The embedding queue depth without a provider process (spec/search §2.3; `omg status`'s `embedQueue`). */
   staleCount(repoId: string, model?: string): number;
   /** Brute-force cosine over the live embeddable blocks' vectors (spec/search §3). */
-  vectorSearch(repoId: string, model: string, queryVec: Float32Array, opts?: { limit?: number }): VectorHit[];
+  vectorSearch(repoId: string, model: string, queryVec: Float32Array, opts?: VectorSearchOptions): VectorHit[];
   /** Brute-force cosine over the document vectors. */
-  docVectorSearch(repoId: string, model: string, queryVec: Float32Array, opts?: { limit?: number }): DocVectorHit[];
+  docVectorSearch(repoId: string, model: string, queryVec: Float32Array, opts?: VectorSearchOptions): DocVectorHit[];
   /** The size report's vector advice (spec/store §7.5 — one `search` category, two owners): the lines about `embeddings`/`doc_embeddings`, given their bytes and the database's. */
   sizeAdvice(vectorBytes: number, totalBytes: number): string[];
 }

@@ -6020,7 +6020,8 @@
                     "fts_rank": 1
                   }
                 },
-                "more": 3
+                "more": 3,
+                "by": "passage"
               },
               {
                 "_id": "d_1",
@@ -6039,7 +6040,8 @@
                     "fts_rank": 2
                   }
                 },
-                "more": 0
+                "more": 0,
+                "by": "passage"
               },
               {
                 "_id": "d_2",
@@ -6055,7 +6057,8 @@
                     "fts_rank": 6
                   }
                 },
-                "more": 0
+                "more": 0,
+                "by": "passage"
               }
             ]
           }
@@ -6208,7 +6211,8 @@
                     "fts_rank": 1
                   }
                 },
-                "more": 0
+                "more": 0,
+                "by": "passage"
               },
               {
                 "_id": "d_0",
@@ -6224,7 +6228,8 @@
                     "fts_rank": 2
                   }
                 },
-                "more": 3
+                "more": 3,
+                "by": "passage"
               }
             ]
           }
@@ -6504,7 +6509,8 @@
                     "fts_rank": 1
                   }
                 },
-                "more": 1
+                "more": 1,
+                "by": "passage"
               },
               {
                 "_id": "d_5",
@@ -6520,7 +6526,8 @@
                     "fts_rank": 2
                   }
                 },
-                "more": 1
+                "more": 1,
+                "by": "passage"
               },
               {
                 "_id": "d_8",
@@ -6536,7 +6543,8 @@
                     "fts_rank": 3
                   }
                 },
-                "more": 1
+                "more": 1,
+                "by": "passage"
               },
               {
                 "_id": "d_0",
@@ -6552,7 +6560,8 @@
                     "fts_rank": 4
                   }
                 },
-                "more": 0
+                "more": 0,
+                "by": "passage"
               },
               {
                 "_id": "d_1",
@@ -6568,7 +6577,8 @@
                     "fts_rank": 5
                   }
                 },
-                "more": 0
+                "more": 0,
+                "by": "passage"
               },
               {
                 "_id": "d_3",
@@ -6584,7 +6594,8 @@
                     "fts_rank": 7
                   }
                 },
-                "more": 0
+                "more": 0,
+                "by": "passage"
               },
               {
                 "_id": "d_4",
@@ -6600,7 +6611,8 @@
                     "fts_rank": 8
                   }
                 },
-                "more": 0
+                "more": 0,
+                "by": "passage"
               },
               {
                 "_id": "d_6",
@@ -6616,7 +6628,8 @@
                     "fts_rank": 10
                   }
                 },
-                "more": 0
+                "more": 0,
+                "by": "passage"
               },
               {
                 "_id": "d_7",
@@ -6632,7 +6645,8 @@
                     "fts_rank": 11
                   }
                 },
-                "more": 0
+                "more": 0,
+                "by": "passage"
               },
               {
                 "_id": "d_9",
@@ -6648,7 +6662,8 @@
                     "fts_rank": 13
                   }
                 },
-                "more": 0
+                "more": 0,
+                "by": "passage"
               }
             ]
           },
@@ -6668,7 +6683,8 @@
                     "fts_rank": 1
                   }
                 },
-                "more": 1
+                "more": 1,
+                "by": "passage"
               },
               {
                 "_id": "d_5",
@@ -6684,7 +6700,8 @@
                     "fts_rank": 2
                   }
                 },
-                "more": 1
+                "more": 1,
+                "by": "passage"
               }
             ]
           },
@@ -6980,7 +6997,15 @@
                     "cosine": 0.440810845868332
                   }
                 },
-                "more": 2
+                "more": 2,
+                "by": "passage",
+                "document": {
+                  "rank": 2,
+                  "cosine": 0.2715197116563534,
+                  "boosts": {
+                    "title": 1.25
+                  }
+                }
               },
               {
                 "_id": "d_1",
@@ -6997,7 +7022,13 @@
                     "cosine": 0.5942368465274984
                   }
                 },
-                "more": 1
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 1,
+                  "cosine": 0.5440716788893848,
+                  "boosts": {}
+                }
               }
             ]
           },
@@ -7023,7 +7054,15 @@
                     "cosine": 0.440810845868332
                   }
                 },
-                "more": 2
+                "more": 2,
+                "by": "passage",
+                "document": {
+                  "rank": 2,
+                  "cosine": 0.2715197116563534,
+                  "boosts": {
+                    "title": 1.25
+                  }
+                }
               }
             ]
           }
@@ -7208,6 +7247,2734 @@
               0.16224198043346405,
               -0.6436694860458374,
               0.3798973262310028
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "resolve-docs-short-document-by-description",
+      "notes": "§4 `resolve_docs` (3.4): a short note — a frontmatter title and one 15-token paragraph — asked for by a description in other words. No block anywhere holds all three query terms, so FTS has no hit at all. A real model would place the note near the description; the hash embedder cannot express a paraphrase, so the `semantic` phrase is the note's own document input (§2.4: header, newline, file) and stands in for \"the document is similar\": cosine 1, document rank 1. The note is FIRST: its document-only score is `1/61 × title 1.25` (`furnace` is in its title), larger than its paragraph's own fused score (the paragraph has a vector since 3.3 and is ranked by it, but lower among the blocks than the document is among the documents) and larger than any other document's. `by: \"document\"`, `document: { rank: 1, cosine: 1, boosts: { title } }`; `best` is that paragraph with its own evidence. `resolve` with the same query (last step) still ranks the paragraph by its own vector only — the block ranker has no document-only candidates.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "procedures/retire.md",
+                "source": "---\ntitle: Retiring a furnace\n---\nLet the brickwork cool for three days before the lining is broken out and carted away.\n"
+              },
+              {
+                "path": "kiln/log.md",
+                "source": "# Kiln log\n\nThe kiln was shut down safely on the third day after the glaze firing, once the pyrometer read below two hundred degrees and the damper had been closed.\n"
+              },
+              {
+                "path": "kiln/notes.md",
+                "source": "# Notes\n\nShut the kiln down safely.\n"
+              },
+              {
+                "path": "ledger.md",
+                "source": "# Ledger\n\nCoal, sand and lime were delivered on the first of the month and weighed at the gate before unloading began.\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        },
+        {
+          "resolve_docs": {
+            "query": "decommission furnace safely",
+            "semantic": "Retiring a furnace · procedures/retire.md\n---\ntitle: Retiring a furnace\n---\nLet the brickwork cool for three days before the lining is broken out and carted away.\n"
+          }
+        },
+        {
+          "resolve": {
+            "query": "decommission furnace safely",
+            "semantic": "Retiring a furnace · procedures/retire.md\n---\ntitle: Retiring a furnace\n---\nLet the brickwork cool for three days before the lining is broken out and carted away.\n"
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "procedures/retire.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 1
+              }
+            },
+            {
+              "path": "kiln/log.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "kiln/notes.md",
+              "echo": false,
+              "doc": "d_2",
+              "commit": "c_2",
+              "rev": "r_2",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "ledger.md",
+              "echo": false,
+              "doc": "d_3",
+              "commit": "c_3",
+              "rev": "r_3",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            }
+          ],
+          {
+            "embedded": 6,
+            "cached": 0,
+            "doc_embedded": 4,
+            "doc_cached": 0,
+            "doc_pooled": 0
+          },
+          {
+            "hits": [
+              {
+                "_id": "d_0",
+                "_path": "procedures/retire.md",
+                "_title": null,
+                "best": {
+                  "_id": "b_0",
+                  "locator": "procedures/retire.md#paragraph[0]",
+                  "preview": "Let the brickwork cool for three days before the lining is broken…",
+                  "evidence": {
+                    "rrf": 0.015873015873015872,
+                    "boosts": {
+                      "title": 1.25
+                    },
+                    "vector_rank": 3,
+                    "cosine": -0.003209286236398975
+                  }
+                },
+                "more": 0,
+                "by": "document",
+                "document": {
+                  "rank": 1,
+                  "cosine": 1,
+                  "boosts": {
+                    "title": 1.25
+                  }
+                }
+              },
+              {
+                "_id": "d_3",
+                "_path": "ledger.md",
+                "_title": "Ledger",
+                "best": {
+                  "_id": "b_6",
+                  "locator": "ledger.md#paragraph[1]",
+                  "preview": "Coal, sand and lime were delivered on the first of the month…",
+                  "evidence": {
+                    "rrf": 0.01639344262295082,
+                    "boosts": {},
+                    "vector_rank": 1,
+                    "cosine": 0.5680367938436383
+                  }
+                },
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 2,
+                  "cosine": 0.5199710094496964,
+                  "boosts": {}
+                }
+              },
+              {
+                "_id": "d_2",
+                "_path": "kiln/notes.md",
+                "_title": "Notes",
+                "best": {
+                  "_id": "b_3",
+                  "locator": "kiln/notes.md#heading[0]",
+                  "preview": "Notes",
+                  "evidence": {
+                    "rrf": 0.016129032258064516,
+                    "boosts": {},
+                    "vector_rank": 2,
+                    "cosine": 0.0896374638624826
+                  }
+                },
+                "more": 0,
+                "by": "passage",
+                "document": {
+                  "rank": 4,
+                  "cosine": -0.2633636282796869,
+                  "boosts": {}
+                }
+              },
+              {
+                "_id": "d_1",
+                "_path": "kiln/log.md",
+                "_title": "Kiln log",
+                "best": {
+                  "_id": "b_1",
+                  "locator": "kiln/log.md#heading[0]",
+                  "preview": "Kiln log",
+                  "evidence": {
+                    "rrf": 0.015625,
+                    "boosts": {},
+                    "vector_rank": 4,
+                    "cosine": -0.05924025838988066
+                  }
+                },
+                "more": 1,
+                "by": "document",
+                "document": {
+                  "rank": 3,
+                  "cosine": 0.3703550735616991,
+                  "boosts": {}
+                }
+              }
+            ]
+          },
+          {
+            "hits": [
+              {
+                "_id": "b_0",
+                "locator": "procedures/retire.md#paragraph[0]",
+                "preview": "Let the brickwork cool for three days before the lining is broken…",
+                "evidence": {
+                  "rrf": 0.015873015873015872,
+                  "boosts": {
+                    "title": 1.25
+                  },
+                  "vector_rank": 3,
+                  "cosine": -0.003209286236398975
+                }
+              },
+              {
+                "_id": "b_6",
+                "locator": "ledger.md#paragraph[1]",
+                "preview": "Coal, sand and lime were delivered on the first of the month…",
+                "evidence": {
+                  "rrf": 0.01639344262295082,
+                  "boosts": {},
+                  "vector_rank": 1,
+                  "cosine": 0.5680367938436383
+                }
+              },
+              {
+                "_id": "b_3",
+                "locator": "kiln/notes.md#heading[0]",
+                "preview": "Notes",
+                "evidence": {
+                  "rrf": 0.016129032258064516,
+                  "boosts": {},
+                  "vector_rank": 2,
+                  "cosine": 0.0896374638624826
+                }
+              },
+              {
+                "_id": "b_1",
+                "locator": "kiln/log.md#heading[0]",
+                "preview": "Kiln log",
+                "evidence": {
+                  "rrf": 0.015625,
+                  "boosts": {},
+                  "vector_rank": 4,
+                  "cosine": -0.05924025838988066
+                }
+              },
+              {
+                "_id": "b_2",
+                "locator": "kiln/log.md#paragraph[1]",
+                "preview": "The kiln was shut down safely on the third day after the…",
+                "evidence": {
+                  "rrf": 0.015384615384615385,
+                  "boosts": {},
+                  "vector_rank": 5,
+                  "cosine": -0.49444935709162374
+                }
+              },
+              {
+                "_id": "b_5",
+                "locator": "ledger.md#heading[0]",
+                "preview": "Ledger",
+                "evidence": {
+                  "rrf": 0.015151515151515152,
+                  "boosts": {},
+                  "vector_rank": 6,
+                  "cosine": -0.49835022489731756
+                }
+              }
+            ]
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_1",
+            "content_hash": "6163f0dcafa234419de0ba7e839eeaf335a852f4809c0a5b1cae426f66546108",
+            "ctx": "Kiln log · kiln/log.md · Kiln log · heading"
+          },
+          {
+            "block_id": "b_2",
+            "content_hash": "b5d8155fb2f9ff1375a78d800270a82ddec166ffcd55beffde8f7631efcafc93",
+            "ctx": "Kiln log · kiln/log.md · Kiln log · paragraph"
+          },
+          {
+            "block_id": "b_3",
+            "content_hash": "360aa5ebfa18efd19f60eb2432c11d53e21586ff3a392ca246980970de15f0c4",
+            "ctx": "Notes · kiln/notes.md · Notes · heading"
+          },
+          {
+            "block_id": "b_5",
+            "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+            "ctx": "Ledger · ledger.md · Ledger · heading"
+          },
+          {
+            "block_id": "b_6",
+            "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+            "ctx": "Ledger · ledger.md · Ledger · paragraph"
+          },
+          {
+            "block_id": "b_0",
+            "content_hash": "4c7fa637472fa8ee0c090441ea6a991a418382d39bc126cfd9563c349f2ce69e",
+            "ctx": "Retiring a furnace · procedures/retire.md ·  · paragraph"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_1",
+            "header": "Kiln log · kiln/log.md",
+            "input_hash": "4f2240301323298ba0da38aa4291bcc81b74a2579b6df41faa9b95cadcfd44c4",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "6163f0dcafa234419de0ba7e839eeaf335a852f4809c0a5b1cae426f66546108",
+                "tokens": 3
+              },
+              {
+                "content_hash": "b5d8155fb2f9ff1375a78d800270a82ddec166ffcd55beffde8f7631efcafc93",
+                "tokens": 37
+              }
+            ]
+          },
+          {
+            "doc_id": "d_2",
+            "header": "Notes · kiln/notes.md",
+            "input_hash": "b119499dd725fb5c638f2e991b194e536764ca0cda914863187d2aff8d82b02e",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "360aa5ebfa18efd19f60eb2432c11d53e21586ff3a392ca246980970de15f0c4",
+                "tokens": 2
+              }
+            ]
+          },
+          {
+            "doc_id": "d_3",
+            "header": "Ledger · ledger.md",
+            "input_hash": "7d2f846e1f07caceb5fa4b34820e47df990071d9ea23c136d0242661db7b9ae9",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+                "tokens": 2
+              },
+              {
+                "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+                "tokens": 26
+              }
+            ]
+          },
+          {
+            "doc_id": "d_0",
+            "header": "Retiring a furnace · procedures/retire.md",
+            "input_hash": "255b8eeb4050578ad6a371ee6c191ef409375d4191128abda460bef692cbaff0",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "4c7fa637472fa8ee0c090441ea6a991a418382d39bc126cfd9563c349f2ce69e",
+                "tokens": 21
+              }
+            ]
+          }
+        ],
+        "embeddings": [
+          {
+            "content_hash": "360aa5ebfa18efd19f60eb2432c11d53e21586ff3a392ca246980970de15f0c4",
+            "ctx_hash": "5ea06f61b860162ef16f67ab7b7aa105a65972dabdcde16c18c49bb572fe9af9",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.42660555243492126,
+              0.13534457981586456,
+              -0.06353699415922165,
+              0.4456891119480133,
+              -0.3108328580856323,
+              -0.45914527773857117,
+              0.498630166053772,
+              -0.20236188173294067
+            ]
+          },
+          {
+            "content_hash": "4c7fa637472fa8ee0c090441ea6a991a418382d39bc126cfd9563c349f2ce69e",
+            "ctx_hash": "0ecd9f02d71fbacf9675ea0346e5053f3c7abcb3b945a8578e4618d701d4ad81",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.01791638880968094,
+              0.2478167712688446,
+              0.6100834012031555,
+              0.3660457730293274,
+              0.5534918904304504,
+              0.11038326472043991,
+              0.3175448477268219,
+              -0.11270398646593094
+            ]
+          },
+          {
+            "content_hash": "6163f0dcafa234419de0ba7e839eeaf335a852f4809c0a5b1cae426f66546108",
+            "ctx_hash": "a411868313473e64ac4ca4b870f78ebc94538d5236ebc8d65846df94bce18c1c",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.22952769696712494,
+              -0.4828425645828247,
+              -0.36689871549606323,
+              0.21297840774059296,
+              0.2771414816379547,
+              -0.15671473741531372,
+              0.1618296205997467,
+              0.637691080570221
+            ]
+          },
+          {
+            "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+            "ctx_hash": "a4cebefd50a0fcc2e7885a11140e5a4be91ca23aedab6ed71a0067899b6986fe",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.41105422377586365,
+              -0.1348143368959427,
+              -0.6341660618782043,
+              -0.08123108744621277,
+              0.12291417270898819,
+              0.41710183024406433,
+              -0.45577195286750793,
+              -0.08534953743219376
+            ]
+          },
+          {
+            "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+            "ctx_hash": "33bd41326f39f15ec22186f8156f29728d50274aa22d80aa20296c87b139e447",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.42819082736968994,
+              0.46805959939956665,
+              0.4702581465244293,
+              -0.3940913677215576,
+              -0.028853949159383774,
+              0.2425546646118164,
+              -0.07247055321931839,
+              0.3952275216579437
+            ]
+          },
+          {
+            "content_hash": "b5d8155fb2f9ff1375a78d800270a82ddec166ffcd55beffde8f7631efcafc93",
+            "ctx_hash": "030a430e17d1cdfb39525c4fd23e07fdcdf953a4b1c81bd95ebdc8adddefe2c0",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.023839842528104782,
+              0.19073385000228882,
+              0.3418455123901367,
+              0.2831907272338867,
+              -0.8543491959571838,
+              -0.09262315183877945,
+              0.07336382567882538,
+              -0.14873825013637543
+            ]
+          }
+        ],
+        "doc_embeddings": [
+          {
+            "doc_id": "d_0",
+            "model": "fixture-hash-8",
+            "input_hash": "255b8eeb4050578ad6a371ee6c191ef409375d4191128abda460bef692cbaff0",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              -0.5095064043998718,
+              0.08386562019586563,
+              -0.35797959566116333,
+              -0.22742195427417755,
+              0.4870002567768097,
+              -0.07907894253730774,
+              -0.11186107993125916,
+              -0.5454943180084229
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "model": "fixture-hash-8",
+            "input_hash": "4f2240301323298ba0da38aa4291bcc81b74a2579b6df41faa9b95cadcfd44c4",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              -0.24611328542232513,
+              -0.3213864266872406,
+              -0.5482879281044006,
+              -0.43543726205825806,
+              0.16546911001205444,
+              -0.35927876830101013,
+              -0.3094049096107483,
+              0.3061389923095703
+            ]
+          },
+          {
+            "doc_id": "d_2",
+            "model": "fixture-hash-8",
+            "input_hash": "b119499dd725fb5c638f2e991b194e536764ca0cda914863187d2aff8d82b02e",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              0.2234937846660614,
+              -0.24755099415779114,
+              0.39667725563049316,
+              0.561521589756012,
+              -0.12945197522640228,
+              -0.3705219328403473,
+              -0.45928290486335754,
+              -0.22610753774642944
+            ]
+          },
+          {
+            "doc_id": "d_3",
+            "model": "fixture-hash-8",
+            "input_hash": "7d2f846e1f07caceb5fa4b34820e47df990071d9ea23c136d0242661db7b9ae9",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              -0.018211906775832176,
+              0.028676485642790794,
+              -0.6274829506874084,
+              0.4840626120567322,
+              0.34928691387176514,
+              -0.3416280448436737,
+              0.013308214023709297,
+              -0.36318913102149963
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "resolve-docs-document-vector-only-candidate",
+      "notes": "§4 `resolve_docs` (3.4): procedures/banking.md has no heading and two paragraphs under the 8-token floor, so none of its blocks has a vector (it is in no `vector_search` result) and none holds the query's terms (no FTS rank): through 3.3 the document could not be a candidate. Its document vector exists (§2.4, whole) and the query vector is that input, so it enters at document rank 1 with score `1/61 × layer 1.3` — `document.boosts` holds the document-level boosts only (title, path, layer). No block of it has a vector, so `best` is its first non-heading leaf with text in document order, evidence `{ rrf: 0, boosts: {} }`. Without a query vector (the second step) there are no document ranks and the document is absent, as before.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "procedures/banking.md",
+                "source": "---\ntitle: Banking a fire\nlayer: canon\n---\nRake it level.\n\nCover it with ash.\n"
+              },
+              {
+                "path": "kiln/log.md",
+                "source": "# Kiln log\n\nThe kiln was shut down safely on the third day after the glaze firing, once the pyrometer read below two hundred degrees and the damper had been closed.\n"
+              },
+              {
+                "path": "ledger.md",
+                "source": "# Ledger\n\nCoal, sand and lime were delivered on the first of the month and weighed at the gate before unloading began.\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        },
+        {
+          "resolve_docs": {
+            "query": "kiln shut down",
+            "semantic": "Banking a fire · procedures/banking.md · layer: canon\n---\ntitle: Banking a fire\nlayer: canon\n---\nRake it level.\n\nCover it with ash.\n"
+          }
+        },
+        {
+          "resolve_docs": {
+            "query": "kiln shut down"
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "procedures/banking.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "kiln/log.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "ledger.md",
+              "echo": false,
+              "doc": "d_2",
+              "commit": "c_2",
+              "rev": "r_2",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            }
+          ],
+          {
+            "embedded": 4,
+            "cached": 0,
+            "doc_embedded": 3,
+            "doc_cached": 0,
+            "doc_pooled": 0
+          },
+          {
+            "hits": [
+              {
+                "_id": "d_1",
+                "_path": "kiln/log.md",
+                "_title": "Kiln log",
+                "best": {
+                  "_id": "b_3",
+                  "locator": "kiln/log.md#paragraph[1]",
+                  "preview": "The kiln was shut down safely on the third day after the…",
+                  "evidence": {
+                    "rrf": 0.032018442622950824,
+                    "boosts": {
+                      "title": 1.25,
+                      "heading": 1.15,
+                      "path": 1.1
+                    },
+                    "fts_rank": 1,
+                    "vector_rank": 4,
+                    "cosine": -0.4786949142774624
+                  }
+                },
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 2,
+                  "cosine": -0.040258696716945215,
+                  "boosts": {
+                    "title": 1.25,
+                    "path": 1.1
+                  }
+                }
+              },
+              {
+                "_id": "d_0",
+                "_path": "procedures/banking.md",
+                "_title": null,
+                "layer": "canon",
+                "best": {
+                  "_id": "b_0",
+                  "locator": "procedures/banking.md#paragraph[0]",
+                  "preview": "Rake it level.",
+                  "evidence": {
+                    "rrf": 0,
+                    "boosts": {}
+                  }
+                },
+                "more": 0,
+                "by": "document",
+                "document": {
+                  "rank": 1,
+                  "cosine": 0.9999999999999998,
+                  "boosts": {
+                    "layer": 1.3
+                  }
+                }
+              },
+              {
+                "_id": "d_2",
+                "_path": "ledger.md",
+                "_title": "Ledger",
+                "best": {
+                  "_id": "b_4",
+                  "locator": "ledger.md#heading[0]",
+                  "preview": "Ledger",
+                  "evidence": {
+                    "rrf": 0.01639344262295082,
+                    "boosts": {},
+                    "vector_rank": 1,
+                    "cosine": 0.603900912632496
+                  }
+                },
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 3,
+                  "cosine": -0.16822177562048082,
+                  "boosts": {}
+                }
+              }
+            ]
+          },
+          {
+            "hits": [
+              {
+                "_id": "d_1",
+                "_path": "kiln/log.md",
+                "_title": "Kiln log",
+                "best": {
+                  "_id": "b_3",
+                  "locator": "kiln/log.md#paragraph[1]",
+                  "preview": "The kiln was shut down safely on the third day after the…",
+                  "evidence": {
+                    "rrf": 0.01639344262295082,
+                    "boosts": {
+                      "title": 1.25,
+                      "heading": 1.15,
+                      "path": 1.1
+                    },
+                    "fts_rank": 1
+                  }
+                },
+                "more": 0,
+                "by": "passage"
+              }
+            ]
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_2",
+            "content_hash": "6163f0dcafa234419de0ba7e839eeaf335a852f4809c0a5b1cae426f66546108",
+            "ctx": "Kiln log · kiln/log.md · Kiln log · heading"
+          },
+          {
+            "block_id": "b_3",
+            "content_hash": "b5d8155fb2f9ff1375a78d800270a82ddec166ffcd55beffde8f7631efcafc93",
+            "ctx": "Kiln log · kiln/log.md · Kiln log · paragraph"
+          },
+          {
+            "block_id": "b_4",
+            "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+            "ctx": "Ledger · ledger.md · Ledger · heading"
+          },
+          {
+            "block_id": "b_5",
+            "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+            "ctx": "Ledger · ledger.md · Ledger · paragraph"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_1",
+            "header": "Kiln log · kiln/log.md",
+            "input_hash": "4f2240301323298ba0da38aa4291bcc81b74a2579b6df41faa9b95cadcfd44c4",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "6163f0dcafa234419de0ba7e839eeaf335a852f4809c0a5b1cae426f66546108",
+                "tokens": 3
+              },
+              {
+                "content_hash": "b5d8155fb2f9ff1375a78d800270a82ddec166ffcd55beffde8f7631efcafc93",
+                "tokens": 37
+              }
+            ]
+          },
+          {
+            "doc_id": "d_2",
+            "header": "Ledger · ledger.md",
+            "input_hash": "7d2f846e1f07caceb5fa4b34820e47df990071d9ea23c136d0242661db7b9ae9",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+                "tokens": 2
+              },
+              {
+                "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+                "tokens": 26
+              }
+            ]
+          },
+          {
+            "doc_id": "d_0",
+            "header": "Banking a fire · procedures/banking.md · layer: canon",
+            "input_hash": "bc86e6f28d6e40bef0cde75214928c1a1e6bab904f69545b9cb1dcac37c12405",
+            "method_if_embedded": "whole",
+            "blocks": []
+          }
+        ],
+        "embeddings": [
+          {
+            "content_hash": "6163f0dcafa234419de0ba7e839eeaf335a852f4809c0a5b1cae426f66546108",
+            "ctx_hash": "a411868313473e64ac4ca4b870f78ebc94538d5236ebc8d65846df94bce18c1c",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.22952769696712494,
+              -0.4828425645828247,
+              -0.36689871549606323,
+              0.21297840774059296,
+              0.2771414816379547,
+              -0.15671473741531372,
+              0.1618296205997467,
+              0.637691080570221
+            ]
+          },
+          {
+            "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+            "ctx_hash": "a4cebefd50a0fcc2e7885a11140e5a4be91ca23aedab6ed71a0067899b6986fe",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.41105422377586365,
+              -0.1348143368959427,
+              -0.6341660618782043,
+              -0.08123108744621277,
+              0.12291417270898819,
+              0.41710183024406433,
+              -0.45577195286750793,
+              -0.08534953743219376
+            ]
+          },
+          {
+            "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+            "ctx_hash": "33bd41326f39f15ec22186f8156f29728d50274aa22d80aa20296c87b139e447",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.42819082736968994,
+              0.46805959939956665,
+              0.4702581465244293,
+              -0.3940913677215576,
+              -0.028853949159383774,
+              0.2425546646118164,
+              -0.07247055321931839,
+              0.3952275216579437
+            ]
+          },
+          {
+            "content_hash": "b5d8155fb2f9ff1375a78d800270a82ddec166ffcd55beffde8f7631efcafc93",
+            "ctx_hash": "030a430e17d1cdfb39525c4fd23e07fdcdf953a4b1c81bd95ebdc8adddefe2c0",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.023839842528104782,
+              0.19073385000228882,
+              0.3418455123901367,
+              0.2831907272338867,
+              -0.8543491959571838,
+              -0.09262315183877945,
+              0.07336382567882538,
+              -0.14873825013637543
+            ]
+          }
+        ],
+        "doc_embeddings": [
+          {
+            "doc_id": "d_0",
+            "model": "fixture-hash-8",
+            "input_hash": "bc86e6f28d6e40bef0cde75214928c1a1e6bab904f69545b9cb1dcac37c12405",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              0.26159992814064026,
+              0.44495370984077454,
+              0.05805359035730362,
+              -0.2734014391899109,
+              0.4875505566596985,
+              0.44657450914382935,
+              -0.46431899070739746,
+              0.05231323093175888
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "model": "fixture-hash-8",
+            "input_hash": "4f2240301323298ba0da38aa4291bcc81b74a2579b6df41faa9b95cadcfd44c4",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              -0.24611328542232513,
+              -0.3213864266872406,
+              -0.5482879281044006,
+              -0.43543726205825806,
+              0.16546911001205444,
+              -0.35927876830101013,
+              -0.3094049096107483,
+              0.3061389923095703
+            ]
+          },
+          {
+            "doc_id": "d_2",
+            "model": "fixture-hash-8",
+            "input_hash": "7d2f846e1f07caceb5fa4b34820e47df990071d9ea23c136d0242661db7b9ae9",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              -0.018211906775832176,
+              0.028676485642790794,
+              -0.6274829506874084,
+              0.4840626120567322,
+              0.34928691387176514,
+              -0.3416280448436737,
+              0.013308214023709297,
+              -0.36318913102149963
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "resolve-docs-max-of-passage-and-document-not-sum",
+      "notes": "§4 `resolve_docs` (3.4): a document's score is the LARGER of its best passage's fused score and its document-only score, never their sum. many.md has five six-word paragraphs that each match `crucible`; none has a vector, so each borrows the document's rank (§4 step 2) — the document vector is already inside the best passage's score, and adding the document-only score on top would count that one vector twice and lift many.md over one.md. one.md's nine-word paragraph says `crucible` three times (FTS rank 1) and is the query vector's exact input (vector rank 1): `2/61`. many.md's best passage is FTS rank 2 plus the borrowed document rank: under `2/61` by the maximum, well over it by a sum. one.md is first; many.md is ONE hit whose `more` counts its other candidates — five moderate passages earn it nothing over its best one. Both are `by: \"passage\"` and both carry their `document` signal.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "many.md",
+                "source": "# Yard\n\nA crucible stood on shelf one.\n\nA crucible stood on shelf two.\n\nA crucible stood on shelf three.\n\nA crucible stood on shelf four.\n\nA crucible stood on shelf five.\n"
+              },
+              {
+                "path": "one.md",
+                "source": "# Tally\n\nA crucible is a crucible, and this crucible cracked.\n"
+              },
+              {
+                "path": "ledger.md",
+                "source": "# Ledger\n\nCoal, sand and lime were delivered on the first of the month and weighed at the gate before unloading began.\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        },
+        {
+          "resolve_docs": {
+            "query": "crucible",
+            "semantic": "Tally · one.md · Tally · paragraph\nA crucible is a crucible, and this crucible cracked."
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "many.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 6
+              }
+            },
+            {
+              "path": "one.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "ledger.md",
+              "echo": false,
+              "doc": "d_2",
+              "commit": "c_2",
+              "rev": "r_2",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            }
+          ],
+          {
+            "embedded": 5,
+            "cached": 0,
+            "doc_embedded": 3,
+            "doc_cached": 0,
+            "doc_pooled": 0
+          },
+          {
+            "hits": [
+              {
+                "_id": "d_1",
+                "_path": "one.md",
+                "_title": "Tally",
+                "best": {
+                  "_id": "b_7",
+                  "locator": "one.md#paragraph[1]",
+                  "preview": "A crucible is a crucible, and this crucible cracked.",
+                  "evidence": {
+                    "rrf": 0.03278688524590164,
+                    "boosts": {},
+                    "fts_rank": 1,
+                    "vector_rank": 1,
+                    "cosine": 1
+                  }
+                },
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 3,
+                  "cosine": -0.4061587960715777,
+                  "boosts": {}
+                }
+              },
+              {
+                "_id": "d_0",
+                "_path": "many.md",
+                "_title": "Yard",
+                "best": {
+                  "_id": "b_1",
+                  "locator": "many.md#paragraph[1]",
+                  "preview": "A crucible stood on shelf one.",
+                  "evidence": {
+                    "rrf": 0.03252247488101534,
+                    "boosts": {},
+                    "fts_rank": 2,
+                    "vector_rank": 1,
+                    "cosine": 0.12705142681376166,
+                    "vector_from": "document"
+                  }
+                },
+                "more": 5,
+                "by": "passage",
+                "document": {
+                  "rank": 1,
+                  "cosine": 0.12705142681376166,
+                  "boosts": {}
+                }
+              },
+              {
+                "_id": "d_2",
+                "_path": "ledger.md",
+                "_title": "Ledger",
+                "best": {
+                  "_id": "b_9",
+                  "locator": "ledger.md#paragraph[1]",
+                  "preview": "Coal, sand and lime were delivered on the first of the month…",
+                  "evidence": {
+                    "rrf": 0.016129032258064516,
+                    "boosts": {},
+                    "vector_rank": 2,
+                    "cosine": 0.3537206664420238
+                  }
+                },
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 2,
+                  "cosine": -0.10269396956535776,
+                  "boosts": {}
+                }
+              }
+            ]
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_8",
+            "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+            "ctx": "Ledger · ledger.md · Ledger · heading"
+          },
+          {
+            "block_id": "b_9",
+            "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+            "ctx": "Ledger · ledger.md · Ledger · paragraph"
+          },
+          {
+            "block_id": "b_0",
+            "content_hash": "658c1a9982242da48a7cf237e040f794c3cf238b39618709675e872bc39936a5",
+            "ctx": "Yard · many.md · Yard · heading"
+          },
+          {
+            "block_id": "b_6",
+            "content_hash": "8d68dfbe23e70bd07ba176d4475701ed88f6dc8e4d05aa9fd38fddb4caae3e45",
+            "ctx": "Tally · one.md · Tally · heading"
+          },
+          {
+            "block_id": "b_7",
+            "content_hash": "32ac41bd6683a83da0589e56af71b40ec90025444f81712600b4d7da3ce13968",
+            "ctx": "Tally · one.md · Tally · paragraph"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_2",
+            "header": "Ledger · ledger.md",
+            "input_hash": "7d2f846e1f07caceb5fa4b34820e47df990071d9ea23c136d0242661db7b9ae9",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+                "tokens": 2
+              },
+              {
+                "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+                "tokens": 26
+              }
+            ]
+          },
+          {
+            "doc_id": "d_0",
+            "header": "Yard · many.md",
+            "input_hash": "3558ae58b2fb82f8cee2aa65738036bfbcc2c41d361047b2e5cadfb9beff5bc3",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "658c1a9982242da48a7cf237e040f794c3cf238b39618709675e872bc39936a5",
+                "tokens": 2
+              }
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "header": "Tally · one.md",
+            "input_hash": "b126a770813d35aa88b9c9abfc17f42a7b9a51da347d9d7d4607ae4933459535",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "8d68dfbe23e70bd07ba176d4475701ed88f6dc8e4d05aa9fd38fddb4caae3e45",
+                "tokens": 2
+              },
+              {
+                "content_hash": "32ac41bd6683a83da0589e56af71b40ec90025444f81712600b4d7da3ce13968",
+                "tokens": 12
+              }
+            ]
+          }
+        ],
+        "embeddings": [
+          {
+            "content_hash": "32ac41bd6683a83da0589e56af71b40ec90025444f81712600b4d7da3ce13968",
+            "ctx_hash": "6b3fe4429dc83ad00f8f752e660374a6416d26fc2791e778678a4220a6a446c0",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.45186012983322144,
+              0.35921040177345276,
+              -0.08419156819581985,
+              -0.33658552169799805,
+              -0.29419001936912537,
+              -0.2710323631763458,
+              -0.621289849281311,
+              -0.020122632384300232
+            ]
+          },
+          {
+            "content_hash": "658c1a9982242da48a7cf237e040f794c3cf238b39618709675e872bc39936a5",
+            "ctx_hash": "5d3e92f0f394ce1a0e1342f39d9b37ed13b95cd7584f6d1eeb81936d245c8063",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.17780651152133942,
+              -0.2631036937236786,
+              -0.5539011359214783,
+              0.5004128813743591,
+              0.11080075800418854,
+              -0.17118464410305023,
+              0.42125847935676575,
+              -0.35057392716407776
+            ]
+          },
+          {
+            "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+            "ctx_hash": "a4cebefd50a0fcc2e7885a11140e5a4be91ca23aedab6ed71a0067899b6986fe",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.41105422377586365,
+              -0.1348143368959427,
+              -0.6341660618782043,
+              -0.08123108744621277,
+              0.12291417270898819,
+              0.41710183024406433,
+              -0.45577195286750793,
+              -0.08534953743219376
+            ]
+          },
+          {
+            "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+            "ctx_hash": "33bd41326f39f15ec22186f8156f29728d50274aa22d80aa20296c87b139e447",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.42819082736968994,
+              0.46805959939956665,
+              0.4702581465244293,
+              -0.3940913677215576,
+              -0.028853949159383774,
+              0.2425546646118164,
+              -0.07247055321931839,
+              0.3952275216579437
+            ]
+          },
+          {
+            "content_hash": "8d68dfbe23e70bd07ba176d4475701ed88f6dc8e4d05aa9fd38fddb4caae3e45",
+            "ctx_hash": "de200fca25781ccb9d3c00aef7ea27782045e1afa6e7c63ec109442ebc693f6f",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.3570018410682678,
+              0.6066157817840576,
+              -0.2383863478899002,
+              -0.14651167392730713,
+              0.632448136806488,
+              -0.09654543548822403,
+              -0.12934935092926025,
+              0.015177491120994091
+            ]
+          }
+        ],
+        "doc_embeddings": [
+          {
+            "doc_id": "d_0",
+            "model": "fixture-hash-8",
+            "input_hash": "3558ae58b2fb82f8cee2aa65738036bfbcc2c41d361047b2e5cadfb9beff5bc3",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              -0.4831863045692444,
+              0.2999641001224518,
+              0.3299744129180908,
+              0.01922733336687088,
+              0.5105672478675842,
+              0.27440348267555237,
+              -0.08089132606983185,
+              -0.4741098880767822
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "model": "fixture-hash-8",
+            "input_hash": "b126a770813d35aa88b9c9abfc17f42a7b9a51da347d9d7d4607ae4933459535",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              0.23459535837173462,
+              0.18824495375156403,
+              0.00591965252533555,
+              -0.3547969460487366,
+              0.04164265841245651,
+              0.3516273498535156,
+              0.592291533946991,
+              0.5544617176055908
+            ]
+          },
+          {
+            "doc_id": "d_2",
+            "model": "fixture-hash-8",
+            "input_hash": "7d2f846e1f07caceb5fa4b34820e47df990071d9ea23c136d0242661db7b9ae9",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              -0.018211906775832176,
+              0.028676485642790794,
+              -0.6274829506874084,
+              0.4840626120567322,
+              0.34928691387176514,
+              -0.3416280448436737,
+              0.013308214023709297,
+              -0.36318913102149963
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "resolve-within-excludes-strong-out-of-scope-match",
+      "notes": "§4 `within` (3.4): projects/forge/bellows.md says `bellows` four times in one short paragraph and wins the unscoped ranking (first step). `within` names the two kiln documents: the forge document is no candidate of any ranker — not of FTS, not of the block vectors, not of the document vectors — so the kiln hearth's paragraph is FTS rank 1 of the documents in scope (rank 3 of the repository's) and its vector ranks are counted among the in-scope blocks and documents only (second and third steps, `resolve_docs` and `resolve`). A scope that holds no document gives no hits (last step).",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "projects/forge/bellows.md",
+                "source": "# Bellows\n\nBellows bellows bellows: the bellows of the old forge.\n"
+              },
+              {
+                "path": "projects/kiln/hearth.md",
+                "source": "# Hearth\n\nThe hearth is blown by a pair of bellows worked from the far side of the wall by a treadle and a counterweight.\n"
+              },
+              {
+                "path": "projects/kiln/flue.md",
+                "source": "# Flue\n\nThe flue draws the smoke up and out through the roof, and is swept clear of soot before every long firing.\n"
+              },
+              {
+                "path": "ledger.md",
+                "source": "# Ledger\n\nCoal, sand and lime were delivered on the first of the month and weighed at the gate before unloading began.\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        },
+        {
+          "resolve_docs": {
+            "query": "bellows",
+            "semantic": "Hearth · projects/kiln/hearth.md\n# Hearth\n\nThe hearth is blown by a pair of bellows worked from the far side of the wall by a treadle and a counterweight.\n"
+          }
+        },
+        {
+          "resolve_docs": {
+            "query": "bellows",
+            "semantic": "Hearth · projects/kiln/hearth.md\n# Hearth\n\nThe hearth is blown by a pair of bellows worked from the far side of the wall by a treadle and a counterweight.\n",
+            "within": [
+              "projects/kiln/hearth.md",
+              "projects/kiln/flue.md"
+            ]
+          }
+        },
+        {
+          "resolve": {
+            "query": "bellows",
+            "semantic": "Hearth · projects/kiln/hearth.md\n# Hearth\n\nThe hearth is blown by a pair of bellows worked from the far side of the wall by a treadle and a counterweight.\n",
+            "within": [
+              "projects/kiln/hearth.md",
+              "projects/kiln/flue.md"
+            ]
+          }
+        },
+        {
+          "resolve_docs": {
+            "query": "bellows",
+            "semantic": "Hearth · projects/kiln/hearth.md\n# Hearth\n\nThe hearth is blown by a pair of bellows worked from the far side of the wall by a treadle and a counterweight.\n",
+            "within": []
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "projects/forge/bellows.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "projects/kiln/hearth.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "projects/kiln/flue.md",
+              "echo": false,
+              "doc": "d_2",
+              "commit": "c_2",
+              "rev": "r_2",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "ledger.md",
+              "echo": false,
+              "doc": "d_3",
+              "commit": "c_3",
+              "rev": "r_3",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            }
+          ],
+          {
+            "embedded": 8,
+            "cached": 0,
+            "doc_embedded": 4,
+            "doc_cached": 0,
+            "doc_pooled": 0
+          },
+          {
+            "hits": [
+              {
+                "_id": "d_0",
+                "_path": "projects/forge/bellows.md",
+                "_title": "Bellows",
+                "best": {
+                  "_id": "b_0",
+                  "locator": "projects/forge/bellows.md#heading[0]",
+                  "preview": "Bellows",
+                  "evidence": {
+                    "rrf": 0.0315136476426799,
+                    "boosts": {
+                      "title": 1.25,
+                      "heading": 1.15,
+                      "path": 1.1,
+                      "exact": 2
+                    },
+                    "fts_rank": 2,
+                    "vector_rank": 5,
+                    "cosine": -0.07131046485380484
+                  }
+                },
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 2,
+                  "cosine": 0.18733910183927863,
+                  "boosts": {
+                    "title": 1.25,
+                    "path": 1.1
+                  }
+                }
+              },
+              {
+                "_id": "d_1",
+                "_path": "projects/kiln/hearth.md",
+                "_title": "Hearth",
+                "best": {
+                  "_id": "b_3",
+                  "locator": "projects/kiln/hearth.md#paragraph[1]",
+                  "preview": "The hearth is blown by a pair of bellows worked from the…",
+                  "evidence": {
+                    "rrf": 0.03149801587301587,
+                    "boosts": {},
+                    "fts_rank": 3,
+                    "vector_rank": 4,
+                    "cosine": -0.036747458291211364
+                  }
+                },
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 1,
+                  "cosine": 1.0000000000000002,
+                  "boosts": {}
+                }
+              },
+              {
+                "_id": "d_3",
+                "_path": "ledger.md",
+                "_title": "Ledger",
+                "best": {
+                  "_id": "b_7",
+                  "locator": "ledger.md#paragraph[1]",
+                  "preview": "Coal, sand and lime were delivered on the first of the month…",
+                  "evidence": {
+                    "rrf": 0.01639344262295082,
+                    "boosts": {},
+                    "vector_rank": 1,
+                    "cosine": 0.3160719398700248
+                  }
+                },
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 3,
+                  "cosine": 0.17832491431119818,
+                  "boosts": {}
+                }
+              },
+              {
+                "_id": "d_2",
+                "_path": "projects/kiln/flue.md",
+                "_title": "Flue",
+                "best": {
+                  "_id": "b_5",
+                  "locator": "projects/kiln/flue.md#paragraph[1]",
+                  "preview": "The flue draws the smoke up and out through the roof, and…",
+                  "evidence": {
+                    "rrf": 0.015873015873015872,
+                    "boosts": {},
+                    "vector_rank": 3,
+                    "cosine": 0.2519503330484132
+                  }
+                },
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 4,
+                  "cosine": -0.31463270537642335,
+                  "boosts": {}
+                }
+              }
+            ]
+          },
+          {
+            "hits": [
+              {
+                "_id": "d_1",
+                "_path": "projects/kiln/hearth.md",
+                "_title": "Hearth",
+                "best": {
+                  "_id": "b_3",
+                  "locator": "projects/kiln/hearth.md#paragraph[1]",
+                  "preview": "The hearth is blown by a pair of bellows worked from the…",
+                  "evidence": {
+                    "rrf": 0.032266458495966696,
+                    "boosts": {},
+                    "fts_rank": 1,
+                    "vector_rank": 3,
+                    "cosine": -0.036747458291211364
+                  }
+                },
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 1,
+                  "cosine": 1.0000000000000002,
+                  "boosts": {}
+                }
+              },
+              {
+                "_id": "d_2",
+                "_path": "projects/kiln/flue.md",
+                "_title": "Flue",
+                "best": {
+                  "_id": "b_5",
+                  "locator": "projects/kiln/flue.md#paragraph[1]",
+                  "preview": "The flue draws the smoke up and out through the roof, and…",
+                  "evidence": {
+                    "rrf": 0.016129032258064516,
+                    "boosts": {},
+                    "vector_rank": 2,
+                    "cosine": 0.2519503330484132
+                  }
+                },
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 2,
+                  "cosine": -0.31463270537642335,
+                  "boosts": {}
+                }
+              }
+            ]
+          },
+          {
+            "hits": [
+              {
+                "_id": "b_3",
+                "locator": "projects/kiln/hearth.md#paragraph[1]",
+                "preview": "The hearth is blown by a pair of bellows worked from the…",
+                "evidence": {
+                  "rrf": 0.032266458495966696,
+                  "boosts": {},
+                  "fts_rank": 1,
+                  "vector_rank": 3,
+                  "cosine": -0.036747458291211364
+                }
+              },
+              {
+                "_id": "b_2",
+                "locator": "projects/kiln/hearth.md#heading[0]",
+                "preview": "Hearth",
+                "evidence": {
+                  "rrf": 0.01639344262295082,
+                  "boosts": {},
+                  "vector_rank": 1,
+                  "cosine": 0.2571471015826788
+                }
+              },
+              {
+                "_id": "b_5",
+                "locator": "projects/kiln/flue.md#paragraph[1]",
+                "preview": "The flue draws the smoke up and out through the roof, and…",
+                "evidence": {
+                  "rrf": 0.016129032258064516,
+                  "boosts": {},
+                  "vector_rank": 2,
+                  "cosine": 0.2519503330484132
+                }
+              },
+              {
+                "_id": "b_4",
+                "locator": "projects/kiln/flue.md#heading[0]",
+                "preview": "Flue",
+                "evidence": {
+                  "rrf": 0.015625,
+                  "boosts": {},
+                  "vector_rank": 4,
+                  "cosine": -0.3393953577354938
+                }
+              }
+            ]
+          },
+          {
+            "hits": []
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_6",
+            "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+            "ctx": "Ledger · ledger.md · Ledger · heading"
+          },
+          {
+            "block_id": "b_7",
+            "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+            "ctx": "Ledger · ledger.md · Ledger · paragraph"
+          },
+          {
+            "block_id": "b_0",
+            "content_hash": "e8ad1c43e2f69120f71e164874042cf9513c9030408aae33c3830639868313a5",
+            "ctx": "Bellows · projects/forge/bellows.md · Bellows · heading"
+          },
+          {
+            "block_id": "b_1",
+            "content_hash": "e63309e9279abf5c54901283ea91ff3baa80243c7a16ed181cab54c4a328861b",
+            "ctx": "Bellows · projects/forge/bellows.md · Bellows · paragraph"
+          },
+          {
+            "block_id": "b_4",
+            "content_hash": "3e88225a8e85933acd329519496296f49dec9243b4c9d73d1560ece17372f2f3",
+            "ctx": "Flue · projects/kiln/flue.md · Flue · heading"
+          },
+          {
+            "block_id": "b_5",
+            "content_hash": "605bc09f6a572450210cdd99401e5508dc9a6d59c8c21d2fe99e9fb04027d970",
+            "ctx": "Flue · projects/kiln/flue.md · Flue · paragraph"
+          },
+          {
+            "block_id": "b_2",
+            "content_hash": "4c22118f17de3d6d1d698309cab5ffd29595d27e6fe6e73aa247431e03d7aaeb",
+            "ctx": "Hearth · projects/kiln/hearth.md · Hearth · heading"
+          },
+          {
+            "block_id": "b_3",
+            "content_hash": "b676c52274e9f730a964991d248a4714b6f85d3b9591ccbee61f51b78a3e0e79",
+            "ctx": "Hearth · projects/kiln/hearth.md · Hearth · paragraph"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_3",
+            "header": "Ledger · ledger.md",
+            "input_hash": "7d2f846e1f07caceb5fa4b34820e47df990071d9ea23c136d0242661db7b9ae9",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+                "tokens": 2
+              },
+              {
+                "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+                "tokens": 26
+              }
+            ]
+          },
+          {
+            "doc_id": "d_0",
+            "header": "Bellows · projects/forge/bellows.md",
+            "input_hash": "b2901765f14c4c44adcb15038a540701974119e2b549f9e45345d35495514477",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "e8ad1c43e2f69120f71e164874042cf9513c9030408aae33c3830639868313a5",
+                "tokens": 2
+              },
+              {
+                "content_hash": "e63309e9279abf5c54901283ea91ff3baa80243c7a16ed181cab54c4a328861b",
+                "tokens": 12
+              }
+            ]
+          },
+          {
+            "doc_id": "d_2",
+            "header": "Flue · projects/kiln/flue.md",
+            "input_hash": "e4d5f3cd8964e67d33ea351f61eed1ab2861aa8066527a8cbeeaec174a32a64c",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "3e88225a8e85933acd329519496296f49dec9243b4c9d73d1560ece17372f2f3",
+                "tokens": 2
+              },
+              {
+                "content_hash": "605bc09f6a572450210cdd99401e5508dc9a6d59c8c21d2fe99e9fb04027d970",
+                "tokens": 28
+              }
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "header": "Hearth · projects/kiln/hearth.md",
+            "input_hash": "0209237168c15783e14b07e326e3c18276414e0a3913f22183793b10d16b187d",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "4c22118f17de3d6d1d698309cab5ffd29595d27e6fe6e73aa247431e03d7aaeb",
+                "tokens": 2
+              },
+              {
+                "content_hash": "b676c52274e9f730a964991d248a4714b6f85d3b9591ccbee61f51b78a3e0e79",
+                "tokens": 30
+              }
+            ]
+          }
+        ],
+        "embeddings": [
+          {
+            "content_hash": "3e88225a8e85933acd329519496296f49dec9243b4c9d73d1560ece17372f2f3",
+            "ctx_hash": "ca185897e73377867946fd7dc2d9f8f0ecd60c1db8d33223184b48a5f2d7add4",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.17390820384025574,
+              0.4233829379081726,
+              -0.2773503065109253,
+              -0.2547147870063782,
+              -0.36752012372016907,
+              -0.44668859243392944,
+              0.5353319644927979,
+              -0.16588525474071503
+            ]
+          },
+          {
+            "content_hash": "4c22118f17de3d6d1d698309cab5ffd29595d27e6fe6e73aa247431e03d7aaeb",
+            "ctx_hash": "f3f5ff724624c241b981993dd5e2f11d60ce5c991c88d061fd05b88fc998af4c",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.509935200214386,
+              -0.33543887734413147,
+              -0.3113778233528137,
+              -0.574264645576477,
+              0.3152095079421997,
+              -0.3165184557437897,
+              -0.0069136894308030605,
+              -0.03349747881293297
+            ]
+          },
+          {
+            "content_hash": "605bc09f6a572450210cdd99401e5508dc9a6d59c8c21d2fe99e9fb04027d970",
+            "ctx_hash": "7571f9044e95a4fe3325eea66af3d42afa0eb5c023c2954d4bf4cc015a541cf4",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.03889921307563782,
+              -0.5256971120834351,
+              -0.4444202184677124,
+              0.27265432476997375,
+              -0.35208407044410706,
+              -0.50144362449646,
+              0.2020288109779358,
+              0.18454036116600037
+            ]
+          },
+          {
+            "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+            "ctx_hash": "a4cebefd50a0fcc2e7885a11140e5a4be91ca23aedab6ed71a0067899b6986fe",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.41105422377586365,
+              -0.1348143368959427,
+              -0.6341660618782043,
+              -0.08123108744621277,
+              0.12291417270898819,
+              0.41710183024406433,
+              -0.45577195286750793,
+              -0.08534953743219376
+            ]
+          },
+          {
+            "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+            "ctx_hash": "33bd41326f39f15ec22186f8156f29728d50274aa22d80aa20296c87b139e447",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.42819082736968994,
+              0.46805959939956665,
+              0.4702581465244293,
+              -0.3940913677215576,
+              -0.028853949159383774,
+              0.2425546646118164,
+              -0.07247055321931839,
+              0.3952275216579437
+            ]
+          },
+          {
+            "content_hash": "b676c52274e9f730a964991d248a4714b6f85d3b9591ccbee61f51b78a3e0e79",
+            "ctx_hash": "b4615d97b6daedbd5af3f78fd096e81ffe5b66c39c8d93948728d9129b451e43",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.26782727241516113,
+              -0.08916094899177551,
+              -0.03961964696645737,
+              0.1373627781867981,
+              0.5322389006614685,
+              0.5052007436752319,
+              0.567773163318634,
+              0.19750504195690155
+            ]
+          },
+          {
+            "content_hash": "e63309e9279abf5c54901283ea91ff3baa80243c7a16ed181cab54c4a328861b",
+            "ctx_hash": "3280189b55b53459f730372372dc47ee37b5392f7cd3a33f3a9fea7295d06696",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.15367922186851501,
+              0.28813260793685913,
+              -0.08196147531270981,
+              0.45161572098731995,
+              -0.6766538619995117,
+              -0.35353049635887146,
+              0.2968137562274933,
+              -0.10837527364492416
+            ]
+          },
+          {
+            "content_hash": "e8ad1c43e2f69120f71e164874042cf9513c9030408aae33c3830639868313a5",
+            "ctx_hash": "e529c65e959d692c23db21974e7478e014673c34bbbcf214e2df84bfa858b9b4",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.06407379359006882,
+              0.4176526367664337,
+              0.010363859124481678,
+              -0.4927237927913666,
+              0.5381584763526917,
+              0.1084592193365097,
+              0.5264187455177307,
+              0.009057240560650826
+            ]
+          }
+        ],
+        "doc_embeddings": [
+          {
+            "doc_id": "d_0",
+            "model": "fixture-hash-8",
+            "input_hash": "b2901765f14c4c44adcb15038a540701974119e2b549f9e45345d35495514477",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              0.21123406291007996,
+              -0.4369833767414093,
+              0.4733082354068756,
+              -0.21611326932907104,
+              0.19130924344062805,
+              -0.446937620639801,
+              0.043154116719961166,
+              -0.5054555535316467
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "model": "fixture-hash-8",
+            "input_hash": "0209237168c15783e14b07e326e3c18276414e0a3913f22183793b10d16b187d",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              -0.5028941631317139,
+              -0.3695230484008789,
+              -0.09279988706111908,
+              -0.1616375744342804,
+              0.38844016194343567,
+              -0.4795323610305786,
+              -0.35576799511909485,
+              0.26154112815856934
+            ]
+          },
+          {
+            "doc_id": "d_2",
+            "model": "fixture-hash-8",
+            "input_hash": "e4d5f3cd8964e67d33ea351f61eed1ab2861aa8066527a8cbeeaec174a32a64c",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              0.43741893768310547,
+              0.5023535490036011,
+              0.04074510931968689,
+              0.4446037709712982,
+              -0.3300531804561615,
+              -0.32481706142425537,
+              -0.13043688237667084,
+              0.35428503155708313
+            ]
+          },
+          {
+            "doc_id": "d_3",
+            "model": "fixture-hash-8",
+            "input_hash": "7d2f846e1f07caceb5fa4b34820e47df990071d9ea23c136d0242661db7b9ae9",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              -0.018211906775832176,
+              0.028676485642790794,
+              -0.6274829506874084,
+              0.4840626120567322,
+              0.34928691387176514,
+              -0.3416280448436737,
+              0.013308214023709297,
+              -0.36318913102149963
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "resolve-within-applies-before-truncation",
+      "notes": "§4 `within` (3.4): the constraint is applied BEFORE each ranker's cap of 200, not to the 200 it kept. crowd.md has 205 two-word paragraphs matching `alembic` (one says it twice and is the best hit; the other 204 are identical and tie — the outcome does not depend on their order); scope/still.md's one matching paragraph is nineteen words long, so bm25 ranks it after all of them: the 206th FTS hit of the repository. Unscoped (first step), the FTS pass keeps 200 hits, all of crowd.md: one document, `more: 199`, and scope/still.md is absent. Scoped to scope/still.md (second and third steps), its paragraph is FTS rank 1 of the documents in scope. A filter applied after truncation would return nothing. FTS-only: no vector is involved.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "crowd.md",
+                "source": "alembic alembic\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n\nalembic x\n"
+              },
+              {
+                "path": "scope/still.md",
+                "source": "The still was fitted with a copper alembic and sealed with clay before the long distillation began in earnest.\n"
+              },
+              {
+                "path": "ledger.md",
+                "source": "# Ledger\n\nCoal, sand and lime were delivered on the first of the month and weighed at the gate before unloading began.\n"
+              }
+            ]
+          }
+        },
+        {
+          "resolve_docs": {
+            "query": "alembic"
+          }
+        },
+        {
+          "resolve_docs": {
+            "query": "alembic",
+            "within": [
+              "scope/still.md"
+            ]
+          }
+        },
+        {
+          "resolve": {
+            "query": "alembic",
+            "within": [
+              "scope/still.md"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "crowd.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "bulk_rewrite": 1,
+                "inserted": 205
+              }
+            },
+            {
+              "path": "scope/still.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 1
+              }
+            },
+            {
+              "path": "ledger.md",
+              "echo": false,
+              "doc": "d_2",
+              "commit": "c_2",
+              "rev": "r_2",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            }
+          ],
+          {
+            "hits": [
+              {
+                "_id": "d_0",
+                "_path": "crowd.md",
+                "_title": null,
+                "best": {
+                  "_id": "b_0",
+                  "locator": "crowd.md#paragraph[0]",
+                  "preview": "alembic alembic",
+                  "evidence": {
+                    "rrf": 0.01639344262295082,
+                    "boosts": {},
+                    "fts_rank": 1
+                  }
+                },
+                "more": 199,
+                "by": "passage"
+              }
+            ]
+          },
+          {
+            "hits": [
+              {
+                "_id": "d_1",
+                "_path": "scope/still.md",
+                "_title": null,
+                "best": {
+                  "_id": "b_205",
+                  "locator": "scope/still.md#paragraph[0]",
+                  "preview": "The still was fitted with a copper alembic and sealed with clay…",
+                  "evidence": {
+                    "rrf": 0.01639344262295082,
+                    "boosts": {},
+                    "fts_rank": 1
+                  }
+                },
+                "more": 0,
+                "by": "passage"
+              }
+            ]
+          },
+          {
+            "hits": [
+              {
+                "_id": "b_205",
+                "locator": "scope/still.md#paragraph[0]",
+                "preview": "The still was fitted with a copper alembic and sealed with clay…",
+                "evidence": {
+                  "rrf": 0.01639344262295082,
+                  "boosts": {},
+                  "fts_rank": 1
+                }
+              }
+            ]
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_206",
+            "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+            "ctx": "Ledger · ledger.md · Ledger · heading"
+          },
+          {
+            "block_id": "b_207",
+            "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+            "ctx": "Ledger · ledger.md · Ledger · paragraph"
+          },
+          {
+            "block_id": "b_205",
+            "content_hash": "36ba44a56d083c7ab72a2f35ff7190fc389e9ec57c837f5c48c713366ab55ae0",
+            "ctx": "scope/still.md · scope/still.md ·  · paragraph"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_0",
+            "header": "crowd.md · crowd.md",
+            "input_hash": "73c3e484210e76636e373394f11f9aaae4c00ca532438cdff4fb5d41dd2e0050",
+            "method_if_embedded": "pooled",
+            "blocks": []
+          },
+          {
+            "doc_id": "d_2",
+            "header": "Ledger · ledger.md",
+            "input_hash": "7d2f846e1f07caceb5fa4b34820e47df990071d9ea23c136d0242661db7b9ae9",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+                "tokens": 2
+              },
+              {
+                "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+                "tokens": 26
+              }
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "header": "scope/still.md · scope/still.md",
+            "input_hash": "bed4470397c8b644b2ce081fd69697ac5d0234add44f4e401662430481247689",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "36ba44a56d083c7ab72a2f35ff7190fc389e9ec57c837f5c48c713366ab55ae0",
+                "tokens": 25
+              }
+            ]
+          }
+        ],
+        "embeddings": [],
+        "doc_embeddings": []
+      }
+    },
+    {
+      "name": "resolve-docs-evidence-tells-passage-from-document",
+      "notes": "§4 `resolve_docs` (3.4): one result, the three things a hit's evidence can say. kiln/log.md: `by: \"passage\"` and `best.evidence` has ranks of the block's own (`fts_rank`, `vector_rank`, its own `cosine`, no `vector_from`) — this passage itself matched. kiln/notes.md: `by: \"passage\"` and `best.evidence.vector_from: \"document\"` — the five-word paragraph matched the words and has no vector, so the `vector_rank`/`cosine` it carries are its document's (the same numbers as the hit's `document`). procedures/retire.md: `by: \"document\"` — the query vector is this note's document input (cosine 1, document rank 1; the hash embedder's only way to say \"this document is similar\"), no block of it holds the query's words, and its document-only score `1/61` is larger than its best block's `1/63`: `best` is the note's best-ranked passage, shown as its representative, and `document` is what ranked it. Every hit carries `document` (each has a document vector within the ranks); `by` says which score was the larger. `resolve` with the same query (the last step) ranks passages only: the same blocks, no document signal.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-26T10:00:00.000Z",
+            "items": [
+              {
+                "path": "procedures/retire.md",
+                "source": "# Retiring a furnace\n\nLet the brickwork cool for three days before the lining is broken out and carted away.\n"
+              },
+              {
+                "path": "kiln/log.md",
+                "source": "# Kiln log\n\nThe kiln was shut down safely on the third day after the glaze firing, once the pyrometer read below two hundred degrees and the damper had been closed.\n"
+              },
+              {
+                "path": "kiln/notes.md",
+                "source": "# Notes\n\nShut the kiln down safely.\n"
+              },
+              {
+                "path": "ledger.md",
+                "source": "# Ledger\n\nCoal, sand and lime were delivered on the first of the month and weighed at the gate before unloading began.\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        },
+        {
+          "resolve_docs": {
+            "query": "shut kiln down safely",
+            "semantic": "Retiring a furnace · procedures/retire.md\n# Retiring a furnace\n\nLet the brickwork cool for three days before the lining is broken out and carted away.\n"
+          }
+        },
+        {
+          "resolve": {
+            "query": "shut kiln down safely",
+            "semantic": "Retiring a furnace · procedures/retire.md\n# Retiring a furnace\n\nLet the brickwork cool for three days before the lining is broken out and carted away.\n"
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "procedures/retire.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "kiln/log.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "kiln/notes.md",
+              "echo": false,
+              "doc": "d_2",
+              "commit": "c_2",
+              "rev": "r_2",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "ledger.md",
+              "echo": false,
+              "doc": "d_3",
+              "commit": "c_3",
+              "rev": "r_3",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            }
+          ],
+          {
+            "embedded": 7,
+            "cached": 0,
+            "doc_embedded": 4,
+            "doc_cached": 0,
+            "doc_pooled": 0
+          },
+          {
+            "hits": [
+              {
+                "_id": "d_1",
+                "_path": "kiln/log.md",
+                "_title": "Kiln log",
+                "best": {
+                  "_id": "b_3",
+                  "locator": "kiln/log.md#paragraph[1]",
+                  "preview": "The kiln was shut down safely on the third day after the…",
+                  "evidence": {
+                    "rrf": 0.031754032258064516,
+                    "boosts": {
+                      "title": 1.25,
+                      "heading": 1.15,
+                      "path": 1.1
+                    },
+                    "fts_rank": 2,
+                    "vector_rank": 4,
+                    "cosine": -0.053898328695149496
+                  }
+                },
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 3,
+                  "cosine": -0.2555512069053365,
+                  "boosts": {
+                    "title": 1.25,
+                    "path": 1.1
+                  }
+                }
+              },
+              {
+                "_id": "d_2",
+                "_path": "kiln/notes.md",
+                "_title": "Notes",
+                "best": {
+                  "_id": "b_5",
+                  "locator": "kiln/notes.md#paragraph[1]",
+                  "preview": "Shut the kiln down safely.",
+                  "evidence": {
+                    "rrf": 0.032018442622950824,
+                    "boosts": {
+                      "path": 1.1
+                    },
+                    "fts_rank": 1,
+                    "vector_rank": 4,
+                    "cosine": -0.5009686720656596,
+                    "vector_from": "document"
+                  }
+                },
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 4,
+                  "cosine": -0.5009686720656596,
+                  "boosts": {
+                    "path": 1.1
+                  }
+                }
+              },
+              {
+                "_id": "d_0",
+                "_path": "procedures/retire.md",
+                "_title": "Retiring a furnace",
+                "best": {
+                  "_id": "b_0",
+                  "locator": "procedures/retire.md#heading[0]",
+                  "preview": "Retiring a furnace",
+                  "evidence": {
+                    "rrf": 0.015873015873015872,
+                    "boosts": {},
+                    "vector_rank": 3,
+                    "cosine": -0.041388499676997
+                  }
+                },
+                "more": 1,
+                "by": "document",
+                "document": {
+                  "rank": 1,
+                  "cosine": 1.0000000000000002,
+                  "boosts": {}
+                }
+              },
+              {
+                "_id": "d_3",
+                "_path": "ledger.md",
+                "_title": "Ledger",
+                "best": {
+                  "_id": "b_6",
+                  "locator": "ledger.md#heading[0]",
+                  "preview": "Ledger",
+                  "evidence": {
+                    "rrf": 0.01639344262295082,
+                    "boosts": {},
+                    "vector_rank": 1,
+                    "cosine": 0.421939417967769
+                  }
+                },
+                "more": 1,
+                "by": "passage",
+                "document": {
+                  "rank": 2,
+                  "cosine": -0.07649711518390692,
+                  "boosts": {}
+                }
+              }
+            ]
+          },
+          {
+            "hits": [
+              {
+                "_id": "b_3",
+                "locator": "kiln/log.md#paragraph[1]",
+                "preview": "The kiln was shut down safely on the third day after the…",
+                "evidence": {
+                  "rrf": 0.031754032258064516,
+                  "boosts": {
+                    "title": 1.25,
+                    "heading": 1.15,
+                    "path": 1.1
+                  },
+                  "fts_rank": 2,
+                  "vector_rank": 4,
+                  "cosine": -0.053898328695149496
+                }
+              },
+              {
+                "_id": "b_5",
+                "locator": "kiln/notes.md#paragraph[1]",
+                "preview": "Shut the kiln down safely.",
+                "evidence": {
+                  "rrf": 0.032018442622950824,
+                  "boosts": {
+                    "path": 1.1
+                  },
+                  "fts_rank": 1,
+                  "vector_rank": 4,
+                  "cosine": -0.5009686720656596,
+                  "vector_from": "document"
+                }
+              },
+              {
+                "_id": "b_2",
+                "locator": "kiln/log.md#heading[0]",
+                "preview": "Kiln log",
+                "evidence": {
+                  "rrf": 0.014925373134328358,
+                  "boosts": {
+                    "title": 1.25,
+                    "heading": 1.15,
+                    "path": 1.1
+                  },
+                  "vector_rank": 7,
+                  "cosine": -0.6219792687751787
+                }
+              },
+              {
+                "_id": "b_4",
+                "locator": "kiln/notes.md#heading[0]",
+                "preview": "Notes",
+                "evidence": {
+                  "rrf": 0.015384615384615385,
+                  "boosts": {
+                    "path": 1.1
+                  },
+                  "vector_rank": 5,
+                  "cosine": -0.3223543984983504
+                }
+              },
+              {
+                "_id": "b_6",
+                "locator": "ledger.md#heading[0]",
+                "preview": "Ledger",
+                "evidence": {
+                  "rrf": 0.01639344262295082,
+                  "boosts": {},
+                  "vector_rank": 1,
+                  "cosine": 0.421939417967769
+                }
+              },
+              {
+                "_id": "b_7",
+                "locator": "ledger.md#paragraph[1]",
+                "preview": "Coal, sand and lime were delivered on the first of the month…",
+                "evidence": {
+                  "rrf": 0.016129032258064516,
+                  "boosts": {},
+                  "vector_rank": 2,
+                  "cosine": 0.0771910940338218
+                }
+              },
+              {
+                "_id": "b_0",
+                "locator": "procedures/retire.md#heading[0]",
+                "preview": "Retiring a furnace",
+                "evidence": {
+                  "rrf": 0.015873015873015872,
+                  "boosts": {},
+                  "vector_rank": 3,
+                  "cosine": -0.041388499676997
+                }
+              },
+              {
+                "_id": "b_1",
+                "locator": "procedures/retire.md#paragraph[1]",
+                "preview": "Let the brickwork cool for three days before the lining is broken…",
+                "evidence": {
+                  "rrf": 0.015151515151515152,
+                  "boosts": {},
+                  "vector_rank": 6,
+                  "cosine": -0.37203463709751206
+                }
+              }
+            ]
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_2",
+            "content_hash": "6163f0dcafa234419de0ba7e839eeaf335a852f4809c0a5b1cae426f66546108",
+            "ctx": "Kiln log · kiln/log.md · Kiln log · heading"
+          },
+          {
+            "block_id": "b_3",
+            "content_hash": "b5d8155fb2f9ff1375a78d800270a82ddec166ffcd55beffde8f7631efcafc93",
+            "ctx": "Kiln log · kiln/log.md · Kiln log · paragraph"
+          },
+          {
+            "block_id": "b_4",
+            "content_hash": "360aa5ebfa18efd19f60eb2432c11d53e21586ff3a392ca246980970de15f0c4",
+            "ctx": "Notes · kiln/notes.md · Notes · heading"
+          },
+          {
+            "block_id": "b_6",
+            "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+            "ctx": "Ledger · ledger.md · Ledger · heading"
+          },
+          {
+            "block_id": "b_7",
+            "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+            "ctx": "Ledger · ledger.md · Ledger · paragraph"
+          },
+          {
+            "block_id": "b_0",
+            "content_hash": "46f2f42e39547ee85a6ed75d65eaf9c496dfef552abef2273dc259af09237d9c",
+            "ctx": "Retiring a furnace · procedures/retire.md · Retiring a furnace · heading"
+          },
+          {
+            "block_id": "b_1",
+            "content_hash": "4c7fa637472fa8ee0c090441ea6a991a418382d39bc126cfd9563c349f2ce69e",
+            "ctx": "Retiring a furnace · procedures/retire.md · Retiring a furnace · paragraph"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_1",
+            "header": "Kiln log · kiln/log.md",
+            "input_hash": "4f2240301323298ba0da38aa4291bcc81b74a2579b6df41faa9b95cadcfd44c4",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "6163f0dcafa234419de0ba7e839eeaf335a852f4809c0a5b1cae426f66546108",
+                "tokens": 3
+              },
+              {
+                "content_hash": "b5d8155fb2f9ff1375a78d800270a82ddec166ffcd55beffde8f7631efcafc93",
+                "tokens": 37
+              }
+            ]
+          },
+          {
+            "doc_id": "d_2",
+            "header": "Notes · kiln/notes.md",
+            "input_hash": "b119499dd725fb5c638f2e991b194e536764ca0cda914863187d2aff8d82b02e",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "360aa5ebfa18efd19f60eb2432c11d53e21586ff3a392ca246980970de15f0c4",
+                "tokens": 2
+              }
+            ]
+          },
+          {
+            "doc_id": "d_3",
+            "header": "Ledger · ledger.md",
+            "input_hash": "7d2f846e1f07caceb5fa4b34820e47df990071d9ea23c136d0242661db7b9ae9",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+                "tokens": 2
+              },
+              {
+                "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+                "tokens": 26
+              }
+            ]
+          },
+          {
+            "doc_id": "d_0",
+            "header": "Retiring a furnace · procedures/retire.md",
+            "input_hash": "e8bcf927444816f173ffe562a3ff29406345f6fcc30cedb7da2365c3994a2d7a",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "46f2f42e39547ee85a6ed75d65eaf9c496dfef552abef2273dc259af09237d9c",
+                "tokens": 4
+              },
+              {
+                "content_hash": "4c7fa637472fa8ee0c090441ea6a991a418382d39bc126cfd9563c349f2ce69e",
+                "tokens": 21
+              }
+            ]
+          }
+        ],
+        "embeddings": [
+          {
+            "content_hash": "360aa5ebfa18efd19f60eb2432c11d53e21586ff3a392ca246980970de15f0c4",
+            "ctx_hash": "5ea06f61b860162ef16f67ab7b7aa105a65972dabdcde16c18c49bb572fe9af9",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.42660555243492126,
+              0.13534457981586456,
+              -0.06353699415922165,
+              0.4456891119480133,
+              -0.3108328580856323,
+              -0.45914527773857117,
+              0.498630166053772,
+              -0.20236188173294067
+            ]
+          },
+          {
+            "content_hash": "46f2f42e39547ee85a6ed75d65eaf9c496dfef552abef2273dc259af09237d9c",
+            "ctx_hash": "89dc7fb2a981a0d79b3c1d9fd91be6a6caa29ce5a58034ba53ca7a38d0054428",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.07740482687950134,
+              -0.018726451322436333,
+              -0.29807621240615845,
+              0.14588457345962524,
+              0.5444301962852478,
+              -0.5689877271652222,
+              0.33427420258522034,
+              -0.38940417766571045
+            ]
+          },
+          {
+            "content_hash": "4c7fa637472fa8ee0c090441ea6a991a418382d39bc126cfd9563c349f2ce69e",
+            "ctx_hash": "2bef2fd66da4fbd840b3643ec54977d363cba35bbfbf4d291f8059da48452cad",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.5142707228660583,
+              -0.5464916229248047,
+              -0.26680800318717957,
+              0.16591107845306396,
+              0.2609926164150238,
+              -0.12451282143592834,
+              0.1046133041381836,
+              -0.49355342984199524
+            ]
+          },
+          {
+            "content_hash": "6163f0dcafa234419de0ba7e839eeaf335a852f4809c0a5b1cae426f66546108",
+            "ctx_hash": "a411868313473e64ac4ca4b870f78ebc94538d5236ebc8d65846df94bce18c1c",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.22952769696712494,
+              -0.4828425645828247,
+              -0.36689871549606323,
+              0.21297840774059296,
+              0.2771414816379547,
+              -0.15671473741531372,
+              0.1618296205997467,
+              0.637691080570221
+            ]
+          },
+          {
+            "content_hash": "7a074218f935faa9e05fa0ee193b96e625bf9a88656893af9ce40162e9613a88",
+            "ctx_hash": "a4cebefd50a0fcc2e7885a11140e5a4be91ca23aedab6ed71a0067899b6986fe",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.41105422377586365,
+              -0.1348143368959427,
+              -0.6341660618782043,
+              -0.08123108744621277,
+              0.12291417270898819,
+              0.41710183024406433,
+              -0.45577195286750793,
+              -0.08534953743219376
+            ]
+          },
+          {
+            "content_hash": "8c954ded63ba039cfdeb901d054e300ceb9314e4a16cd1d7a5e413c0d59c1e87",
+            "ctx_hash": "33bd41326f39f15ec22186f8156f29728d50274aa22d80aa20296c87b139e447",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.42819082736968994,
+              0.46805959939956665,
+              0.4702581465244293,
+              -0.3940913677215576,
+              -0.028853949159383774,
+              0.2425546646118164,
+              -0.07247055321931839,
+              0.3952275216579437
+            ]
+          },
+          {
+            "content_hash": "b5d8155fb2f9ff1375a78d800270a82ddec166ffcd55beffde8f7631efcafc93",
+            "ctx_hash": "030a430e17d1cdfb39525c4fd23e07fdcdf953a4b1c81bd95ebdc8adddefe2c0",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.023839842528104782,
+              0.19073385000228882,
+              0.3418455123901367,
+              0.2831907272338867,
+              -0.8543491959571838,
+              -0.09262315183877945,
+              0.07336382567882538,
+              -0.14873825013637543
+            ]
+          }
+        ],
+        "doc_embeddings": [
+          {
+            "doc_id": "d_0",
+            "model": "fixture-hash-8",
+            "input_hash": "e8bcf927444816f173ffe562a3ff29406345f6fcc30cedb7da2365c3994a2d7a",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              0.42939493060112,
+              0.4967048168182373,
+              -0.24482516944408417,
+              -0.4307081401348114,
+              -0.04920525476336479,
+              0.4156542718410492,
+              0.1475837379693985,
+              -0.35564708709716797
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "model": "fixture-hash-8",
+            "input_hash": "4f2240301323298ba0da38aa4291bcc81b74a2579b6df41faa9b95cadcfd44c4",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              -0.24611328542232513,
+              -0.3213864266872406,
+              -0.5482879281044006,
+              -0.43543726205825806,
+              0.16546911001205444,
+              -0.35927876830101013,
+              -0.3094049096107483,
+              0.3061389923095703
+            ]
+          },
+          {
+            "doc_id": "d_2",
+            "model": "fixture-hash-8",
+            "input_hash": "b119499dd725fb5c638f2e991b194e536764ca0cda914863187d2aff8d82b02e",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              0.2234937846660614,
+              -0.24755099415779114,
+              0.39667725563049316,
+              0.561521589756012,
+              -0.12945197522640228,
+              -0.3705219328403473,
+              -0.45928290486335754,
+              -0.22610753774642944
+            ]
+          },
+          {
+            "doc_id": "d_3",
+            "model": "fixture-hash-8",
+            "input_hash": "7d2f846e1f07caceb5fa4b34820e47df990071d9ea23c136d0242661db7b9ae9",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              -0.018211906775832176,
+              0.028676485642790794,
+              -0.6274829506874084,
+              0.4840626120567322,
+              0.34928691387176514,
+              -0.3416280448436737,
+              0.013308214023709297,
+              -0.36318913102149963
             ]
           }
         ]

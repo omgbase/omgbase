@@ -279,8 +279,20 @@ The MCP tool rendering `resolve` (below) is `blocks_resolve` (surface 3.0; the
 tool was named `resolve` before) — `resolve` stays this layer's name; the
 tool rendering `resolve_docs` is `docs_resolve` (surface 6.19).
 
-`hybrid(repo, text?, vector?, terms?, limit = 50)`:
+`hybrid(repo, text?, vector?, terms?, limit = 50, within?)`:
 
+0. **Scope** (3.4): `within`, when given, is a set of documents — the
+   documents in scope. Each of the three rankers of step 1 then takes its
+   top 200 **among the blocks and documents of those documents**: the
+   constraint is applied before a ranker truncates, never to the 200 it
+   kept, so a document in scope is found however many better-ranked hits
+   lie outside it (`rank::resolve-within-applies-before-truncation`). A
+   document outside the scope is no candidate of anything; an empty scope
+   gives no hits. The scores are not rescaled: an FTS hit keeps its bm25 (a
+   row's score does not depend on the scope) and a vector its cosine; only
+   the ranks are those of the scope. Absent, the scope is the repository.
+   The layer takes a set of documents and no filter language; the surface
+   computes the set from an OQX predicate (`spec/surface` §4 "Scope").
 1. FTS ranks: `text_search(text, limit 200)`, rank = 1-based position of the
    first occurrence of each `block_id`. Vector ranks: `vector_search(…, limit
    200)`, rank likewise (first occurrence), remembering each cosine.
@@ -331,7 +343,8 @@ tool rendering `resolve_docs` is `docs_resolve` (surface 6.19).
    (`blocks_resolve`) the evidence keys are camel-cased: `{ rrf, boosts,
    ftsRank?, vectorRank?, cosine?, vectorFrom? }`, in that order.
 
-`resolve(repo, query, vector?, limit = 10)` is `hybrid` reshaped: `{ _id
+`resolve(repo, query, vector?, limit = 10, within?)` is `hybrid` reshaped
+(`text = query`, the same `vector` and `within`): `{ _id
 (the block), locator = path + "#" + type + "[" + ordinal + "]", preview = the
 first 12 whitespace-separated words of the text (+ "…" when cut), evidence }`
 (3.0 — `_id` is the block row's engine name, `spec/surface` §1.2; `id`
@@ -343,26 +356,86 @@ the layer's names, which do not move with the surface's.
 `ordinal` is the sibling ordinal, so a nested block's locator is ambiguous
 (§8).
 
-`resolve_docs(repo, query, vector?, limit = 10)` (3.2) is `hybrid` grouped by
-document — `resolve` ranks passages, so one document with several
-moderately matching blocks takes most of the result slots; this ranks
-documents. Run `hybrid` exactly as `resolve` does (`text = query`, the same
-`vector`, every rule above) over the **whole candidate set**: no `limit` on
-the hybrid pass, so every candidate of step 2 is scored and sorted. Walk the
-sorted hits and group them by `doc_id`: a document's **best** block is its
-first hit — so a document's score is its best passage's score, and the
-documents come out ordered by that score descending, ties by the best
-block's `block_id` bytewise (the hybrid tie rule) — and its **more** is the
-number of its other hits in the candidate set. Take the first `limit`
-documents (`limit` counts documents). A hit is `{ _id (the document), _path
-(the document's path), _title, layer?, best, more }`: `_title` the document's
-computed `_title` (`spec/properties` §3.3; `null` when it has none — the
-frontmatter `title` is not substituted), `layer` the merged `layer`
-property's value as typed, **absent** when the document has none (or it is
-`null`), `best` the best block as a `resolve` hit `{ _id, locator, preview,
-evidence }` (above). `_id`, `_path` and `_title` are the document row's
-engine names (`spec/surface` §1.2); `layer` is an authored key and keeps its
-bare name; `best` and `more` name roles.
+`resolve_docs(repo, query, vector?, limit = 10, within?)` (3.2; documents
+first-class since 3.4) ranks **documents** — `resolve` ranks passages, so
+one document with several moderately matching blocks takes most of the
+result slots, and a document none of whose blocks is a candidate cannot be
+found at all. Run `hybrid` exactly as `resolve` does (`text = query`, the
+same `vector` and `within`, every rule above) over the **whole candidate
+set**: no `limit` on the hybrid pass, so every candidate of step 2 is scored
+and sorted.
+
+- **Candidates** are the documents owning a hybrid candidate block **and**
+  the documents of the document ranks (step 1: `doc_vector_search`, limit
+  200, within the scope). Through 3.3 the document ranks only rescored
+  blocks; a short note whose blocks match neither ranker — no single block
+  holds every query term, its body has no vector or a poorly ranked one —
+  was absent however near its document vector was to the query.
+- **A document's score** is the **larger** of two:
+  1. its **passage score** — the `hybrid` score of its best block: walk the
+     sorted hits and group them by `doc_id`; a document's best block is its
+     first hit. None when it owns no candidate block;
+  2. its **document-only score** — `1 / (60 + doc_rank)` × the
+     **document-level boosts** of step 4, multiplied in step 5's order:
+     `title`, `path`, `layer` (not `heading`, not `exact`: those are facts
+     of a block). None when it is not in the document ranks.
+
+  The maximum, **never the sum**: a block with no vector of its own already
+  takes its document's rank as its vector term (step 2), and the document
+  rank and that borrowed term are one vector — adding the document-only
+  score to such a passage would count it twice
+  (`rank::resolve-docs-max-of-passage-and-document-not-sum`). It is not a
+  sum over passages either: a document with many moderately matching blocks
+  scores as its best one. On a tie the passage score is the one reported.
+- **Order**: score descending, then the document `_id` bytewise. Take the
+  first `limit` documents (`limit` counts documents).
+- A **hit** is `{ _id (the document), _path (the document's path), _title,
+  layer?, best, more, by, document? }`:
+  - `_title` the document's computed `_title` (`spec/properties` §3.3;
+    `null` when it has none — the frontmatter `title` is not substituted),
+    `layer` the merged `layer` property's value as typed, **absent** when
+    the document has none (or it is `null`);
+  - `best` a passage of the document as a `resolve` hit `{ _id, locator,
+    preview, evidence }` (above). When the document owns a candidate block
+    it is its best block, with that block's evidence. When the document
+    entered **only through its vector**, `best` is a **representative
+    passage**: its block with the highest own-vector cosine to the query
+    (ties by `block_id`) when any of its blocks has a vector; else its first
+    non-heading leaf whose text has a token, in document order (a
+    depth-first walk, siblings by `order_key`); else its first block. A
+    representative passage earned nothing in the fusion, and its evidence
+    says so: `{ rrf: 0, boosts: {} }`, plus its own `cosine` when it has a
+    vector — no rank, no `vector_from`. A document with no live block has
+    no passage to show and is not a hit;
+  - `more` the number of the document's other hits in the block candidate
+    set (0 for a document that entered only through its vector);
+  - `by` — which score ranked the document: `"passage"` (the passage score;
+    `best.evidence` explains it) or `"document"` (the document-only score;
+    `document` explains it, and `best` is then the passage shown for it,
+    not the reason it ranked);
+  - `document` — `{ rank, cosine, boosts }`, the document's signal in the
+    document ranks and the boosts of its document-only score (applied keys
+    only, among `title`, `path`, `layer`); present whenever the document is
+    in the ranks, whichever score won, and absent otherwise (always absent
+    without a query vector).
+
+  So a reader tells three things apart
+  (`rank::resolve-docs-evidence-tells-passage-from-document`): *this
+  passage itself is similar* — `by: "passage"`, `best.evidence` has a
+  `vector_rank` and no `vector_from`; *this passage matched the words and
+  borrowed its document's similarity* — `by: "passage"`,
+  `best.evidence.vector_from: "document"`; *the document is similar and
+  this is merely its representative passage* — `by: "document"`.
+- `_id`, `_path` and `_title` are the document row's engine names
+  (`spec/surface` §1.2); `layer` is an authored key and keeps its bare
+  name; `best`, `more`, `by` and `document` name roles, and so do the
+  members of `document` (they are the same words on the wire).
+
+`resolve` has **no** document-only candidates: it returns passages, and a
+document none of whose blocks is a candidate has no passage that earned a
+place — showing a representative one there would put an unranked block
+among ranked ones. What finds a short note at block level is §2.1's floor
+(its body has a vector of its own since 3.3) and step 2's fallback.
 
 ## 5. The provider protocol
 
@@ -423,11 +496,18 @@ ordering, fusion) and is exactly reproducible.
     → `hybrid` hits with evidence (`boosts` holds only the applied keys) —
     the vector and hybrid hits under the layer's internal names
     (`block_id`, `doc_id`, `path`, `cosine`), which no tool returns;
-    for `{ "resolve": { query, semantic?, limit? } }` → `{ hits: [{ _id,
-    locator, preview, evidence }] }` (3.0); for `{ "resolve_docs": { query,
-    semantic?, limit? } }` → `{ hits: [{ _id, _path, _title, layer?, best: {
-    _id, locator, preview, evidence }, more }] }` (3.2), `_path` and the
-    locator in the storage form like every layer path.
+    for `{ "resolve": { query, semantic?, limit?, within? } }` → `{ hits: [{
+    _id, locator, preview, evidence }] }` (3.0); for `{ "resolve_docs": {
+    query, semantic?, limit?, within? } }` → `{ hits: [{ _id, _path, _title,
+    layer?, best: { _id, locator, preview, evidence }, more, by, document?:
+    { rank, cosine, boosts } }] }` (3.2; `by`/`document` 3.4), `_path` and
+    the locator in the storage form like every layer path. `within` (3.4)
+    is §4's scope as a list of document **paths** (each must name a live
+    document; `[]` is the empty scope); `semantic` is the phrase embedded as
+    the query vector, independently of `query` — the hash embedder can only
+    express identity, so a case that needs "this block (or document) is the
+    nearest" passes that block's (or document's) own embedding input as the
+    phrase and gets cosine 1.
   - `embed_tasks`: every embeddable block's `{ block_id, content_hash, ctx }`
     in `(path, ordinal, block_id bytewise)` order (nested blocks share
     ordinals with top-level ones; leaves only since 1.2); `doc_tasks`: every document's `{ doc_id,
@@ -452,7 +532,10 @@ pooling math, foreign-model isolation), `rank.json` (vector ordering and
 ties, hybrid fusion, the document-vector fallback and where it does not
 apply, each boost incl. the computed title and `exact`, resolve locators,
 and `resolve_docs`: best-passage scoring, grouping, `more`, `limit` counting
-documents, the vector leg's candidates).
+documents, the vector leg's candidates, a document found through its vector
+alone and its representative passage, the maximum of the two scores, the
+evidence that tells them apart, and `within`: a scope that excludes a
+stronger match and that applies before truncation).
 
 **The four compositions** (`spec/store` §9.6; modular-core Phase 5a). The
 history module plays no part in this suite (no step reaches a history table;
@@ -460,8 +543,8 @@ history module plays no part in this suite (no step reaches a history table;
 (`OMGBASE_CAPABILITIES=core|history`): the pure cases (`sanitize`, `cosine`)
 run unchanged; an observation script with a `drain`, a `resolve`, a
 `resolve_docs` or a `search`
-carrying `semantic` needs the provider and is skipped (54 of the reference's
-69 scripts); the text-only scripts run and are compared with the four
+carrying `semantic` needs the provider and is skipped (60 of the reference's
+75 scripts); the text-only scripts run and are compared with the four
 semantic projections — `embed_tasks`, `doc_tasks`, `embeddings`,
 `doc_embeddings` — EMPTIED on both sides (no vector table exists; the runner
 computes none of them). The runner prints `[search spec] composition=<name>:
@@ -597,9 +680,60 @@ provider. **Allowlist (Rust).** `crates/omgbase-search/tests/spec-passing.txt`
   ordered by id (the join is by content hash, one hit per live block).
 - **Pinned — `layer` boost only records non-1.0 values**, so `proposed` and
   unknown layers leave `boosts.layer` absent.
+- **Fixed (3.4) — a document was a candidate only through its blocks.**
+  `resolve_docs` grouped the block candidates, and the document ranks could
+  only rescore a block that was already one. A document whose `semantic()`
+  score was the highest of the repository for a descriptive query was absent
+  from `resolve_docs` for the same query when no block of it held every
+  query term and none was among the 200 nearest block vectors. The document
+  ranks now add candidates, scored `1 / (60 + doc_rank)` × the document
+  boosts, and a document takes the larger of that and its best passage
+  (§4; `rank::resolve-docs-document-vector-only-candidate`,
+  `rank::resolve-docs-short-document-by-description`).
+- **Pinned — with a query vector `resolve_docs` rarely returns fewer than
+  `limit` documents.** Every document among the 200 nearest document vectors
+  is a candidate, as every block among the 200 nearest block vectors always
+  was for `resolve`: the result is a ranking, not a filter, and its tail is
+  documents that are merely the least far. `by` and the evidence say why
+  each is there; a caller that wants a cut-off reads `document.cosine`.
+- **Pinned — a document with no live block is never a `resolve_docs` hit**,
+  even when its document vector is the nearest: a hit carries a passage
+  (`best`), and there is none to show. Recorded for a decision.
+- **Pinned — the hash embedder cannot express a paraphrase.** Its vectors
+  are a function of the exact string, so two inputs are either identical
+  (cosine 1) or unrelated. The cases that stand for "a real model would
+  find this near" pass the block's or document's own embedding input as the
+  `semantic` phrase; what they pin is the candidate set, the arithmetic and
+  the evidence, not the quality of any model.
 
 ## Decisions
 
+- 2026-12-17, search 3.4: two changes to §4, no stored shape. (1)
+  **Documents are first-class candidates of `resolve_docs`**: the document
+  ranks add candidates, a document's score is the larger of its best
+  passage's fused score and a document-only score `1 / (60 + doc_rank)` ×
+  the title, path and layer boosts, and the hit says which won (`by`) and
+  carries the document's signal (`document { rank, cosine, boosts }`). The
+  maximum rather than the sum because a block with no vector of its own
+  already borrows the document's rank (3.1): the two are one vector and a
+  sum would count it twice; and never a sum over passages, so many moderate
+  passages still earn a document nothing over its best one. `best` for a
+  document that entered only through its vector is a representative passage
+  whose evidence says it earned nothing (`rrf: 0`). The tie rule between
+  documents is the document `_id` (it was the best block's id; no fixture
+  moved). `resolve` is unchanged and gets no document-only candidates: it
+  returns passages, and a block that no ranker listed has no place among
+  ranked ones. (2) **`within`**: `hybrid`, `resolve` and `resolve_docs` take
+  a set of documents and every ranker takes its top 200 among them — the
+  scope is applied before truncation. The layer takes the set, not a
+  predicate: evaluating one is the surface's (`spec/surface` §4 "Scope"),
+  with the query language it already has. Names: `by`, `document` and its
+  `rank`/`cosine`/`boosts` are role names, single words that read the same
+  in this layer's snake case and the wire's camel case; `within` is the
+  layer's word for the scope (the surface argument is `where`, since there
+  it is a predicate). Fixtures: six new `rank.json` cases; the four
+  existing `resolve_docs` cases gained `by` (and `document` where the query
+  has a vector), no hit changed place.
 - 2026-12-17, search 3.3: the non-heading token floor is **8** (24 before);
   headings stay at one token (§2.1). A short note's one-sentence body — a
   definition, a decision, a rule — is 8 to 23 tokens and had no vector, so

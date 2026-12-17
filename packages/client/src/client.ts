@@ -159,7 +159,14 @@ export interface ResolveHit {
   evidence: unknown;
 }
 
-/** A `docs_resolve` hit (surface 6.19): one document, its best block as a `blocks_resolve` hit, and how many other blocks of it matched. `layer` is absent when the document has none. */
+/**
+ * A `docs_resolve` hit (surface 6.19; `by`/`document` 6.21): one document, a
+ * passage of it as a `blocks_resolve` hit, and how many other blocks of it
+ * matched. `layer` is absent when the document has none. `by` says which score
+ * ranked it: `"passage"` — `best` itself matched — or `"document"` — the
+ * document's vector did, and `best` only represents it. `document` is its
+ * signal in the document-vector ranking, present whenever it has one.
+ */
 export interface ResolveDocHit {
   _id: string;
   _path: string;
@@ -167,6 +174,8 @@ export interface ResolveDocHit {
   layer?: unknown;
   best: ResolveHit;
   more: number;
+  by: "passage" | "document";
+  document?: { rank: number; cosine: number; boosts: Record<string, number> };
 }
 
 export interface Revision {
@@ -646,14 +655,14 @@ export class OmgClient {
     });
   }
 
-  /** "The id of the thing I mean": a title or term ranked to blocks. The body is the bare array of hits. */
-  blocksResolve(query: string, opts: { limit?: number; repo?: RepoArg } = {}): Promise<ResolveHit[]> {
-    return this.call<ResolveHit[]>("blocks_resolve", { query, limit: opts.limit, repo: opts.repo });
+  /** "The id of the thing I mean": a title or term ranked to blocks. `where` (surface 6.21) is an OQX predicate over the document — as the body of `docs { where … }` — that scopes the search. The body is the bare array of hits. */
+  blocksResolve(query: string, opts: { limit?: number; where?: string; repo?: RepoArg } = {}): Promise<ResolveHit[]> {
+    return this.call<ResolveHit[]>("blocks_resolve", { query, limit: opts.limit, where: opts.where, repo: opts.repo });
   }
 
-  /** "Which notes are about X": the same ranking, one hit per document (its best passage first). `limit` counts documents. The body is the bare array of hits. */
-  docsResolve(query: string, opts: { limit?: number; repo?: RepoArg } = {}): Promise<ResolveDocHit[]> {
-    return this.call<ResolveDocHit[]>("docs_resolve", { query, limit: opts.limit, repo: opts.repo });
+  /** "Which notes are about X": one hit per document, found through its blocks or its document vector (`by` says which). `limit` counts documents; `where` as for `blocksResolve`. The body is the bare array of hits. */
+  docsResolve(query: string, opts: { limit?: number; where?: string; repo?: RepoArg } = {}): Promise<ResolveDocHit[]> {
+    return this.call<ResolveDocHit[]>("docs_resolve", { query, limit: opts.limit, where: opts.where, repo: opts.repo });
   }
 
   changesSince(opts: ChangesSinceOptions = {}): Promise<ChangesSinceResult> {

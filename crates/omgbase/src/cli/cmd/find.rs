@@ -1,6 +1,8 @@
 //! `find` (§6): `blocks_resolve` — ranked `{ _id, locator, preview, evidence }`
 //! (`spec/surface` §4, 5.0); `--docs` (5.8) is `docs_resolve` — one hit per
-//! document `{ _id, _path, _title, layer?, best, more }` (`spec/surface` 6.19).
+//! document `{ _id, _path, _title, layer?, best, more, by, document? }`
+//! (`spec/surface` 6.19, 6.21); `--where <predicate>` (5.10) is the tools'
+//! `where`: an OQX predicate over the document that scopes the search.
 
 use serde_json::{Value as Json, json};
 
@@ -23,6 +25,7 @@ pub fn find(cli: &mut Cli, args: &[String]) -> Result<i32> {
             Opt::flag_short("verbose", 'v'),
             Opt::flag("no-semantic"),
             Opt::flag("docs"),
+            Opt::value("where"),
         ],
     )?;
     let text = a.positionals.join(" ").trim().to_owned();
@@ -45,7 +48,10 @@ pub fn find(cli: &mut Cli, args: &[String]) -> Result<i32> {
         } else {
             "blocks_resolve"
         },
-        json!({ "query": text, "limit": limit }),
+        match a.value("where") {
+            Some(predicate) => json!({ "query": text, "limit": limit, "where": predicate }),
+            None => json!({ "query": text, "limit": limit }),
+        },
         semantic,
     )?;
     let items: Vec<Json> = hits.as_array().cloned().unwrap_or_default();
@@ -81,11 +87,18 @@ pub fn find(cli: &mut Cli, args: &[String]) -> Result<i32> {
                 str_of(best, "preview")
             ));
             if a.flag("verbose") {
+                // The passage's evidence, then which score ranked the
+                // document and its document signal when it has one (5.10).
+                let document = h
+                    .get("document")
+                    .map(|d| format!("  {}", js_json(d)))
+                    .unwrap_or_default();
                 cli.io.err(&style.dim(&format!(
-                    "    {}  {}  {}",
+                    "    {}  {}  {}  by {}{document}",
                     str_of(best, "_id"),
                     str_of(best, "locator"),
-                    js_json(best.get("evidence").unwrap_or(&Json::Null))
+                    js_json(best.get("evidence").unwrap_or(&Json::Null)),
+                    str_of(h, "by")
                 )));
             }
         }

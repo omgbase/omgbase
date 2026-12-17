@@ -3,7 +3,7 @@ import type { SemanticBlockRow, SemanticDrainOptions, SemanticFreshness, Semanti
 import type { EmbeddingWorker } from "../../semantic/embeddings.js";
 import { anyEmbedded, blockVectorRow, docVectorRow } from "../../semantic/cache.js";
 import { buildDocEmbedTasks, buildEmbedTasks, makeBlockContextResolver, staleEmbedCount, type BlockContextResolver } from "../../semantic/tasks.js";
-import { docVectorSearch, vectorSearch, type DocVectorHit, type VectorHit } from "../../semantic/vector.js";
+import { docVectorSearch, vectorSearch, type DocVectorHit, type VectorHit, type VectorSearchOptions } from "../../semantic/vector.js";
 import { cosineBytes } from "../../semantic/vec.js";
 import { drainRepo, freshness, type DrainResult, type SemanticIndexIdentity } from "../../semantic/indexer.js";
 import { vectorSizeAdvice } from "../../semantic/advice.js";
@@ -82,11 +82,11 @@ export class SemanticProviderImpl implements SemanticProvider {
     return staleEmbedCount(this.store, repoId, model);
   }
 
-  vectorSearch(repoId: string, model: string, queryVec: Float32Array, opts: { limit?: number } = {}): VectorHit[] {
+  vectorSearch(repoId: string, model: string, queryVec: Float32Array, opts: VectorSearchOptions = {}): VectorHit[] {
     return vectorSearch(this.store, repoId, model, queryVec, opts);
   }
 
-  docVectorSearch(repoId: string, model: string, queryVec: Float32Array, opts: { limit?: number } = {}): DocVectorHit[] {
+  docVectorSearch(repoId: string, model: string, queryVec: Float32Array, opts: VectorSearchOptions = {}): DocVectorHit[] {
     return docVectorSearch(this.store, repoId, model, queryVec, opts);
   }
 

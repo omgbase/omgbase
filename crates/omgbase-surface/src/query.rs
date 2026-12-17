@@ -1074,6 +1074,154 @@ pub fn query_ast(
     )
 }
 
+// ---- the `where` scope of the resolve tools (§4 "Scope", 6.21) -------------------------------
+
+/// The block a `where` predicate is the body of.
+const SCOPE_PREFIX: &str = "docs { where ";
+
+/// A parse error's `(at offset N)` counts into the wrapped block; re-base it
+/// onto the predicate the caller wrote (clamped to its end, in code points).
+fn rebase_offset(message: &str, predicate: &str) -> String {
+    const OPEN: &str = "(at offset ";
+    let Some(at) = message.find(OPEN) else {
+        return message.to_owned();
+    };
+    let digits = &message[at + OPEN.len()..];
+    let end = digits
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(digits.len());
+    let Ok(n) = digits[..end].parse::<usize>() else {
+        return message.to_owned();
+    };
+    if !digits[end..].starts_with(')') {
+        return message.to_owned();
+    }
+    let rebased = n
+        .saturating_sub(SCOPE_PREFIX.len())
+        .min(predicate.chars().count());
+    format!("{}{OPEN}{rebased}{}", &message[..at], &digits[end..])
+}
+
+/// The wrapped block is a predicate and nothing else: a `where` over `docs`,
+/// no other clause, no consumer.
+fn is_bare_predicate(q: &Query) -> bool {
+    matches!(&q.source, Expr::Ident { name, .. } if name == "docs")
+        && q.from.is_empty()
+        && q.r#where.is_some()
+        && q.select.is_empty()
+        && q.order_by.is_none()
+        && q.consumer == Consumer::Collect
+        && q.follow.is_none()
+        && q.frontier.is_none()
+        && q.flatten.is_empty()
+        && q.group_by.is_none()
+        && q.having.is_none()
+        && !q.distinct
+        && !q.values
+        && q.limit.is_none()
+        && q.offset.is_none()
+}
+
+/// `filter_invalid` with the message prefixed `where: ` (and a `fix`, the
+/// corrected call as canonical JSON, when there is one).
+fn scope_invalid(message: &str, fix: Option<String>) -> SurfaceError {
+    let message = format!("where: {message}");
+    let mut data = serde_json::json!({ "reason": message, "hint": "OQX" });
+    if let Some(fix) = fix {
+        data["fix"] = Json::String(fix);
+    }
+    SurfaceError::with_data("filter_invalid", message, data)
+}
+
+/// The `where` scope of `blocks_resolve` / `docs_resolve` (`spec/surface` §4
+/// "Scope", 6.21): the documents of `repo_id` that satisfy `predicate` — the
+/// hits of `docs { where <predicate> }`, unpaged. The predicate is wrapped
+/// into that block, parsed by the language's parser and run by [`query_ast`]
+/// (the same binding, planner and functions as the `query` tool); nothing
+/// here evaluates an expression. Refusals are `filter_invalid` with the
+/// message prefixed `where: `: an empty predicate, one that begins with the
+/// `where` keyword (with `fix`: `opts.request` with the keyword dropped), a
+/// parse error (the parser's message, its offset counted in the predicate),
+/// any clause beyond the predicate, and a name no document carries (the
+/// write selector's rule: a scope that silently matched nothing — or,
+/// negated, everything — would be worse than a refusal).
+pub fn docs_where(
+    store: &Store,
+    repo_id: &str,
+    predicate: &str,
+    opts: QueryOptions<'_>,
+) -> Result<std::collections::HashSet<String>> {
+    let text = predicate.trim_matches(is_scope_space);
+    if text.is_empty() {
+        return Err(scope_invalid(
+            "empty — pass an OQX predicate over the document, e.g. `layer == \"canon\"`",
+            None,
+        ));
+    }
+    if let Some(rest) = text.strip_prefix("where") {
+        let body = rest.trim_start_matches(is_scope_space);
+        if body.len() < rest.len() && !body.is_empty() {
+            let fix = opts.request.map(|request| {
+                let mut call = request.clone();
+                call["where"] = Json::String(body.to_owned());
+                omgbase_mutate::canonical_json(&call)
+            });
+            return Err(scope_invalid(
+                "the value is the predicate itself — drop the leading `where`",
+                fix,
+            ));
+        }
+    }
+    let source = format!("{SCOPE_PREFIX}{text} }}");
+    let raw = oqx::parse_string(&source)
+        .map_err(|e| scope_invalid(&rebase_offset(&e.message, text), None))?;
+    if !is_bare_predicate(&raw) {
+        return Err(scope_invalid(
+            "a predicate over the document and nothing else — no `select`, `order by`, `limit`, `follow` or other clause (it is the body of `docs { where … }`)",
+            None,
+        ));
+    }
+    let semantic = embed_phrases(opts.provider, semantic_phrases_of(&raw))?;
+    let result = query_ast(
+        store,
+        repo_id,
+        &raw,
+        QueryOptions {
+            limit: Some(usize::MAX / 2),
+            cursor: None,
+            bare: false,
+            unknown_names: Some(UnknownNames::Refuse),
+            request: None,
+            ..opts
+        },
+        semantic,
+    )
+    .map_err(|e| {
+        let semantic_hint = e
+            .data
+            .as_ref()
+            .and_then(|d| d.get("hint"))
+            .and_then(Json::as_str)
+            == Some("OQX semantic");
+        if e.code == "filter_invalid" && !semantic_hint && !e.message.starts_with("where: ") {
+            scope_invalid(&e.message, None)
+        } else {
+            e
+        }
+    })?;
+    Ok(result
+        .hits
+        .iter()
+        .filter_map(|h| h.get("_id").and_then(Json::as_str).map(str::to_owned))
+        .collect())
+}
+
+/// The whitespace a `where` value is trimmed of: JavaScript's `String.trim`
+/// set, so both engines see the same predicate.
+fn is_scope_space(c: char) -> bool {
+    omgbase_search::is_js_whitespace(c)
+}
+
 /// One query's engine: a fresh store context per run (the planned path gives
 /// the residual a context serving the produced rows as its root). A failure
 /// inside a property read or row function is the engine's own error (the
@@ -1841,6 +1989,47 @@ mod tests {
         assert_eq!(phrases, ["alpha", "beta", "gamma"]);
         assert!(collect_semantic_phrases("not a query {{").is_empty());
         assert!(collect_semantic_phrases("from docs").is_empty());
+    }
+
+    /// §4 "Scope" (6.21): what `reads::resolve-scoped-by-where` does not
+    /// record — a parse error's offset is counted in the predicate, and the
+    /// wrapped block is a predicate and nothing else.
+    #[test]
+    fn a_scope_is_the_body_of_a_docs_where_block() {
+        // `docs { where ` is 13 characters: an offset into the wrapped block
+        // is re-based onto the predicate and clamped to its end.
+        assert_eq!(
+            rebase_offset("unexpected `}` (at offset 21)", "layer =="),
+            "unexpected `}` (at offset 8)"
+        );
+        assert_eq!(
+            rebase_offset("bad token (at offset 15)", "a ? b"),
+            "bad token (at offset 2)"
+        );
+        assert_eq!(rebase_offset("x (at offset 99)", "é =="), "x (at offset 4)");
+        assert_eq!(rebase_offset("no offset here", "a"), "no offset here");
+        let shape = |predicate: &str| {
+            oqx::parse_string(&format!("{SCOPE_PREFIX}{predicate} }}"))
+                .map(|q| is_bare_predicate(&q))
+        };
+        assert_eq!(shape("layer == \"canon\"").ok(), Some(true));
+        assert_eq!(
+            shape("_path.startsWith(\"/a/\") and not (layer in (\"draft\", \"working\"))").ok(),
+            Some(true)
+        );
+        assert_eq!(shape("layer == \"canon\" order by _path").ok(), Some(false));
+        assert_eq!(shape("layer == \"canon\" limit 1").ok(), Some(false));
+        assert!(shape("layer == \"canon\" } blocks { where true").is_err());
+        assert!(shape("layer ==").is_err());
+        let e = scope_invalid("drop it", Some("{\"where\":\"x\"}".to_owned()));
+        assert_eq!(e.code, "filter_invalid");
+        assert_eq!(e.message, "where: drop it");
+        assert_eq!(
+            e.data,
+            Some(
+                serde_json::json!({ "reason": "where: drop it", "hint": "OQX", "fix": "{\"where\":\"x\"}" })
+            )
+        );
     }
 
     #[test]

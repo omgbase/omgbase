@@ -780,6 +780,20 @@ pub fn vector_search(
     query: &[f32],
     limit: usize,
 ) -> Result<Vec<VectorHit>> {
+    vector_search_within(conn, repo_id, model, query, limit, None)
+}
+
+/// [`vector_search`] among the documents in scope (§4 `within`, 3.4): only
+/// their blocks are scored, so the scope applies before the cap. `None` is
+/// the whole repository.
+pub fn vector_search_within(
+    conn: &Connection,
+    repo_id: &str,
+    model: &str,
+    query: &[f32],
+    limit: usize,
+    within: Option<&HashSet<String>>,
+) -> Result<Vec<VectorHit>> {
     // The candidates are exactly the drain's tasks (§2.2): one walk of the
     // repo's blocks and sections per query, then an indexed point lookup per
     // embeddable block.
@@ -798,6 +812,9 @@ pub fn vector_search(
         let Some((doc_id, path)) = m else {
             continue;
         };
+        if within.is_some_and(|w| !w.contains(&doc_id)) {
+            continue;
+        }
         hits.push(VectorHit {
             block_id: t.block_id.clone(),
             doc_id,
@@ -819,6 +836,18 @@ pub fn doc_vector_search(
     query: &[f32],
     limit: usize,
 ) -> Result<Vec<DocVectorHit>> {
+    doc_vector_search_within(conn, repo_id, model, query, limit, None)
+}
+
+/// [`doc_vector_search`] among the documents in scope (§4 `within`, 3.4).
+pub fn doc_vector_search_within(
+    conn: &Connection,
+    repo_id: &str,
+    model: &str,
+    query: &[f32],
+    limit: usize,
+    within: Option<&HashSet<String>>,
+) -> Result<Vec<DocVectorHit>> {
     let mut stmt = conn.prepare_cached(
         "SELECT d.doc_id, d.path, e.vec
          FROM doc_embeddings e
@@ -834,6 +863,9 @@ pub fn doc_vector_search(
     })?;
     // `(doc_id, model)` is the primary key: one row per live doc already.
     let mut hits = rows.collect::<std::result::Result<Vec<_>, _>>()?;
+    if let Some(within) = within {
+        hits.retain(|h| within.contains(&h.doc_id));
+    }
     sort_by_score(&mut hits, |h| h.cosine, |h| &h.doc_id);
     hits.truncate(limit);
     Ok(hits)
@@ -849,13 +881,18 @@ fn vector_ranking(
     conn: &Connection,
     repo_id: &str,
     vector: Option<&QueryVector>,
+    within: Option<&HashSet<String>>,
 ) -> Result<VectorRanking> {
     Ok(match vector {
         Some(v) => VectorRanking::new(
-            vector_search(conn, repo_id, &v.model, &v.vec, usize::MAX)?
+            vector_search_within(conn, repo_id, &v.model, &v.vec, usize::MAX, within)?
                 .into_iter()
-                .map(|h| (h.block_id, h.cosine)),
-            doc_vector_search(conn, repo_id, &v.model, &v.vec, HYBRID_PASS_LIMIT)?
+                .map(|h| omgbase_search::OwnVector {
+                    block_id: h.block_id,
+                    doc_id: h.doc_id,
+                    cosine: h.cosine,
+                }),
+            doc_vector_search_within(conn, repo_id, &v.model, &v.vec, HYBRID_PASS_LIMIT, within)?
                 .into_iter()
                 .map(|h| (h.doc_id, h.cosine)),
         ),
@@ -868,7 +905,7 @@ fn vector_ranking(
 /// then `block_id`, limit — the vector ranking read here, the fusion the
 /// core's ([`fuse_and_boost`]).
 pub fn hybrid_search(conn: &Connection, repo_id: &str, q: &HybridQuery) -> Result<Vec<HybridHit>> {
-    let vectors = vector_ranking(conn, repo_id, q.vector.as_ref())?;
+    let vectors = vector_ranking(conn, repo_id, q.vector.as_ref(), q.within.as_ref())?;
     fuse_and_boost(
         conn,
         repo_id,
@@ -876,20 +913,23 @@ pub fn hybrid_search(conn: &Connection, repo_id: &str, q: &HybridQuery) -> Resul
         &vectors,
         q.terms.as_deref(),
         q.limit.unwrap_or(DEFAULT_LIMIT),
+        q.within.as_ref(),
     )
 }
 
-/// §4 `resolve` with an optional query vector: the vector ranking read here,
-/// the rest the core's ([`core_resolve`]).
+/// §4 `resolve` with an optional query vector: the vector ranking read here
+/// (under the same `within` scope as the FTS pass, 3.4), the rest the core's
+/// ([`core_resolve`]).
 pub fn resolve(
     conn: &Connection,
     repo_id: &str,
     query: &str,
     vector: Option<QueryVector>,
     limit: Option<usize>,
+    within: Option<&HashSet<String>>,
 ) -> Result<Vec<ResolveHit>> {
-    let vectors = vector_ranking(conn, repo_id, vector.as_ref())?;
-    core_resolve(conn, repo_id, query, &vectors, limit)
+    let vectors = vector_ranking(conn, repo_id, vector.as_ref(), within)?;
+    core_resolve(conn, repo_id, query, &vectors, limit, within)
 }
 
 /// §4 `resolve_docs` (3.2) with an optional query vector: the vector ranking
@@ -900,7 +940,8 @@ pub fn resolve_docs(
     query: &str,
     vector: Option<QueryVector>,
     limit: Option<usize>,
+    within: Option<&HashSet<String>>,
 ) -> Result<Vec<ResolveDocHit>> {
-    let vectors = vector_ranking(conn, repo_id, vector.as_ref())?;
-    core_resolve_docs(conn, repo_id, query, &vectors, limit)
+    let vectors = vector_ranking(conn, repo_id, vector.as_ref(), within)?;
+    core_resolve_docs(conn, repo_id, query, &vectors, limit, within)
 }

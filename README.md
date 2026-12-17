@@ -500,6 +500,7 @@ omg embed drain                         # embed the corpus (prints an egress not
 omg q 'blocks { order by semantic("crash safety and durability") desc }' -n 5   # semantic top-5: a score function becomes a ranking
 omg find "how are ids kept stable" -n 5 # hybrid FTS ⊕ vector (RRF) by default when a provider is set
 omg find "id stability" --docs         # the same ranking, one line per document (its best passage)
+omg find "id stability" --docs --where 'layer == "canon" and _path.startsWith("/docs/")'   # scoped by an OQX predicate over the document
 ```
 
 Without a configured provider, `semantic(…)` queries return `provider_unavailable` (and `find` falls back to FTS alone); a configured-but-broken provider is a loud `embedder_failed`, never a silent downgrade. The provider contract is `embed(texts) => Promise<number[][]>`; a remote HTTP embedder is the same contract behind a URL.

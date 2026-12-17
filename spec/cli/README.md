@@ -884,7 +884,7 @@ Exact bytes: `mutate::execute-file`, `execute-stdin`, `execute-stale-plan`,
 
 ### `find`
 
-`find <text> [-n <N>] [-1] [-v] [--no-semantic]` — `blocks_resolve`
+`find <text> [-n <N>] [-1] [-v] [--docs] [--where <predicate>] [--no-semantic]` — `blocks_resolve`
 (`spec/search` §4 `resolve`); the positionals join with a space; `-n` (default 10) is the limit;
 hybrid ranking when a provider is configured, FTS-only with `--no-semantic`
 or without one. Human: `<id>  <locator>  <preview>` per hit; `-v` adds
@@ -909,6 +909,26 @@ shell captures the documents (ref = the document `_id`). Remotely the verb
 calls `docs_resolve` on the server. Exact bytes: `read::find-docs`,
 `find-docs-limit`, `find-docs-one`, `find-docs-ids`, `find-docs-json`,
 `find-docs-jsonl`, `find-docs-verbose`, `find-docs-none` (and `find-docs-blocks-contrast`, the same query without the flag).
+Since 5.10 a `--docs` hit also carries `by` (`"passage"` or `"document"`:
+which of the document's two scores ranked it) and, when the document has a
+vector in the ranks, `document { rank, cosine, boosts }` (`spec/surface`
+6.21); `--json`/`--jsonl` print them, the human lines are unchanged, and
+`-v` appends `  by <by>` and, when present, `  <document as JSON>` to its
+stderr line.
+
+**`--where <predicate>` (5.10)** — the tools' `where` (`spec/surface` §4
+"Scope"): an OQX predicate over the document, exactly as the body of `docs {
+where … }`, that scopes the search — with or without `--docs` — to the
+documents it holds for, before any ranker truncates
+(`find mercury --where '_path.startsWith("/substances/")'`,
+`find fire --docs --where 'type == "process" and layer == "canon"'`). It is
+one argv value (quote it for the shell). An invalid predicate is
+`error[filter_invalid]`, the message prefixed `where: ` — a parse error, a
+clause beyond the predicate, a name no document carries, an empty value —
+exit 1; a scope that holds no document prints `  no matches`. Remotely the
+flag is sent as the tool's `where`. Exact bytes: `read::find-where`,
+`find-where-excludes`, `find-docs-where`, `find-docs-where-json`,
+`find-where-none`, `find-where-invalid`, `find-where-not-a-predicate`.
 
 ### `gc`
 
@@ -2337,6 +2357,13 @@ was `b_314`).
 
 ## 10. Decisions
 
+- 2026-12-17, cli 5.10 (surface 6.21, search 3.4): **`find --where
+  <predicate>`** — the resolve tools' `where` as a flag of the one verb that
+  renders them, valid with and without `--docs`; an option with a value like
+  `-n`, since the verb's positionals are the query text. And the `--docs`
+  hits carry the tool's new `by` / `document`: machine output prints them,
+  `-v` appends them to its evidence line, the default human line (id, path,
+  preview) is unchanged. No verb was added.
 - 2026-12-17, cli 5.9 (search 3.3): **`mcp` drains a stale semantic index
   at startup** (§6 `mcp`) — before, only a write or a watcher checkpoint
   that ingested something scheduled a drain, so a server restarted on an

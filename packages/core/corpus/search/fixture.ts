@@ -98,7 +98,7 @@ export interface CosineCase {
 }
 
 export type SearchQuery = { text?: string; semantic?: string; limit?: number };
-export type ResolveQuery = { query: string; semantic?: string; limit?: number };
+export type ResolveQuery = { query: string; semantic?: string; limit?: number; within?: string[] };
 /** `true` — the two passes; `{ indexed_under: { chunking } }` — the host's watermark-positioned drain of an index stamped under another chunking (§2.6 "The index identity", 3.3). */
 export type DrainStep = true | { indexed_under: { chunking: number } };
 export type Step = StoreStep | { drain: DrainStep } | { search: SearchQuery } | { resolve: ResolveQuery } | { resolve_docs: ResolveQuery } | { rebuild: "fts" };
@@ -160,6 +160,9 @@ export interface ResolveDocHitRow {
   _title: string | null;
   layer?: unknown;
   best: ResolveHitRow;
+  /** §4 (3.4): which score ranked the document, and its document-vector signal when it has one. */
+  by?: "passage" | "document";
+  document?: { rank: number; cosine: number; boosts: Record<string, number> };
   more: number;
 }
 export type ResolveDocsOutcome = { hits: ResolveDocHitRow[] };
@@ -384,23 +387,36 @@ async function runSearch(store: Store, repoId: string, provider: EmbeddingProvid
   return { hits: hits.map((h) => ({ block_id: h.blockId, doc_id: h.docId, path: h.path, score: h.score, evidence: evidenceOf(h.evidence) })) };
 }
 
-async function runResolve(store: Store, repoId: string, provider: EmbeddingProvider, q: ResolveQuery): Promise<ResolveOutcome> {
-  const hits = resolveSearch(store, {
+/** §7 `within` (3.4): the step names the documents in scope by path; a path that names no live document is a fixture error. */
+function withinOf(store: Store, repoId: string, paths: string[] | undefined): { within: Set<string> } | Record<string, never> {
+  if (paths === undefined) return {};
+  const byPath = store.db.prepare("SELECT doc_id FROM docs WHERE repo_id = ? AND path = ? AND deleted_at IS NULL");
+  return {
+    within: new Set(paths.map((p) => {
+      const row = byPath.get(repoId, p) as { doc_id: string } | undefined;
+      if (!row) throw new Error(`within: no live document at ${JSON.stringify(p)}`);
+      return row.doc_id;
+    })),
+  };
+}
+
+async function resolveInputOf(store: Store, repoId: string, provider: EmbeddingProvider, q: ResolveQuery): Promise<Parameters<typeof resolveSearch>[1]> {
+  return {
     repoId,
     query: q.query,
     ...(q.semantic !== undefined ? { vector: { model: provider.model, vec: await queryVector(provider, q.semantic) } } : {}),
     ...(q.limit !== undefined ? { limit: q.limit } : {}),
-  });
+    ...withinOf(store, repoId, q.within),
+  };
+}
+
+async function runResolve(store: Store, repoId: string, provider: EmbeddingProvider, q: ResolveQuery): Promise<ResolveOutcome> {
+  const hits = resolveSearch(store, await resolveInputOf(store, repoId, provider, q));
   return { hits: hits.map((h) => ({ _id: h._id, locator: h.locator, preview: h.preview, evidence: evidenceOf(h.evidence as HybridHit["evidence"]) })) };
 }
 
 async function runResolveDocs(store: Store, repoId: string, provider: EmbeddingProvider, q: ResolveQuery): Promise<ResolveDocsOutcome> {
-  const hits = resolveDocsSearch(store, {
-    repoId,
-    query: q.query,
-    ...(q.semantic !== undefined ? { vector: { model: provider.model, vec: await queryVector(provider, q.semantic) } } : {}),
-    ...(q.limit !== undefined ? { limit: q.limit } : {}),
-  });
+  const hits = resolveDocsSearch(store, await resolveInputOf(store, repoId, provider, q));
   return {
     hits: hits.map((h) => ({
       _id: h._id,
@@ -409,6 +425,9 @@ async function runResolveDocs(store: Store, repoId: string, provider: EmbeddingP
       ...("layer" in h ? { layer: h.layer } : {}),
       best: { _id: h.best._id, locator: h.best.locator, preview: h.best.preview, evidence: evidenceOf(h.best.evidence as HybridHit["evidence"]) },
       more: h.more,
+      by: h.by,
+      // The document signal: only the boosts that applied, as in the block evidence.
+      ...(h.document ? { document: { rank: h.document.rank, cosine: h.document.cosine, boosts: evidenceOf({ rrf: 0, boosts: h.document.boosts }).boosts } } : {}),
     })),
   };
 }
@@ -561,6 +580,7 @@ export interface ValidateOptions {
 }
 
 const optPosInt = (v: unknown): boolean => v === undefined || (typeof v === "number" && Number.isInteger(v) && v >= 1);
+const optPaths = (v: unknown): boolean => v === undefined || (Array.isArray(v) && v.every((p) => typeof p === "string"));
 
 /** The search-spec steps (README §7): `drain`, `search`, `resolve` and `resolve_docs` (§4), `rebuild` (§1.1). */
 export const EXTRA_STEPS = {
@@ -589,7 +609,8 @@ export const EXTRA_STEPS = {
       problems.push(`${here}: \`resolve\` is an object`);
       return;
     }
-    if (Object.keys(body).some((k) => !["query", "semantic", "limit"].includes(k))) problems.push(`${here}: resolve takes \`query\`, \`semantic\`, \`limit\``);
+    if (Object.keys(body).some((k) => !["query", "semantic", "limit", "within"].includes(k))) problems.push(`${here}: resolve takes \`query\`, \`semantic\`, \`limit\`, \`within\``);
+    if (!optPaths(body.within)) problems.push(`${here}: \`within\` must be an array of paths`);
     if (typeof body.query !== "string") problems.push(`${here}: \`query\` must be a string`);
     if (body.semantic !== undefined && typeof body.semantic !== "string") problems.push(`${here}: \`semantic\` must be a string`);
     if (!optPosInt(body.limit)) problems.push(`${here}: \`limit\` must be a positive integer`);
@@ -599,7 +620,8 @@ export const EXTRA_STEPS = {
       problems.push(`${here}: \`resolve\` is an object`);
       return;
     }
-    if (Object.keys(body).some((k) => !["query", "semantic", "limit"].includes(k))) problems.push(`${here}: resolve_docs takes \`query\`, \`semantic\`, \`limit\``);
+    if (Object.keys(body).some((k) => !["query", "semantic", "limit", "within"].includes(k))) problems.push(`${here}: resolve_docs takes \`query\`, \`semantic\`, \`limit\`, \`within\``);
+    if (!optPaths(body.within)) problems.push(`${here}: \`within\` must be an array of paths`);
     if (typeof body.query !== "string") problems.push(`${here}: \`query\` must be a string`);
     if (body.semantic !== undefined && typeof body.semantic !== "string") problems.push(`${here}: \`semantic\` must be a string`);
     if (!optPosInt(body.limit)) problems.push(`${here}: \`limit\` must be a positive integer`);

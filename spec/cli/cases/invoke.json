@@ -214,7 +214,7 @@
       ],
       "expect": {
         "exit": 0,
-        "stdout": "  find — Resolve a name/title/concept to ranked hits — full-text, fused with the embedding index when a provider is configured\n  usage: omg find <text> [-n <N>] [-1] [-v] [--docs] [--no-semantic]\n  options:\n    -n <N>         max hits (default 10)\n    --docs         one hit per document, its best passage (which notes are about <text>; a duplicate check before creating one)\n    -1             print only the top hit's id (`omg cat $(omg find \"risks\" -1)`)\n    -v, --verbose  print per-hit evidence\n    --no-semantic  full-text only; skip the embedding provider even if one is configured\n    -h, --help     show this help\n"
+        "stdout": "  find — Resolve a name/title/concept to ranked hits — full-text, fused with the embedding index when a provider is configured\n  usage: omg find <text> [-n <N>] [-1] [-v] [--docs] [--where <predicate>] [--no-semantic]\n  options:\n    -n <N>               max hits (default 10)\n    --docs               one hit per document, its best passage (which notes are about <text>; a duplicate check before creating one)\n    --where <predicate>  search only the documents an OQX predicate holds for, as in `docs { where … }` (e.g. --where 'layer == \"canon\"')\n    -1                   print only the top hit's id (`omg cat $(omg find \"risks\" -1)`)\n    -v, --verbose        print per-hit evidence\n    --no-semantic        full-text only; skip the embedding provider even if one is configured\n    -h, --help           show this help\n"
       }
     },
     {

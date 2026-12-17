@@ -232,7 +232,7 @@ export class FakeServer {
         return [{ _id: "b_1", locator: "/plans/today.md#task[0]", preview: "write the client", evidence: { fts: 1 } }].slice(0, (args.limit as number | undefined) ?? 10);
       case "docs_resolve":
         this.repoScope(args);
-        return [{ _id: "d_1", _path: "/plans/today.md", _title: "Today", best: { _id: "b_1", locator: "/plans/today.md#task[0]", preview: "write the client", evidence: { fts: 1 } }, more: 0 }].slice(0, (args.limit as number | undefined) ?? 10);
+        return [{ _id: "d_1", _path: "/plans/today.md", _title: "Today", best: { _id: "b_1", locator: "/plans/today.md#task[0]", preview: "write the client", evidence: { fts: 1 } }, more: 0, by: "passage" }].slice(0, (args.limit as number | undefined) ?? 10);
       case "changes_since": {
         this.repoScope(args);
         const cursor = (args.cursor as number | undefined) ?? 0;

@@ -45,6 +45,9 @@ pub struct HybridQuery {
     /// Boost terms; default: `text` split on whitespace.
     pub terms: Option<Vec<String>>,
     pub limit: Option<usize>,
+    /// 3.4: the documents in scope — every ranker takes its candidates
+    /// among them, before its cap; `None` is the whole repository.
+    pub within: Option<std::collections::HashSet<String>>,
 }
 
 /// One `hybrid_search` hit (§4).
@@ -68,9 +71,10 @@ pub struct ResolveHit {
     pub evidence: Evidence,
 }
 
-/// One `resolve_docs` hit (§4, 3.2; `docs_resolve` on the wire): a document,
-/// its best block as a [`ResolveHit`], and how many other blocks of it are
-/// candidates.
+/// One `resolve_docs` hit (§4; `docs_resolve` on the wire): a document, a
+/// passage of it as a [`ResolveHit`], how many other blocks of it are
+/// candidates, which of its two scores ranked it and (3.4) its signal in the
+/// document-vector ranking.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolveDocHit {
     /// The document id (`_id`).
@@ -83,6 +87,14 @@ pub struct ResolveDocHit {
     pub layer: Option<Json>,
     pub best: ResolveHit,
     pub more: usize,
+    /// 3.4: `Passage` — `best`'s fused score ranked the document and
+    /// `best.evidence` explains it; `Document` — its document-only score
+    /// did, `document` explains it and `best` is a representative passage.
+    pub by: omgbase_search::RankedBy,
+    /// 3.4: the document's rank, cosine and document-level boosts in the
+    /// document-vector ranking; `None` when it is not in the ranks (or the
+    /// query had no vector).
+    pub document: Option<omgbase_search::DocumentSignal>,
 }
 
 /// One drain: the block pass, then the document pass (§2.6).

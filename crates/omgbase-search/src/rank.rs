@@ -156,6 +156,25 @@ fn js_number(n: f64) -> String {
 /// query text — no `exact`).
 #[must_use]
 pub fn compute_boosts(facts: &BoostFacts, lower_terms: &[String], exact_query: &str) -> Boosts {
+    let mut b = document_boosts(facts, lower_terms);
+    if facts.headings.iter().any(|h| {
+        let h = h.to_lowercase();
+        lower_terms.iter().any(|t| h.contains(t.as_str()))
+    }) {
+        b.heading = Some(HEADING_BOOST);
+    }
+    if !exact_query.is_empty() && normalize_exact(&facts.text) == exact_query {
+        b.exact = Some(EXACT_BOOST);
+    }
+    b
+}
+
+/// §4 step 4, the document-level boosts — **title**, **path** and **layer**:
+/// the ones that are facts of the document, shared by every block of it and
+/// by its document-only score (§4 `resolve_docs`, 3.4). `facts.headings` and
+/// `facts.text` are not read.
+#[must_use]
+pub fn document_boosts(facts: &BoostFacts, lower_terms: &[String]) -> Boosts {
     let mut b = Boosts::default();
     // 3.1: either title — the frontmatter `title` or the computed `_title`.
     if [&facts.title, &facts.computed_title]
@@ -167,20 +186,11 @@ pub fn compute_boosts(facts: &BoostFacts, lower_terms: &[String], exact_query: &
     {
         b.title = Some(TITLE_BOOST);
     }
-    if facts.headings.iter().any(|h| {
-        let h = h.to_lowercase();
-        lower_terms.iter().any(|t| h.contains(t.as_str()))
-    }) {
-        b.heading = Some(HEADING_BOOST);
-    }
     let path = facts.path.to_lowercase();
     if lower_terms.iter().any(|t| path.contains(t.as_str())) {
         b.path = Some(PATH_BOOST);
     }
     b.layer = layer_boost(&facts.layer);
-    if !exact_query.is_empty() && normalize_exact(&facts.text) == exact_query {
-        b.exact = Some(EXACT_BOOST);
-    }
     b
 }
 
@@ -222,8 +232,17 @@ impl VectorFrom {
     }
 }
 
+/// A block with a vector of its own under the query's model: one
+/// `vector_search` hit (§3), with the document that owns it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OwnVector {
+    pub block_id: String,
+    pub doc_id: String,
+    pub cosine: f64,
+}
+
 /// The vector side of a hybrid query (§4 steps 1–2): the block ranking
-/// (capped at [`HYBRID_PASS_LIMIT`]), the set of blocks that have a vector of
+/// (capped at [`HYBRID_PASS_LIMIT`]), the blocks that have a vector of
 /// their own (ranked or not), and the document ranking. Empty when the query
 /// has no vector.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -232,6 +251,11 @@ pub struct VectorRanking {
     pub blocks: Vec<(String, f64)>,
     /// Every block with a current vector under the query's model.
     pub own: HashSet<String>,
+    /// The same blocks in `vector_search` order (cosine descending, then
+    /// `block_id`), uncapped, each with its document — what a document that
+    /// entered through its vector alone picks its representative passage
+    /// from (§4 `resolve_docs`, 3.4).
+    pub own_vectors: Vec<OwnVector>,
     /// `doc_id → (1-based rank, cosine)` over the first 200 document hits.
     pub documents: HashMap<String, (usize, f64)>,
 }
@@ -241,15 +265,16 @@ impl VectorRanking {
     /// which blocks have a vector) and the document hits in cosine order.
     #[must_use]
     pub fn new(
-        all_blocks: impl IntoIterator<Item = (String, f64)>,
+        all_blocks: impl IntoIterator<Item = OwnVector>,
         documents: impl IntoIterator<Item = (String, f64)>,
     ) -> Self {
         let mut r = VectorRanking::default();
-        for (i, (id, cos)) in all_blocks.into_iter().enumerate() {
+        for (i, v) in all_blocks.into_iter().enumerate() {
             if i < HYBRID_PASS_LIMIT {
-                r.blocks.push((id.clone(), cos));
+                r.blocks.push((v.block_id.clone(), v.cosine));
             }
-            r.own.insert(id);
+            r.own.insert(v.block_id.clone());
+            r.own_vectors.push(v);
         }
         for (i, (doc, cos)) in documents.into_iter().take(HYBRID_PASS_LIMIT).enumerate() {
             r.documents.entry(doc).or_insert((i + 1, cos));
@@ -270,6 +295,72 @@ impl VectorRanking {
             c.vector_from = Some(VectorFrom::Document);
             c.rrf = rrf_score(c.fts_rank, c.vector_rank);
         }
+    }
+}
+
+/// Which of a document's two scores ranked it (§4 `resolve_docs`, 3.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RankedBy {
+    /// Its best passage's fused score: `best.evidence` explains the rank.
+    Passage,
+    /// Its document-only score: `document` explains the rank and `best` is
+    /// only a representative passage.
+    Document,
+}
+
+impl RankedBy {
+    /// The hit's `by` value: `"passage"` or `"document"`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RankedBy::Passage => "passage",
+            RankedBy::Document => "document",
+        }
+    }
+}
+
+/// A document's signal in the document-vector ranking (§4 `resolve_docs`,
+/// 3.4): its 1-based rank, its cosine, and the document-level boosts of its
+/// document-only score.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DocumentSignal {
+    pub rank: usize,
+    pub cosine: f64,
+    /// [`document_boosts`]: title, path and layer only.
+    pub boosts: Boosts,
+}
+
+impl DocumentSignal {
+    /// The document-only score: `1 / (60 + rank) × title × path × layer`.
+    #[must_use]
+    pub fn score(&self) -> f64 {
+        apply_boosts(rrf_score(None, Some(self.rank)), &self.boosts)
+    }
+
+    /// `{ rank, cosine, boosts }` (the boosts as in the block evidence:
+    /// applied keys only).
+    #[must_use]
+    pub fn to_json(&self) -> Json {
+        let mut m = serde_json::Map::new();
+        m.insert("rank".to_owned(), Json::from(self.rank));
+        m.insert("cosine".to_owned(), Json::from(self.cosine));
+        m.insert("boosts".to_owned(), self.boosts.to_json());
+        Json::Object(m)
+    }
+}
+
+/// §4 `resolve_docs` (3.4): a document's score is the LARGER of its best
+/// passage's fused score and its document-only score — never the sum (a
+/// passage with no vector of its own already borrows the document's rank,
+/// and the two are the same vector). The passage wins a tie. `None` when the
+/// document has neither.
+#[must_use]
+pub fn document_score(passage: Option<f64>, document: Option<f64>) -> Option<(f64, RankedBy)> {
+    match (passage, document) {
+        (Some(p), Some(d)) if d > p => Some((d, RankedBy::Document)),
+        (Some(p), _) => Some((p, RankedBy::Passage)),
+        (None, Some(d)) => Some((d, RankedBy::Document)),
+        (None, None) => None,
     }
 }
 
@@ -538,8 +629,13 @@ mod tests {
 
     #[test]
     fn document_fallback_rules() {
+        let own = |b: &str, d: &str, c: f64| OwnVector {
+            block_id: b.to_owned(),
+            doc_id: d.to_owned(),
+            cosine: c,
+        };
         let r = VectorRanking::new(
-            [("b_1".to_owned(), 0.9), ("b_2".to_owned(), 0.1)],
+            [own("b_1", "d_1", 0.9), own("b_2", "d_1", 0.1)],
             [("d_2".to_owned(), 0.4), ("d_1".to_owned(), 0.3)],
         );
         assert_eq!(r.blocks.len(), 2);
@@ -556,6 +652,41 @@ mod tests {
         assert_eq!((c[1].vector_rank, c[1].vector_from), (Some(2), None));
         // A block with its own vector beyond the ranked hits never falls back.
         let mut r2 = VectorRanking::new([], [("d_1".to_owned(), 0.3)]);
+        assert_eq!(
+            r.own_vectors,
+            vec![own("b_1", "d_1", 0.9), own("b_2", "d_1", 0.1)]
+        );
+        // §4 `resolve_docs` (3.4): the larger score, the passage on a tie.
+        assert_eq!(
+            document_score(Some(0.02), Some(0.03)),
+            Some((0.03, RankedBy::Document))
+        );
+        assert_eq!(
+            document_score(Some(0.03), Some(0.03)),
+            Some((0.03, RankedBy::Passage))
+        );
+        assert_eq!(
+            document_score(Some(0.03), None),
+            Some((0.03, RankedBy::Passage))
+        );
+        assert_eq!(
+            document_score(None, Some(0.01)),
+            Some((0.01, RankedBy::Document))
+        );
+        assert_eq!(document_score(None, None), None);
+        let signal = DocumentSignal {
+            rank: 1,
+            cosine: 0.5,
+            boosts: Boosts {
+                layer: Some(1.3),
+                ..Boosts::default()
+            },
+        };
+        assert_eq!(signal.score(), 1.0 / 61.0 * 1.3);
+        assert_eq!(
+            signal.to_json(),
+            json!({"rank": 1, "cosine": 0.5, "boosts": {"layer": 1.3}})
+        );
         r2.own.insert("b_9".to_owned());
         let mut c = fuse(&s(&["b_9"]), &[]);
         r2.document_fallback(&mut c[0], "d_1");

@@ -10591,7 +10591,8 @@
                   "ftsRank": 3
                 }
               },
-              "more": 3
+              "more": 3,
+              "by": "passage"
             },
             {
               "_id": "d_0",
@@ -10610,7 +10611,8 @@
                   "ftsRank": 1
                 }
               },
-              "more": 0
+              "more": 0,
+              "by": "passage"
             },
             {
               "_id": "d_10",
@@ -10629,7 +10631,8 @@
                   "ftsRank": 2
                 }
               },
-              "more": 0
+              "more": 0,
+              "by": "passage"
             },
             {
               "_id": "d_14",
@@ -10648,7 +10651,8 @@
                   "ftsRank": 4
                 }
               },
-              "more": 0
+              "more": 0,
+              "by": "passage"
             },
             {
               "_id": "d_13",
@@ -10667,7 +10671,8 @@
                   "ftsRank": 8
                 }
               },
-              "more": 0
+              "more": 0,
+              "by": "passage"
             },
             {
               "_id": "d_1",
@@ -10686,7 +10691,8 @@
                   "ftsRank": 5
                 }
               },
-              "more": 0
+              "more": 0,
+              "by": "passage"
             }
           ],
           [
@@ -10802,7 +10808,8 @@
                   "ftsRank": 1
                 }
               },
-              "more": 4
+              "more": 4,
+              "by": "passage"
             },
             {
               "_id": "d_3",
@@ -10822,7 +10829,8 @@
                   "ftsRank": 4
                 }
               },
-              "more": 2
+              "more": 2,
+              "by": "passage"
             },
             {
               "_id": "d_0",
@@ -10841,14 +10849,15 @@
                   "ftsRank": 3
                 }
               },
-              "more": 0
+              "more": 0,
+              "by": "passage"
             }
           ],
           [],
           {
             "error": "filter_invalid",
             "retriable": false,
-            "message": "`query` is required (docs_resolve takes limit?, query, repo?)"
+            "message": "`query` is required (docs_resolve takes limit?, query, repo?, where?)"
           },
           {
             "error": "repo_not_found",
@@ -23695,6 +23704,760 @@
             "truncated": false,
             "cursor": null,
             "consumer": "collect"
+          }
+        ]
+      }
+    },
+    {
+      "name": "resolve-scoped-by-where",
+      "notes": "§4 \"Scope\" (6.21; `spec/search` 3.4 `within`): `where` on `docs_resolve` and `blocks_resolve` is an OQX predicate over the DOCUMENT, with the names and semantics of `docs { where … }`, applied before any ranker truncates. Unscoped, `bellows` is led by the forge's note and the kiln journal entry is among the hits. One predicate — a path prefix, an excluded prefix, a layer set, a type and a project association — leaves the kiln's two canon feature notes: the forge note (wrong project, excluded path), the journal entry (no type) and the draft damper are no candidate of any ranker, so the treadle note is FTS rank 1 and its vectors rank among the scope's alone. The same scope on `blocks_resolve` returns only blocks of the scope's documents. A wider predicate widens the result; a scope that holds no document gives `[]`. The wire evidence: `best.evidence` keeps the block shape (camel-cased); the hit adds `by` and, when the document has a vector in the document ranks, `document { rank, cosine, boosts }`. The tuyere note is two words with no heading, so no block of it has a vector and none matches: it is a hit only through its document vector — `by: \"document\"`, `more: 0`, `best` its first paragraph as a representative with `evidence { rrf: 0, boosts: {} }` — in the scoped `bellows` result and in the description query that shares no word with any note. Refusals are `filter_invalid`: a parse error, the `where` keyword repeated (with `data.fix`, the call respelled), another clause smuggled in, a name no document carries, an empty predicate; a `where` that is not a string is the argument error.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-09-27T10:00:00.000Z",
+            "items": [
+              {
+                "path": "terms/types/feature.md",
+                "source": "# Feature\n\nA feature is one capability a project offers, described in a note of its own.\n"
+              },
+              {
+                "path": "projects/kiln.md",
+                "source": "---\ntype: /terms/types/project.md\n---\n# Kiln\n\nThe kiln project: everything about firing.\n"
+              },
+              {
+                "path": "projects/kiln/features/treadle.md",
+                "source": "---\ntype: /terms/types/feature.md\nproject: /projects/kiln.md\nlayer: canon\n---\n# Treadle bellows\n\nA pair of bellows worked by a treadle feeds the hearth with a steady draught of air.\n"
+              },
+              {
+                "path": "projects/kiln/features/tuyere.md",
+                "source": "---\ntype: /terms/types/feature.md\nproject: /projects/kiln.md\nlayer: canon\n---\nAir nozzle.\n"
+              },
+              {
+                "path": "projects/kiln/features/damper.md",
+                "source": "---\ntype: /terms/types/feature.md\nproject: /projects/kiln.md\nlayer: draft\n---\n# Damper\n\nThe damper closes the flue once the bellows have been stopped for the night.\n"
+              },
+              {
+                "path": "projects/kiln/notes/2026-11-02.md",
+                "source": "---\nlayer: working\n---\nBellows, bellows, bellows: mended the bellows today.\n"
+              },
+              {
+                "path": "projects/forge/features/bellows.md",
+                "source": "---\ntype: /terms/types/feature.md\nproject: /projects/forge.md\nlayer: canon\n---\n# Bellows\n\nBellows and more bellows drive the forge.\n"
+              },
+              {
+                "path": "ledger.md",
+                "source": "# Ledger\n\nCoal, sand and lime were delivered on the first of the month and weighed at the gate.\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        },
+        {
+          "read": {
+            "tool": "docs_resolve",
+            "args": {
+              "query": "bellows"
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "docs_resolve",
+            "args": {
+              "query": "bellows",
+              "where": "_path.startsWith(\"/projects/\") and not _path.startsWith(\"/projects/forge/\") and layer in (\"proposed\", \"canon\") and type == \"/terms/types/feature.md\" and project == \"/projects/kiln.md\""
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "blocks_resolve",
+            "args": {
+              "query": "bellows",
+              "where": "_path.startsWith(\"/projects/\") and not _path.startsWith(\"/projects/forge/\") and layer in (\"proposed\", \"canon\") and type == \"/terms/types/feature.md\" and project == \"/projects/kiln.md\""
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "docs_resolve",
+            "args": {
+              "query": "bellows",
+              "where": "type == \"/terms/types/feature.md\" and layer != \"draft\"",
+              "limit": 5
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "docs_resolve",
+            "args": {
+              "query": "bellows",
+              "where": "_path.startsWith(\"/nowhere/\")"
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "docs_resolve",
+            "args": {
+              "query": "where the blast enters the hearth",
+              "where": "_path.startsWith(\"/projects/\") and not _path.startsWith(\"/projects/forge/\") and layer in (\"proposed\", \"canon\") and type == \"/terms/types/feature.md\" and project == \"/projects/kiln.md\""
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "docs_resolve",
+            "args": {
+              "query": "bellows",
+              "where": "layer =="
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "docs_resolve",
+            "args": {
+              "query": "bellows",
+              "where": "where layer == \"canon\""
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "blocks_resolve",
+            "args": {
+              "query": "bellows",
+              "where": "layer == \"canon\" order by _path"
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "docs_resolve",
+            "args": {
+              "query": "bellows",
+              "where": "layerr == \"canon\""
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "docs_resolve",
+            "args": {
+              "query": "bellows",
+              "where": "  "
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "docs_resolve",
+            "args": {
+              "query": "bellows",
+              "where": 5
+            }
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "terms/types/feature.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "projects/kiln.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "projects/kiln/features/treadle.md",
+              "echo": false,
+              "doc": "d_2",
+              "commit": "c_2",
+              "rev": "r_2",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "projects/kiln/features/tuyere.md",
+              "echo": false,
+              "doc": "d_3",
+              "commit": "c_3",
+              "rev": "r_3",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 1
+              }
+            },
+            {
+              "path": "projects/kiln/features/damper.md",
+              "echo": false,
+              "doc": "d_4",
+              "commit": "c_4",
+              "rev": "r_4",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "projects/kiln/notes/2026-11-02.md",
+              "echo": false,
+              "doc": "d_5",
+              "commit": "c_5",
+              "rev": "r_5",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 1
+              }
+            },
+            {
+              "path": "projects/forge/features/bellows.md",
+              "echo": false,
+              "doc": "d_6",
+              "commit": "c_6",
+              "rev": "r_6",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "ledger.md",
+              "echo": false,
+              "doc": "d_7",
+              "commit": "c_7",
+              "rev": "r_7",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            }
+          ],
+          {
+            "embedded": 10,
+            "cached": 0,
+            "doc_embedded": 7,
+            "doc_cached": 0,
+            "doc_pooled": 1
+          },
+          [
+            {
+              "_id": "d_6",
+              "_path": "/projects/forge/features/bellows.md",
+              "_title": "Bellows",
+              "layer": "canon",
+              "best": {
+                "_id": "b_10",
+                "locator": "/projects/forge/features/bellows.md#heading[0]",
+                "preview": "Bellows",
+                "evidence": {
+                  "rrf": 0.03225806451612903,
+                  "boosts": {
+                    "title": 1.25,
+                    "heading": 1.15,
+                    "path": 1.1,
+                    "layer": 1.3,
+                    "exact": 2
+                  },
+                  "ftsRank": 2,
+                  "vectorRank": 2,
+                  "cosine": 0.18487505576537008
+                }
+              },
+              "more": 1,
+              "by": "passage",
+              "document": {
+                "rank": 4,
+                "cosine": -0.4023448564501099,
+                "boosts": {
+                  "title": 1.25,
+                  "path": 1.1,
+                  "layer": 1.3
+                }
+              }
+            },
+            {
+              "_id": "d_2",
+              "_path": "/projects/kiln/features/treadle.md",
+              "_title": "Treadle bellows",
+              "layer": "canon",
+              "best": {
+                "_id": "b_4",
+                "locator": "/projects/kiln/features/treadle.md#heading[0]",
+                "preview": "Treadle bellows",
+                "evidence": {
+                  "rrf": 0.032266458495966696,
+                  "boosts": {
+                    "title": 1.25,
+                    "heading": 1.15,
+                    "layer": 1.3
+                  },
+                  "ftsRank": 3,
+                  "vectorRank": 1,
+                  "cosine": 0.36531564005374384
+                }
+              },
+              "more": 1,
+              "by": "passage",
+              "document": {
+                "rank": 2,
+                "cosine": 0.12270502829858913,
+                "boosts": {
+                  "title": 1.25,
+                  "layer": 1.3
+                }
+              }
+            },
+            {
+              "_id": "d_5",
+              "_path": "/projects/kiln/notes/2026-11-02.md",
+              "_title": null,
+              "layer": "working",
+              "best": {
+                "_id": "b_9",
+                "locator": "/projects/kiln/notes/2026-11-02.md#paragraph[0]",
+                "preview": "Bellows, bellows, bellows: mended the bellows today.",
+                "evidence": {
+                  "rrf": 0.031099324975891997,
+                  "boosts": {
+                    "layer": 1.15
+                  },
+                  "ftsRank": 1,
+                  "vectorRank": 8,
+                  "cosine": -0.657486639873952,
+                  "vectorFrom": "document"
+                }
+              },
+              "more": 0,
+              "by": "passage",
+              "document": {
+                "rank": 8,
+                "cosine": -0.657486639873952,
+                "boosts": {
+                  "layer": 1.15
+                }
+              }
+            },
+            {
+              "_id": "d_4",
+              "_path": "/projects/kiln/features/damper.md",
+              "_title": "Damper",
+              "layer": "draft",
+              "best": {
+                "_id": "b_8",
+                "locator": "/projects/kiln/features/damper.md#paragraph[1]",
+                "preview": "The damper closes the flue once the bellows have been stopped for…",
+                "evidence": {
+                  "rrf": 0.031009615384615385,
+                  "boosts": {
+                    "layer": 0.85
+                  },
+                  "ftsRank": 5,
+                  "vectorRank": 4,
+                  "cosine": 0.13423793549554
+                }
+              },
+              "more": 1,
+              "by": "passage",
+              "document": {
+                "rank": 1,
+                "cosine": 0.19217348592594263,
+                "boosts": {
+                  "layer": 0.85
+                }
+              }
+            },
+            {
+              "_id": "d_3",
+              "_path": "/projects/kiln/features/tuyere.md",
+              "_title": null,
+              "layer": "canon",
+              "best": {
+                "_id": "b_6",
+                "locator": "/projects/kiln/features/tuyere.md#paragraph[0]",
+                "preview": "Air nozzle.",
+                "evidence": {
+                  "rrf": 0,
+                  "boosts": {}
+                }
+              },
+              "more": 0,
+              "by": "document",
+              "document": {
+                "rank": 3,
+                "cosine": -0.14355362942913075,
+                "boosts": {
+                  "layer": 1.3
+                }
+              }
+            },
+            {
+              "_id": "d_7",
+              "_path": "/ledger.md",
+              "_title": "Ledger",
+              "best": {
+                "_id": "b_13",
+                "locator": "/ledger.md#paragraph[1]",
+                "preview": "Coal, sand and lime were delivered on the first of the month…",
+                "evidence": {
+                  "rrf": 0.015873015873015872,
+                  "boosts": {},
+                  "vectorRank": 3,
+                  "cosine": 0.17157928974516906
+                }
+              },
+              "more": 1,
+              "by": "passage",
+              "document": {
+                "rank": 6,
+                "cosine": -0.4999773212516625,
+                "boosts": {}
+              }
+            },
+            {
+              "_id": "d_1",
+              "_path": "/projects/kiln.md",
+              "_title": "Kiln",
+              "best": {
+                "_id": "b_2",
+                "locator": "/projects/kiln.md#heading[0]",
+                "preview": "Kiln",
+                "evidence": {
+                  "rrf": 0.014705882352941176,
+                  "boosts": {},
+                  "vectorRank": 8,
+                  "cosine": -0.2824238075345763
+                }
+              },
+              "more": 0,
+              "by": "document",
+              "document": {
+                "rank": 5,
+                "cosine": -0.45260272419177416,
+                "boosts": {}
+              }
+            },
+            {
+              "_id": "d_0",
+              "_path": "/terms/types/feature.md",
+              "_title": "Feature",
+              "best": {
+                "_id": "b_1",
+                "locator": "/terms/types/feature.md#paragraph[1]",
+                "preview": "A feature is one capability a project offers, described in a note…",
+                "evidence": {
+                  "rrf": 0.014492753623188406,
+                  "boosts": {},
+                  "vectorRank": 9,
+                  "cosine": -0.31525057723553435
+                }
+              },
+              "more": 1,
+              "by": "document",
+              "document": {
+                "rank": 7,
+                "cosine": -0.5417322864468536,
+                "boosts": {}
+              }
+            }
+          ],
+          [
+            {
+              "_id": "d_2",
+              "_path": "/projects/kiln/features/treadle.md",
+              "_title": "Treadle bellows",
+              "layer": "canon",
+              "best": {
+                "_id": "b_4",
+                "locator": "/projects/kiln/features/treadle.md#heading[0]",
+                "preview": "Treadle bellows",
+                "evidence": {
+                  "rrf": 0.03278688524590164,
+                  "boosts": {
+                    "title": 1.25,
+                    "heading": 1.15,
+                    "layer": 1.3
+                  },
+                  "ftsRank": 1,
+                  "vectorRank": 1,
+                  "cosine": 0.36531564005374384
+                }
+              },
+              "more": 1,
+              "by": "passage",
+              "document": {
+                "rank": 1,
+                "cosine": 0.12270502829858913,
+                "boosts": {
+                  "title": 1.25,
+                  "layer": 1.3
+                }
+              }
+            },
+            {
+              "_id": "d_3",
+              "_path": "/projects/kiln/features/tuyere.md",
+              "_title": null,
+              "layer": "canon",
+              "best": {
+                "_id": "b_6",
+                "locator": "/projects/kiln/features/tuyere.md#paragraph[0]",
+                "preview": "Air nozzle.",
+                "evidence": {
+                  "rrf": 0,
+                  "boosts": {}
+                }
+              },
+              "more": 0,
+              "by": "document",
+              "document": {
+                "rank": 2,
+                "cosine": -0.14355362942913075,
+                "boosts": {
+                  "layer": 1.3
+                }
+              }
+            }
+          ],
+          [
+            {
+              "_id": "b_4",
+              "locator": "/projects/kiln/features/treadle.md#heading[0]",
+              "preview": "Treadle bellows",
+              "evidence": {
+                "rrf": 0.03278688524590164,
+                "boosts": {
+                  "title": 1.25,
+                  "heading": 1.15,
+                  "layer": 1.3
+                },
+                "ftsRank": 1,
+                "vectorRank": 1,
+                "cosine": 0.36531564005374384
+              }
+            },
+            {
+              "_id": "b_5",
+              "locator": "/projects/kiln/features/treadle.md#paragraph[1]",
+              "preview": "A pair of bellows worked by a treadle feeds the hearth with…",
+              "evidence": {
+                "rrf": 0.03225806451612903,
+                "boosts": {
+                  "title": 1.25,
+                  "heading": 1.15,
+                  "layer": 1.3
+                },
+                "ftsRank": 2,
+                "vectorRank": 2,
+                "cosine": 0.0757438995256856
+              }
+            }
+          ],
+          [
+            {
+              "_id": "d_6",
+              "_path": "/projects/forge/features/bellows.md",
+              "_title": "Bellows",
+              "layer": "canon",
+              "best": {
+                "_id": "b_10",
+                "locator": "/projects/forge/features/bellows.md#heading[0]",
+                "preview": "Bellows",
+                "evidence": {
+                  "rrf": 0.03252247488101534,
+                  "boosts": {
+                    "title": 1.25,
+                    "heading": 1.15,
+                    "path": 1.1,
+                    "layer": 1.3,
+                    "exact": 2
+                  },
+                  "ftsRank": 1,
+                  "vectorRank": 2,
+                  "cosine": 0.18487505576537008
+                }
+              },
+              "more": 1,
+              "by": "passage",
+              "document": {
+                "rank": 3,
+                "cosine": -0.4023448564501099,
+                "boosts": {
+                  "title": 1.25,
+                  "path": 1.1,
+                  "layer": 1.3
+                }
+              }
+            },
+            {
+              "_id": "d_2",
+              "_path": "/projects/kiln/features/treadle.md",
+              "_title": "Treadle bellows",
+              "layer": "canon",
+              "best": {
+                "_id": "b_4",
+                "locator": "/projects/kiln/features/treadle.md#heading[0]",
+                "preview": "Treadle bellows",
+                "evidence": {
+                  "rrf": 0.03252247488101534,
+                  "boosts": {
+                    "title": 1.25,
+                    "heading": 1.15,
+                    "layer": 1.3
+                  },
+                  "ftsRank": 2,
+                  "vectorRank": 1,
+                  "cosine": 0.36531564005374384
+                }
+              },
+              "more": 1,
+              "by": "passage",
+              "document": {
+                "rank": 1,
+                "cosine": 0.12270502829858913,
+                "boosts": {
+                  "title": 1.25,
+                  "layer": 1.3
+                }
+              }
+            },
+            {
+              "_id": "d_3",
+              "_path": "/projects/kiln/features/tuyere.md",
+              "_title": null,
+              "layer": "canon",
+              "best": {
+                "_id": "b_6",
+                "locator": "/projects/kiln/features/tuyere.md#paragraph[0]",
+                "preview": "Air nozzle.",
+                "evidence": {
+                  "rrf": 0,
+                  "boosts": {}
+                }
+              },
+              "more": 0,
+              "by": "document",
+              "document": {
+                "rank": 2,
+                "cosine": -0.14355362942913075,
+                "boosts": {
+                  "layer": 1.3
+                }
+              }
+            }
+          ],
+          [],
+          [
+            {
+              "_id": "d_2",
+              "_path": "/projects/kiln/features/treadle.md",
+              "_title": "Treadle bellows",
+              "layer": "canon",
+              "best": {
+                "_id": "b_4",
+                "locator": "/projects/kiln/features/treadle.md#heading[0]",
+                "preview": "Treadle bellows",
+                "evidence": {
+                  "rrf": 0.01639344262295082,
+                  "boosts": {
+                    "layer": 1.3
+                  },
+                  "vectorRank": 1,
+                  "cosine": 0.1607368397094907
+                }
+              },
+              "more": 1,
+              "by": "passage",
+              "document": {
+                "rank": 2,
+                "cosine": -0.6555423657100952,
+                "boosts": {
+                  "layer": 1.3
+                }
+              }
+            },
+            {
+              "_id": "d_3",
+              "_path": "/projects/kiln/features/tuyere.md",
+              "_title": null,
+              "layer": "canon",
+              "best": {
+                "_id": "b_6",
+                "locator": "/projects/kiln/features/tuyere.md#paragraph[0]",
+                "preview": "Air nozzle.",
+                "evidence": {
+                  "rrf": 0,
+                  "boosts": {}
+                }
+              },
+              "more": 0,
+              "by": "document",
+              "document": {
+                "rank": 1,
+                "cosine": -0.07319618682074543,
+                "boosts": {
+                  "layer": 1.3
+                }
+              }
+            }
+          ],
+          {
+            "error": "filter_invalid",
+            "retriable": false
+          },
+          {
+            "error": "filter_invalid",
+            "retriable": false,
+            "data": {
+              "fix": "{\"query\":\"bellows\",\"where\":\"layer == \\\"canon\\\"\"}"
+            }
+          },
+          {
+            "error": "filter_invalid",
+            "retriable": false
+          },
+          {
+            "error": "filter_invalid",
+            "retriable": false
+          },
+          {
+            "error": "filter_invalid",
+            "retriable": false
+          },
+          {
+            "error": "filter_invalid",
+            "retriable": false,
+            "message": "`where` must be a string (docs_resolve takes limit?, query, repo?, where?)"
           }
         ]
       }

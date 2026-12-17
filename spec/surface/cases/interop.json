@@ -2565,7 +2565,8 @@
                   "ftsRank": 1
                 }
               },
-              "more": 4
+              "more": 4,
+              "by": "passage"
             },
             {
               "_id": "d_3",
@@ -2585,7 +2586,8 @@
                   "ftsRank": 4
                 }
               },
-              "more": 2
+              "more": 2,
+              "by": "passage"
             },
             {
               "_id": "d_0",
@@ -2604,7 +2606,8 @@
                   "ftsRank": 3
                 }
               },
-              "more": 0
+              "more": 0,
+              "by": "passage"
             }
           ],
           [
@@ -2628,7 +2631,8 @@
                   "ftsRank": 2
                 }
               },
-              "more": 0
+              "more": 0,
+              "by": "passage"
             },
             {
               "_id": "d_0",
@@ -2647,7 +2651,8 @@
                   "ftsRank": 1
                 }
               },
-              "more": 0
+              "more": 0,
+              "by": "passage"
             },
             {
               "_id": "d_13",
@@ -2666,7 +2671,8 @@
                   "ftsRank": 3
                 }
               },
-              "more": 0
+              "more": 0,
+              "by": "passage"
             }
           ],
           {

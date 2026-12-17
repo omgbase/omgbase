@@ -949,7 +949,7 @@
       ],
       "expect": {
         "exit": 0,
-        "stdout": "[{\"_id\":\"d_11\",\"_path\":\"/substances/mercury.md\",\"_title\":\"Mercury\",\"layer\":\"canon\",\"best\":{\"_id\":\"b_209\",\"locator\":\"/substances/mercury.md#heading[0]\",\"preview\":\"Mercury\",\"evidence\":{\"rrf\":0.01639344262295082,\"boosts\":{\"title\":1.25,\"heading\":1.15,\"path\":1.1,\"layer\":1.3,\"exact\":2},\"ftsRank\":1}},\"more\":4},{\"_id\":\"d_3\",\"_path\":\"/practitioners/jabir-ibn-hayyan.md\",\"_title\":\"Jabir ibn Hayyan\",\"layer\":\"canon\",\"best\":{\"_id\":\"b_85\",\"locator\":\"/practitioners/jabir-ibn-hayyan.md#heading[3]\",\"preview\":\"The mercury–sulphur theory\",\"evidence\":{\"rrf\":0.015625,\"boosts\":{\"heading\":1.15,\"layer\":1.3},\"ftsRank\":4}},\"more\":2}]\n"
+        "stdout": "[{\"_id\":\"d_11\",\"_path\":\"/substances/mercury.md\",\"_title\":\"Mercury\",\"layer\":\"canon\",\"best\":{\"_id\":\"b_209\",\"locator\":\"/substances/mercury.md#heading[0]\",\"preview\":\"Mercury\",\"evidence\":{\"rrf\":0.01639344262295082,\"boosts\":{\"title\":1.25,\"heading\":1.15,\"path\":1.1,\"layer\":1.3,\"exact\":2},\"ftsRank\":1}},\"more\":4,\"by\":\"passage\"},{\"_id\":\"d_3\",\"_path\":\"/practitioners/jabir-ibn-hayyan.md\",\"_title\":\"Jabir ibn Hayyan\",\"layer\":\"canon\",\"best\":{\"_id\":\"b_85\",\"locator\":\"/practitioners/jabir-ibn-hayyan.md#heading[3]\",\"preview\":\"The mercury–sulphur theory\",\"evidence\":{\"rrf\":0.015625,\"boosts\":{\"heading\":1.15,\"layer\":1.3},\"ftsRank\":4}},\"more\":2,\"by\":\"passage\"}]\n"
       }
     },
     {
@@ -965,7 +965,7 @@
       ],
       "expect": {
         "exit": 0,
-        "stdout": "{\"_id\":\"d_11\",\"_path\":\"/substances/mercury.md\",\"_title\":\"Mercury\",\"layer\":\"canon\",\"best\":{\"_id\":\"b_209\",\"locator\":\"/substances/mercury.md#heading[0]\",\"preview\":\"Mercury\",\"evidence\":{\"rrf\":0.01639344262295082,\"boosts\":{\"title\":1.25,\"heading\":1.15,\"path\":1.1,\"layer\":1.3,\"exact\":2},\"ftsRank\":1}},\"more\":4}\n{\"_id\":\"d_3\",\"_path\":\"/practitioners/jabir-ibn-hayyan.md\",\"_title\":\"Jabir ibn Hayyan\",\"layer\":\"canon\",\"best\":{\"_id\":\"b_85\",\"locator\":\"/practitioners/jabir-ibn-hayyan.md#heading[3]\",\"preview\":\"The mercury–sulphur theory\",\"evidence\":{\"rrf\":0.015625,\"boosts\":{\"heading\":1.15,\"layer\":1.3},\"ftsRank\":4}},\"more\":2}\n"
+        "stdout": "{\"_id\":\"d_11\",\"_path\":\"/substances/mercury.md\",\"_title\":\"Mercury\",\"layer\":\"canon\",\"best\":{\"_id\":\"b_209\",\"locator\":\"/substances/mercury.md#heading[0]\",\"preview\":\"Mercury\",\"evidence\":{\"rrf\":0.01639344262295082,\"boosts\":{\"title\":1.25,\"heading\":1.15,\"path\":1.1,\"layer\":1.3,\"exact\":2},\"ftsRank\":1}},\"more\":4,\"by\":\"passage\"}\n{\"_id\":\"d_3\",\"_path\":\"/practitioners/jabir-ibn-hayyan.md\",\"_title\":\"Jabir ibn Hayyan\",\"layer\":\"canon\",\"best\":{\"_id\":\"b_85\",\"locator\":\"/practitioners/jabir-ibn-hayyan.md#heading[3]\",\"preview\":\"The mercury–sulphur theory\",\"evidence\":{\"rrf\":0.015625,\"boosts\":{\"heading\":1.15,\"layer\":1.3},\"ftsRank\":4}},\"more\":2,\"by\":\"passage\"}\n"
       }
     },
     {
@@ -984,7 +984,7 @@
       "expect": {
         "exit": 0,
         "stdout": "d_11  /substances/mercury.md  Mercury  (+4 more)\nd_3  /practitioners/jabir-ibn-hayyan.md  The mercury–sulphur theory  (+2 more)\n",
-        "stderr": "    b_209  /substances/mercury.md#heading[0]  {\"rrf\":0.01639344262295082,\"boosts\":{\"title\":1.25,\"heading\":1.15,\"path\":1.1,\"layer\":1.3,\"exact\":2},\"ftsRank\":1}\n    b_85  /practitioners/jabir-ibn-hayyan.md#heading[3]  {\"rrf\":0.015625,\"boosts\":{\"heading\":1.15,\"layer\":1.3},\"ftsRank\":4}\n"
+        "stderr": "    b_209  /substances/mercury.md#heading[0]  {\"rrf\":0.01639344262295082,\"boosts\":{\"title\":1.25,\"heading\":1.15,\"path\":1.1,\"layer\":1.3,\"exact\":2},\"ftsRank\":1}  by passage\n    b_85  /practitioners/jabir-ibn-hayyan.md#heading[3]  {\"rrf\":0.015625,\"boosts\":{\"heading\":1.15,\"layer\":1.3},\"ftsRank\":4}  by passage\n"
       }
     },
     {
@@ -1000,6 +1000,126 @@
         "exit": 0,
         "stdout": "",
         "stderr": "  no matches\n"
+      }
+    },
+    {
+      "name": "find-where",
+      "notes": "§6 `find --where <predicate>` (5.10): `blocks_resolve`'s `where` — an OQX predicate over the document scopes the search; `mercury` is said in many notes, only blocks of /substances/ documents are hits",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "mercury",
+        "--where",
+        "_path.startsWith(\"/substances/\")",
+        "-n",
+        "4"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": "b_209  /substances/mercury.md#heading[0]  Mercury\nb_216  /substances/mercury.md#table_row[1]  Mercury spirit no\nb_225  /substances/mercury.md#list_item[1]  [Jabir ibn Hayyan](/practitioners/jabir-ibn-hayyan.md) on the mercury–sulphur theory of metals\nb_213  /substances/mercury.md#paragraph[4]  In the tria prima, mercury is the volatile spirit — the part…\n"
+      }
+    },
+    {
+      "name": "find-where-excludes",
+      "notes": "the complement: the same query with the /substances/ documents excluded",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "mercury",
+        "--docs",
+        "--where",
+        "not _path.startsWith(\"/substances/\")",
+        "-n",
+        "4"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": "d_3  /practitioners/jabir-ibn-hayyan.md  The mercury–sulphur theory  (+2 more)\nd_0  /index.md  [[mercury]] — the volatile spirit\nd_6  /practitioners/paracelsus.md  He replaced the four elements with three principles — [[mercury]], [[sulphur]], [[salt]]…  (+1 more)\nd_1  /lab/2026-01-notes.md  Mercury work deferred — see [[mercury]] for the toxicity notes. Not handling…\n"
+      }
+    },
+    {
+      "name": "find-docs-where",
+      "notes": "`--docs --where`: `docs_resolve`'s `where` — type and layer in one predicate",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "fire",
+        "--docs",
+        "--where",
+        "type == \"process\" and layer == \"canon\""
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": "d_7  /processes/calcination.md  element:: fire reversible:: no\n"
+      }
+    },
+    {
+      "name": "find-docs-where-json",
+      "notes": "the scoped `docs_resolve` hit array; each hit says which score ranked it (`by`)",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "fire",
+        "--docs",
+        "--json",
+        "--where",
+        "type == \"process\" and layer == \"canon\""
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": "[{\"_id\":\"d_7\",\"_path\":\"/processes/calcination.md\",\"_title\":\"Calcination\",\"layer\":\"canon\",\"best\":{\"_id\":\"b_140\",\"locator\":\"/processes/calcination.md#paragraph[2]\",\"preview\":\"element:: fire reversible:: no\",\"evidence\":{\"rrf\":0.01639344262295082,\"boosts\":{\"layer\":1.3},\"ftsRank\":1}},\"more\":0,\"by\":\"passage\"}]\n"
+      }
+    },
+    {
+      "name": "find-where-none",
+      "notes": "a scope that holds no document: no matches",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "mercury",
+        "--where",
+        "_path.startsWith(\"/nowhere/\")"
+      ],
+      "pin_stderr": true,
+      "expect": {
+        "exit": 0,
+        "stdout": "",
+        "stderr": "  no matches\n"
+      }
+    },
+    {
+      "name": "find-where-invalid",
+      "notes": "an invalid predicate is `filter_invalid`, as an invalid `query` is",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "mercury",
+        "--where",
+        "layer =="
+      ],
+      "pin_stderr": true,
+      "expect": {
+        "exit": 1,
+        "stdout": "",
+        "stderr": "error[filter_invalid]: where: unexpected '}' — expected a value (at offset 8)\n  {\n    \"reason\": \"where: unexpected '}' — expected a value (at offset 8)\",\n    \"hint\": \"OQX\"\n  }\n"
+      }
+    },
+    {
+      "name": "find-where-not-a-predicate",
+      "notes": "anything beyond the predicate is refused",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "mercury",
+        "--docs",
+        "--where",
+        "layer == \"canon\" limit 1"
+      ],
+      "pin_stderr": true,
+      "expect": {
+        "exit": 1,
+        "stdout": "",
+        "stderr": "error[filter_invalid]: where: a predicate over the document and nothing else — no `select`, `order by`, `limit`, `follow` or other clause (it is the body of `docs { where … }`)\n  {\n    \"reason\": \"where: a predicate over the document and nothing else — no `select`, `order by`, `limit`, `follow` or other clause (it is the body of `docs { where … }`)\",\n    \"hint\": \"OQX\"\n  }\n"
       }
     },
     {

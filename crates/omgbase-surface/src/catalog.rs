@@ -12,7 +12,7 @@
 //! observe outcomes, opsets, change digests, search hits — are re-shaped
 //! here, exactly as the reference's `surface-paths.ts` re-shapes them.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 
 use omgbase_format::BlockKind;
@@ -646,12 +646,20 @@ fn build_catalog() -> Vec<ToolSpec> {
         ToolSpec {
             name: "blocks_resolve",
             description: d::BLOCKS_RESOLVE,
-            input_schema: schema(&[("query", s()), ("limit", i())], &["query"], true),
+            input_schema: schema(
+                &[("query", s()), ("limit", i()), ("where", s())],
+                &["query"],
+                true,
+            ),
         },
         ToolSpec {
             name: "docs_resolve",
             description: d::DOCS_RESOLVE,
-            input_schema: schema(&[("query", s()), ("limit", i())], &["query"], true),
+            input_schema: schema(
+                &[("query", s()), ("limit", i()), ("where", s())],
+                &["query"],
+                true,
+            ),
         },
         ToolSpec {
             name: "apply",
@@ -1498,6 +1506,41 @@ impl Surface {
         ))
     }
 
+    /// The `where` scope of `blocks_resolve` and `docs_resolve` (§4 "Scope",
+    /// 6.21): `None` without the argument, else the documents `docs { where
+    /// <predicate> }` yields — the same parser, binding and gates as the
+    /// `query` tool (a `semantic(…)` in the predicate needs the capability
+    /// and a provider exactly as it does there).
+    fn resolve_scope(&mut self, repo: &str, args: &Json) -> Result<Option<HashSet<String>>> {
+        if matches!(args.get("where"), None | Some(Json::Null)) {
+            return Ok(None);
+        }
+        let predicate = arg_string(args, "where")?;
+        let semantic =
+            !crate::query::collect_semantic_phrases(&format!("docs {{ where {predicate} }}"))
+                .is_empty();
+        if semantic {
+            self.require_semantic_capability(repo)?;
+        }
+        if self.provider.is_none() && semantic {
+            return Err(provider_unavailable());
+        }
+        self.require_rankable(repo, semantic)?;
+        let now_ms = dates::stamp_ms(&self.now());
+        let opts = QueryOptions {
+            limit: None,
+            cursor: None,
+            provider: self.provider.as_deref(),
+            in_memory: false,
+            bare: false,
+            unknown_names: None,
+            vocabulary: Some(&self.vocabulary),
+            now_ms: Some(now_ms),
+            request: Some(args),
+        };
+        crate::query::docs_where(&self.store, repo, &predicate, opts).map(Some)
+    }
+
     /// The query vector `blocks_resolve` and `docs_resolve` fuse (§4): the
     /// hybrid leg runs through the store's semantic capability (Phase 2) — a
     /// host with a provider but a store without the capability is
@@ -2225,6 +2268,9 @@ impl Surface {
                 let (repo, _) = self.scope(args)?;
                 let q = arg_string(args, "query")?;
                 let limit = arg_usize(args, "limit")?;
+                // 6.21: the `where` scope first — an invalid predicate is
+                // refused before anything is embedded.
+                let within = self.resolve_scope(&repo, args)?;
                 let hits = match self.resolve_vector(&repo, &q)? {
                     Some(vector) => self.store.require_semantic()?.resolve(
                         self.store.conn(),
@@ -2232,8 +2278,9 @@ impl Surface {
                         &q,
                         Some(vector),
                         limit,
+                        within.as_ref(),
                     )?,
-                    None => self.store.resolve(&repo, &q, limit)?,
+                    None => self.store.resolve(&repo, &q, limit, within.as_ref())?,
                 };
                 Ok(Json::Array(hits.iter().map(resolve_hit_json).collect()))
             }
@@ -2243,6 +2290,7 @@ impl Surface {
                 let (repo, _) = self.scope(args)?;
                 let q = arg_string(args, "query")?;
                 let limit = arg_usize(args, "limit")?;
+                let within = self.resolve_scope(&repo, args)?;
                 let hits = match self.resolve_vector(&repo, &q)? {
                     Some(vector) => self.store.require_semantic()?.resolve_docs(
                         self.store.conn(),
@@ -2250,8 +2298,9 @@ impl Surface {
                         &q,
                         Some(vector),
                         limit,
+                        within.as_ref(),
                     )?,
-                    None => self.store.resolve_docs(&repo, &q, limit)?,
+                    None => self.store.resolve_docs(&repo, &q, limit, within.as_ref())?,
                 };
                 Ok(Json::Array(
                     hits.iter()
@@ -2265,6 +2314,12 @@ impl Surface {
                             }
                             m.insert("best".to_owned(), resolve_hit_json(&h.best));
                             m.insert("more".to_owned(), json!(h.more));
+                            // 6.21: which score ranked the document, and its
+                            // document-vector signal when it has one.
+                            m.insert("by".to_owned(), json!(h.by.as_str()));
+                            if let Some(d) = &h.document {
+                                m.insert("document".to_owned(), d.to_json());
+                            }
                             Json::Object(m)
                         })
                         .collect(),

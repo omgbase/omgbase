@@ -17,6 +17,7 @@ import { resolveRef } from "../core/read/refs.js";
 import { VERSION } from "../core/index.js";
 import { normalizeText, normalizeVisibleText } from "../core/hash.js";
 import { oqxRunAsync, collectSemanticPhrases, type EmbedQuery } from "../oqx/run.js";
+import { docsWhere } from "../oqx-js/scope.js";
 import { graphNeighborhood } from "./graph.js";
 import { textSearch } from "../search/text.js";
 import { EngineError, errorBody } from "./errors.js";
@@ -1023,6 +1024,17 @@ export function buildServer(ctx: ServerContext): McpServer {
     },
   );
 
+  /**
+   * The `where` scope of the resolve tools (spec/surface §4 "Scope", 6.21): the
+   * documents `docs { where <predicate> }` yields — the same parser, binding
+   * and gates as the `query` tool (a `semantic(…)` in the predicate needs the
+   * capability and a provider exactly as it does there).
+   */
+  async function scopeOf(repoId: string, predicate: string, request: Record<string, unknown>): Promise<Set<string>> {
+    if (collectSemanticPhrases(`docs { where ${predicate} }`).length > 0) { const gate = semanticGate(repoId); if (gate) throw gate; }
+    return docsWhere(store, repoId, predicate, { ...(ctx.embedQuery ? { embedQuery: ctx.embedQuery } : {}), request });
+  }
+
   tool(
     "blocks_resolve",
     {
@@ -1030,14 +1042,16 @@ export function buildServer(ctx: ServerContext): McpServer {
         "blocks_resolve — \"the id of the thing I mean\": a title or term, ranked to blocks { _id, locator, preview, evidence }.",
         "{\"query\":\"calcination\"}   best on short, entity-shaped input",
         "{\"query\":\"Emerald Tablet\",\"limit\":3}   use the returned _id in the next call (docs_read, a plan target)",
+        "{\"query\":\"mercury\",\"where\":\"_path.startsWith(\\\"/substances/\\\")\"}   where: an OQX predicate over the document, as in a docs block; it scopes the search",
         "Open questions or passages: query with text(\"...\") or order by semantic(\"...\") desc. Grammar: query_syntax.",
       ),
-      inputSchema: { query: z.string(), limit: z.number().int().optional(), ...REPO_ARG },
+      inputSchema: { query: z.string(), limit: z.number().int().optional(), where: z.string().optional(), ...REPO_ARG },
     },
     async (args) => {
       try {
         const { repoId } = repoScope(args.repo);
         const input: Parameters<typeof resolveThing>[1] = { repoId, query: args.query, ...(args.limit !== undefined ? { limit: args.limit } : {}) };
+        if (args.where !== undefined) input.within = await scopeOf(repoId, args.where, args);
         // Hybrid: fuse the query vector into the ranking when a provider is
         // configured (mirrors CLI `omg find`). Absent ⇒ FTS-only. The semantic
         // leg on a store without the module, or with a provider the host could
@@ -1059,17 +1073,19 @@ export function buildServer(ctx: ServerContext): McpServer {
     "docs_resolve",
     {
       description: ladder(
-        "docs_resolve — \"which notes are about X\": one hit per document, its best passage first { _id, _path, _title, layer?, best: { _id, locator, preview, evidence }, more }.",
+        "docs_resolve — \"which notes are about X\": one hit per document { _id, _path, _title, layer?, best: { _id, locator, preview, evidence }, more, by, document? }.",
         "{\"query\":\"calcination\"}   more = how many other blocks of that document matched",
         "{\"query\":\"Emerald Tablet\",\"limit\":3}   check for an existing note before creating one; limit counts documents",
-        "For a block id use blocks_resolve. Grammar: query_syntax.",
+        "{\"query\":\"fire\",\"where\":\"type == \\\"process\\\" and layer == \\\"canon\\\"\"}   where: an OQX predicate over the document (path, layer, type, any property) scopes the search",
+        "by: \"passage\" = best itself matched; \"document\" = the document is similar (document { rank, cosine }) and best only represents it. For a block id use blocks_resolve. Grammar: query_syntax.",
       ),
-      inputSchema: { query: z.string(), limit: z.number().int().optional(), ...REPO_ARG },
+      inputSchema: { query: z.string(), limit: z.number().int().optional(), where: z.string().optional(), ...REPO_ARG },
     },
     async (args) => {
       try {
         const { repoId } = repoScope(args.repo);
         const input: Parameters<typeof resolveDocs>[1] = { repoId, query: args.query, ...(args.limit !== undefined ? { limit: args.limit } : {}) };
+        if (args.where !== undefined) input.within = await scopeOf(repoId, args.where, args);
         // The same hybrid leg as blocks_resolve (spec/search §4 `resolve_docs`).
         if (ctx.embedQuery || ctx.semanticUnavailable) {
           const gate = semanticGate(repoId);
