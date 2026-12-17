@@ -54,10 +54,11 @@ describe("EmbedDrainer", () => {
     const drainer = new EmbedDrainer(store!, repoId, worker, { debounceMs: 20 });
 
     // schedule() is synchronous and instant — no await, no DB embedding yet.
-    expect(worker.staleBlocks(buildEmbedTasks(store!, repoId)).length).toBe(1);
+    // Two embeddable blocks: the heading (spec/search §2.1, 3.1) and the paragraph.
+    expect(worker.staleBlocks(buildEmbedTasks(store!, repoId)).length).toBe(2);
     drainer.schedule();
     // Nothing embedded synchronously, on the caller's path.
-    expect(worker.staleBlocks(buildEmbedTasks(store!, repoId)).length).toBe(1);
+    expect(worker.staleBlocks(buildEmbedTasks(store!, repoId)).length).toBe(2);
 
     await new Promise((r) => setTimeout(r, 60)); // let the debounce fire + drain
     await drainer.close();

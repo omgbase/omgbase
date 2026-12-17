@@ -67,7 +67,7 @@ describe("vectorSearch (semantic mode, brute-force cosine)", () => {
     const row = store.db.prepare("SELECT block_id, lower(hex(raw_hash)) h FROM blocks WHERE type='paragraph' AND deleted_at IS NULL").get() as { block_id: string; h: string };
     // Two cache rows for the same content: the block's current context (heading
     // "Old") and a foreign one (as a heading rename to "New" would leave behind).
-    const current = buildEmbedTasks(store, repoId)[0]!.ctx;
+    const current = buildEmbedTasks(store, repoId).find((t) => t.blockId === row.block_id)!.ctx;
     expect(current).toBe(contextPrefix({ docTitle: "Old", path: "a.md", headingChain: ["Old"], blockType: "paragraph" }));
     const foreign = contextPrefix({ docTitle: "New", path: "a.md", headingChain: ["New"], blockType: "paragraph" });
     await worker.process([
@@ -93,14 +93,19 @@ describe("vectorSearch (semantic mode, brute-force cosine)", () => {
     const worker = new EmbeddingWorker(store, bowProvider());
     await embedBlocks(worker);
     const q = await worker.embedQuery("cat mat fireplace");
-    expect(vectorSearch(store, repoId, "bow-1", q)).toHaveLength(1);
-    // The heading rename changes the block's current ctx: the old row is now stale.
+    const paragraphId = () => (store.db.prepare("SELECT block_id FROM blocks WHERE type='paragraph' AND deleted_at IS NULL").get() as { block_id: string }).block_id;
+    const paragraphHits = () => vectorSearch(store, repoId, "bow-1", q).filter((h) => h.blockId === paragraphId());
+    // The heading embeds too (spec/search §2.1, 3.1): two hits, one the paragraph.
+    expect(vectorSearch(store, repoId, "bow-1", q)).toHaveLength(2);
+    expect(paragraphHits()).toHaveLength(1);
+    // The heading rename changes the block's current ctx: the old row is now stale
+    // (the renamed heading's own new content has no row either).
     ingestFile(store, repoId, "a.md", `# New\n\n${text}\n`);
-    expect((store.db.prepare("SELECT count(*) c FROM embeddings").get() as { c: number }).c).toBe(1);
+    expect((store.db.prepare("SELECT count(*) c FROM embeddings").get() as { c: number }).c).toBe(2);
     expect(vectorSearch(store, repoId, "bow-1", q)).toHaveLength(0);
     // The drain re-embeds under the current ctx and the block is back.
     await worker.process(buildEmbedTasks(store, repoId));
-    expect(vectorSearch(store, repoId, "bow-1", q)).toHaveLength(1);
+    expect(paragraphHits()).toHaveLength(1);
   });
 
   it("returns nothing when no vectors are indexed", async () => {

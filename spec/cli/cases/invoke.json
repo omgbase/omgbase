@@ -1290,7 +1290,7 @@
           ],
           "expect": {
             "exit": 0,
-            "stdout": "{\"_id\":\"rp_1\",\"slug\":\"other\",\"rootPath\":\"<workspace>/other\",\"docs\":1,\"blocks\":2,\"feed\":{\"epoch\":\"ep_1\",\"oldest\":1,\"head\":1},\"openEdges\":0,\"disk\":{\"changed\":0,\"deleted\":0,\"untracked\":0,\"checked\":true},\"sync\":{\"epoch\":\"ep_1\",\"oldest\":1,\"head\":1,\"lastBatch\":{\"ts\":\"2026-09-27T00:00:00.000Z\",\"batchId\":null,\"files\":0},\"convergent\":true,\"diskChecked\":true,\"disk\":{\"changed\":0,\"deleted\":0,\"untracked\":0,\"checked\":true},\"capabilities\":{\"history\":{\"state\":\"enabled\",\"provider\":\"native\",\"coverage_from\":\"2026-09-27T00:00:00.000Z\",\"writer_requires\":true,\"completeness\":\"every\",\"remote\":null},\"semantic\":{\"state\":\"disabled\",\"model\":null}}},\"watcher\":\"none\",\"embedQueue\":0}\n"
+            "stdout": "{\"_id\":\"rp_1\",\"slug\":\"other\",\"rootPath\":\"<workspace>/other\",\"docs\":1,\"blocks\":2,\"feed\":{\"epoch\":\"ep_1\",\"oldest\":1,\"head\":1},\"openEdges\":0,\"disk\":{\"changed\":0,\"deleted\":0,\"untracked\":0,\"checked\":true},\"sync\":{\"epoch\":\"ep_1\",\"oldest\":1,\"head\":1,\"lastBatch\":{\"ts\":\"2026-09-27T00:00:00.000Z\",\"batchId\":null,\"files\":0},\"convergent\":true,\"diskChecked\":true,\"disk\":{\"changed\":0,\"deleted\":0,\"untracked\":0,\"checked\":true},\"capabilities\":{\"history\":{\"state\":\"enabled\",\"provider\":\"native\",\"coverage_from\":\"2026-09-27T00:00:00.000Z\",\"writer_requires\":true,\"completeness\":\"every\",\"remote\":null},\"semantic\":{\"state\":\"disabled\",\"model\":null}}},\"watcher\":\"none\",\"embedQueue\":1}\n"
           }
         }
       ]

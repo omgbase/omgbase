@@ -68,14 +68,25 @@
             "truncated": false
           }
         ],
-        "embed_tasks": [],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "5c812ec560701dadfd0b5823d0d49bb084b990d511e6ee9253f7aa65014eb462",
+            "ctx": "Orchard notes · a.md · Orchard notes · heading"
+          }
+        ],
         "doc_tasks": [
           {
             "doc_id": "d_0",
             "header": "Orchard notes · a.md",
             "input_hash": "1a32af295cb0a61ed274057460ded9ea0811976d9434b4dde5ab03397daf54d5",
             "method_if_embedded": "whole",
-            "blocks": []
+            "blocks": [
+              {
+                "content_hash": "5c812ec560701dadfd0b5823d0d49bb084b990d511e6ee9253f7aa65014eb462",
+                "tokens": 3
+              }
+            ]
           }
         ],
         "embeddings": [],
@@ -971,14 +982,25 @@
             "truncated": false
           }
         ],
-        "embed_tasks": [],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "6cf7741822ef6aa4b7cc8cec9a3671ea1210214f288602ddd2ee2272c30c23d7",
+            "ctx": "Kelp forests · a.md · Kelp forests · heading"
+          }
+        ],
         "doc_tasks": [
           {
             "doc_id": "d_0",
             "header": "Kelp forests · a.md",
             "input_hash": "571fd225f84a81c0a5e3509e2c421f724c3a176975b0db0d051bbaad56ac5537",
             "method_if_embedded": "whole",
-            "blocks": []
+            "blocks": [
+              {
+                "content_hash": "6cf7741822ef6aa4b7cc8cec9a3671ea1210214f288602ddd2ee2272c30c23d7",
+                "tokens": 3
+              }
+            ]
           }
         ],
         "embeddings": [],
@@ -1269,14 +1291,25 @@
             "truncated": false
           }
         ],
-        "embed_tasks": [],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "33bdaeaf2a0f52b08f5e49cdf9968fa91c241df3df10eb7b127fc9f8578427a6",
+            "ctx": "Reef notes · a.md · Reef notes · heading"
+          }
+        ],
         "doc_tasks": [
           {
             "doc_id": "d_0",
             "header": "Reef notes · a.md",
             "input_hash": "a792940c074314785f0552e1ec1f0597492bd9732c3b77e55508a94044de1335",
             "method_if_embedded": "pooled",
-            "blocks": []
+            "blocks": [
+              {
+                "content_hash": "33bdaeaf2a0f52b08f5e49cdf9968fa91c241df3df10eb7b127fc9f8578427a6",
+                "tokens": 3
+              }
+            ]
           }
         ],
         "embeddings": [],
@@ -1384,14 +1417,25 @@
             "truncated": false
           }
         ],
-        "embed_tasks": [],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "33bdaeaf2a0f52b08f5e49cdf9968fa91c241df3df10eb7b127fc9f8578427a6",
+            "ctx": "Reef notes · a.md · Reef notes · heading"
+          }
+        ],
         "doc_tasks": [
           {
             "doc_id": "d_0",
             "header": "Reef notes · a.md",
             "input_hash": "a792940c074314785f0552e1ec1f0597492bd9732c3b77e55508a94044de1335",
             "method_if_embedded": "pooled",
-            "blocks": []
+            "blocks": [
+              {
+                "content_hash": "33bdaeaf2a0f52b08f5e49cdf9968fa91c241df3df10eb7b127fc9f8578427a6",
+                "tokens": 3
+              }
+            ]
           }
         ],
         "embeddings": [],

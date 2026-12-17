@@ -105,15 +105,28 @@ runner compares scores within 1e-6.
 
 ### 2.1 Which blocks embed
 
-A live **leaf** block (§1.1: no live child row) embeds on its own when its
-`text` has at least **24 tokens**, tokens being the non-empty pieces of the
-text split on `\s+` (`should_embed`). Frontmatter is not a block and never
-embeds. Containers never embed (1.2): a container's text is its children's
-text, so before 1.2 a long single-item list yielded two tasks (the `list`
-and the `list_item`, same `content_hash`, different ctx) and both pooled
-into the document vector — the same words twice (§8). Shorter blocks are
-never embedded, and since pooling (§2.5) reads only *cached* block vectors
-they contribute nothing to the document vector either (§8).
+A live **leaf** block (§1.1: no live child row) embeds on its own when
+(`should_embed_block(type, text)`, 3.1):
+
+- its `type` is **`heading`** and its `text` has at least **one token** —
+  regardless of length. A heading's input is never just its few words: §2.2
+  prefixes the context `doc_title · path · heading_chain · heading`, and a
+  heading's own chain contains the heading itself, so even a one-word heading
+  embeds as a meaningful string. A heading with no token (`#` alone, `##`
+  and spaces) does not embed;
+- any other `type`, and its `text` has at least **24 tokens**
+  (`should_embed`, the token floor).
+
+Tokens are the non-empty pieces of the text split on `\s+`. Frontmatter is
+not a block and never embeds. Containers never embed (1.2): a container's
+text is its children's text, so before 1.2 a long single-item list yielded
+two tasks (the `list` and the `list_item`, same `content_hash`, different
+ctx) and both pooled into the document vector — the same words twice (§8). Shorter non-heading
+blocks are never embedded, and since pooling (§2.5) reads only *cached*
+block vectors they contribute nothing to the document vector either (§8).
+Which blocks embed is the whole of the rule: the document input (§2.4) is
+the reconstructed file and does not depend on it, the queue (§2.3 "stale")
+counts exactly these blocks, and pooling (§2.5) weighs exactly these.
 `estimate_tokens(text) = ceil(words × 1.3)` is the budget estimate used for
 documents (§2.4) and the pooling weights.
 
@@ -179,8 +192,11 @@ the current input is stale. The token budget is
 
 ### 2.5 Pooling
 
-Over the document's embeddable blocks (§2.1) in `(path, ordinal)` order,
-each with its `(content_hash, ctx)` and weight `w = max(1,
+Over the document's embeddable blocks (§2.1) in `(path, ordinal)` order —
+headings included since 3.1, at their own weight like any other block (a
+one-word heading weighs 2, a three-word heading 4, against 32 for a 24-token
+paragraph, so a heading tilts a pooled vector without dominating it) — each
+with its `(content_hash, ctx)` and weight `w = max(1,
 estimate_tokens(text))`: skip blocks with no cached vector; accumulate
 `acc[i] += w × v[i]` over `min(dim, |v|)` components in **f64**; if no
 block contributed, the document stays queued (no row). Else `acc[i] /=
@@ -329,7 +345,8 @@ ordering, fusion) and is exactly reproducible.
 
 Suites: `sanitize.json`, `cosine.json`, `fts.json` (index maintenance across
 edits and tombstones, ranking without ties, truncation, prefix and phrase
-queries), `embed.json` (should-embed threshold, context prefix incl. title
+queries), `embed.json` (should-embed threshold, headings at any length and
+the empty heading, a heading's pooling weight, context prefix incl. title
 fallbacks and heading chains, cache hits across identical blocks and across
 revisions, ctx invalidation on heading rename, whole vs pooled by budget,
 pooling math, foreign-model isolation), `rank.json` (vector ordering and
@@ -404,12 +421,29 @@ provider. **Allowlist (Rust).** `crates/omgbase-search/tests/spec-passing.txt`
 - **Pinned — the title boost reads the frontmatter `title` only.** A
   document whose only title is an H1 gets no title boost (the code's comment
   claimed a heading fallback).
-- **Pinned — short blocks never reach the document vector.** The pooled
-  fallback averages *cached block vectors*, and only blocks of ≥ 24 tokens
-  are embedded, so a long document made of short blocks that is over the
-  budget stays queued forever (no row). `docs/graph-and-query.md` §6 says
-  short blocks "still feed the pooled vector"; they do not. Recorded for a
-  decision.
+- **Pinned — short non-heading blocks never reach the document vector.**
+  The pooled fallback averages *cached block vectors*, and only headings and
+  blocks of ≥ 24 tokens are embedded, so a long document made of short
+  paragraphs and items that is over the budget pools from its headings alone
+  — and one with no heading either stays queued forever (no row). Recorded
+  for a decision.
+- **Fixed (3.1) — short feature notes were invisible to vector search.** A
+  note made of a heading and a one-line paragraph had no embeddable block:
+  no heading is 24 tokens long, so neither block had a vector and the note
+  was found only by its document vector. Headings now embed whenever they
+  have a token (§2.1), with their context prefix as the meaningful part of
+  the input (least surprising: a heading is the best-labelled text a
+  document has). Every case with a heading gained its heading's task and
+  vector, and every pooled document vector over a heading moved
+  (`embed::heading-embeds-regardless-of-length`,
+  `embed::empty-heading-does-not-embed`,
+  `embed::pooled-doc-includes-heading-at-its-weight`).
+- **Pinned — an empty first heading is an empty `doc_title`.** §2.2 takes
+  the text of the first section heading, and an empty heading (`#` alone)
+  still opens a section, so the blocks of a document that starts with one
+  carry the context ` · path ·  ›  › … · type` (the empty heading does not
+  embed itself, §2.1; `embed::empty-heading-does-not-embed`). The document
+  header (§2.4) falls back to the path. Recorded for a decision.
 - **Pinned — the heading chain of nested blocks uses their own sibling
   ordinal** against top-level section ranges, so a list item at index 0
   inherits the first section's chain whatever list it is in.
@@ -429,6 +463,22 @@ provider. **Allowlist (Rust).** `crates/omgbase-search/tests/spec-passing.txt`
 
 ## Decisions
 
+- 2026-12-16, search 3.1: a live heading leaf embeds whenever its text has a
+  token, regardless of length; every other leaf keeps the 24-token floor
+  (§2.1). A heading's embedding input is its §2.2 context prefix plus its
+  text, so a three-word heading is a meaningful input; without the change a
+  short note (a heading and a one-line paragraph) had no block vector at all.
+  Headings join the pooled document vector (§2.5) at the ordinary weight
+  `max(1, estimate_tokens(text))` — small, so a heading tilts the pool
+  without outweighing the paragraphs it labels; the whole-document input
+  (§2.4) is unaffected. The embedding queue (`stale`, §2.3), `omg status`'s
+  `embedQueue` and `omg embed`'s `embeddable`/`queued` count the same rule.
+  Both engines' index identity moves to `chunking: 2`, so a repository
+  indexed under 3.0 rescans once and embeds the headings of documents no
+  feed entry names. No stored shape changed (a minor): every fixture with a
+  heading gained its heading's `embed_tasks`/`doc_tasks.blocks` entry and
+  vector, drain counts rose, pooled vectors over a heading moved, and the
+  vector/hybrid hits of `rank.json` now include headings.
 - 2026-10-20, search 3.0 (`spec/surface` 5.0 "underscore = engine"): the
   two tool-facing hit shapes take the block row's engine names —
   `text_search` `{ _id, _doc_id, _path, _type, _text, score }` (§1.3),

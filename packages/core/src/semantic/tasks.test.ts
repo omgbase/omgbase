@@ -70,8 +70,12 @@ describe("buildEmbedTasks", () => {
     expect(recon!.ctx).toContain("Reconciliation"); // owning section heading
   });
 
-  it("no task falls below the shouldEmbed token floor", () => {
-    for (const t of buildEmbedTasks(store, repoId)) {
+  it("no non-heading task falls below the shouldEmbed token floor; headings embed at any length (spec/search §2.1, 3.1)", () => {
+    const tasks = buildEmbedTasks(store, repoId);
+    const headings = tasks.filter((t) => t.ctx.endsWith(" · heading"));
+    expect(headings.map((t) => t.text)).toEqual(["Architecture", "Reconciliation"]);
+    for (const t of tasks) {
+      if (headings.includes(t)) continue;
       expect(t.text.trim().split(/\s+/).length).toBeGreaterThanOrEqual(24);
     }
   });

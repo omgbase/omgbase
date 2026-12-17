@@ -18,8 +18,9 @@ use crate::cli::render::{pad_end, shorten_home};
 /// embed tasks whose `(content_hash, ctx_hash[, model])` have no cached
 /// vector; the model is the effective `embedding.model` when one is set.
 /// A store without the bundle (`OMGBASE_CAPABILITIES=core`) has nothing to
-/// read a cache from: the queue is every embeddable live leaf (`should_embed`
-/// over the live leaves — the core's rows, no vector read).
+/// read a cache from: the queue is every embeddable live leaf
+/// (`should_embed_block` over the live leaves — the core's rows, no vector
+/// read).
 fn embed_queue(cli: &mut Cli, repo_id: &str) -> Result<i64> {
     let settings = cli.discover_semantic()?;
     let store = cli.store()?;
@@ -34,13 +35,16 @@ fn embed_queue(cli: &mut Cli, repo_id: &str) -> Result<i64> {
         }
         None => {
             let mut stmt = store.conn().prepare_cached(&format!(
-                "SELECT b.text FROM blocks b WHERE b.repo_id = ?1 AND {}",
+                "SELECT b.type, b.text FROM blocks b WHERE b.repo_id = ?1 AND {}",
                 omgbase_store::LIVE_LEAF_SQL
             ))?;
-            let rows = stmt.query_map(rusqlite::params![repo_id], |r| r.get::<_, String>(0))?;
+            let rows = stmt.query_map(rusqlite::params![repo_id], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })?;
             let mut n = 0i64;
-            for text in rows {
-                if omgbase_search::should_embed(&text?) {
+            for row in rows {
+                let (block_type, text) = row?;
+                if omgbase_search::should_embed_block(&block_type, &text) {
                     n += 1;
                 }
             }

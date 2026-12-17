@@ -2,7 +2,7 @@ import type { Store } from "../core/store/store.js";
 import { reconstructContent } from "../core/read/document.js";
 import { docPropertiesMerged } from "../core/store/properties.js";
 import { LIVE_LEAF_SQL } from "../core/store/fts.js";
-import { contextPrefix, ctxHashHex, shouldEmbed, estimateTokens, type EmbedTask, type DocEmbedTask, type DocEmbedBlockRef } from "./embeddings.js";
+import { contextPrefix, ctxHashHex, shouldEmbedBlock, estimateTokens, type EmbedTask, type DocEmbedTask, type DocEmbedBlockRef } from "./embeddings.js";
 
 /** Narrow a task build to some documents (the drain's catch-up, `indexer.ts`); absent ⇒ every live document of the repo. */
 export interface TaskScope { docIds?: readonly string[] }
@@ -14,7 +14,7 @@ function scopeClause(alias: string, scope: TaskScope): { sql: string; params: un
 }
 
 // Build the embedding task list for a repo (05 §6). Walks every live block,
-// keeps those worth embedding on their own (shouldEmbed), and attaches the
+// keeps those worth embedding on their own (shouldEmbedBlock), and attaches the
 // context prefix the worker embeds with: "{doc title} · {path} · {heading
 // chain} · {type}". The heading chain comes from the sections table — the
 // sections whose ordinal range contains the block, ordered by heading level.
@@ -130,8 +130,8 @@ export function makeBlockContextResolver(store: Store, scope: { repoId: string }
 /**
  * Build EmbedTask[] for every embeddable live block in the repo: the live
  * LEAF blocks (spec/search §2.1, 1.2 — a container's text is its children's
- * text, so embedding it would pool the same words twice) whose text clears the
- * `shouldEmbed` floor.
+ * text, so embedding it would pool the same words twice) that `shouldEmbedBlock`
+ * keeps: a non-empty heading, or any other leaf over the 24-token floor.
  */
 export function buildEmbedTasks(store: Store, repoId: string, scope: TaskScope = {}): EmbedTask[] {
   const narrow = scopeClause("b", scope);
@@ -148,7 +148,7 @@ export function buildEmbedTasks(store: Store, repoId: string, scope: TaskScope =
 
   const tasks: EmbedTask[] = [];
   for (const b of blocks) {
-    if (!shouldEmbed(b.text)) continue;
+    if (!shouldEmbedBlock(b.type, b.text)) continue;
     tasks.push({ blockId: b.block_id, contentHashHex: b.raw_hash.toString("hex"), ctx: contexts.ctx(b), text: b.text });
   }
   return tasks;

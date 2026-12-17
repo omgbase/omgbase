@@ -246,7 +246,7 @@
             }
           ],
           {
-            "embedded": 1,
+            "embedded": 2,
             "cached": 0,
             "doc_embedded": 1,
             "doc_cached": 0,
@@ -254,6 +254,11 @@
           }
         ],
         "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "dbcb9973d95814f4107b45538b5ccd30a08e71c1a42b7a5e4b519799db0df8fa",
+            "ctx": "Orchard Guide · a.md · Planting · heading"
+          },
           {
             "block_id": "b_1",
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
@@ -268,6 +273,10 @@
             "method_if_embedded": "whole",
             "blocks": [
               {
+                "content_hash": "dbcb9973d95814f4107b45538b5ccd30a08e71c1a42b7a5e4b519799db0df8fa",
+                "tokens": 2
+              },
+              {
                 "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
                 "tokens": 32
               }
@@ -275,6 +284,22 @@
           }
         ],
         "embeddings": [
+          {
+            "content_hash": "dbcb9973d95814f4107b45538b5ccd30a08e71c1a42b7a5e4b519799db0df8fa",
+            "ctx_hash": "5f509f23e954bf3ddf59ac52137a9a58aaf98423baf1182ae680b1a0c10cbc59",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.014469536021351814,
+              0.4485120177268982,
+              -0.48438599705696106,
+              0.6073170900344849,
+              0.04090069979429245,
+              0.005811803042888641,
+              0.43837133049964905,
+              0.03588488698005676
+            ]
+          },
           {
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
             "ctx_hash": "26042c05cee4438b874340b3566013a94c1c06405e61827bcf5561e5f0f09efa",
@@ -349,7 +374,7 @@
             }
           ],
           {
-            "embedded": 1,
+            "embedded": 2,
             "cached": 0,
             "doc_embedded": 1,
             "doc_cached": 0,
@@ -357,6 +382,11 @@
           }
         ],
         "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "dbcb9973d95814f4107b45538b5ccd30a08e71c1a42b7a5e4b519799db0df8fa",
+            "ctx": "Planting · a.md · Planting · heading"
+          },
           {
             "block_id": "b_1",
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
@@ -371,6 +401,10 @@
             "method_if_embedded": "whole",
             "blocks": [
               {
+                "content_hash": "dbcb9973d95814f4107b45538b5ccd30a08e71c1a42b7a5e4b519799db0df8fa",
+                "tokens": 2
+              },
+              {
                 "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
                 "tokens": 32
               }
@@ -378,6 +412,22 @@
           }
         ],
         "embeddings": [
+          {
+            "content_hash": "dbcb9973d95814f4107b45538b5ccd30a08e71c1a42b7a5e4b519799db0df8fa",
+            "ctx_hash": "2bcd5f512780a46249683358eaf996d29334f435f094cdeda986ee3ec424a012",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.08019988238811493,
+              -0.22479213774204254,
+              -0.2788166403770447,
+              -0.11270757019519806,
+              -0.40676450729370117,
+              0.5775414705276489,
+              -0.1815539449453354,
+              -0.5662344098091125
+            ]
+          },
           {
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
             "ctx_hash": "9033036467946199d28d4b0b68ce95a3b218249ed45b3f9d9b091924c2a3667f",
@@ -571,7 +621,7 @@
             }
           ],
           {
-            "embedded": 2,
+            "embedded": 4,
             "cached": 0,
             "doc_embedded": 2,
             "doc_cached": 0,
@@ -580,9 +630,19 @@
         ],
         "embed_tasks": [
           {
+            "block_id": "b_0",
+            "content_hash": "702d32149123871fb2c798a3013885bf958a2bb338102a5198cca0556a5de5c5",
+            "ctx": "Fallback Heading · blank.md · Fallback Heading · heading"
+          },
+          {
             "block_id": "b_1",
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
             "ctx": "Fallback Heading · blank.md · Fallback Heading · paragraph"
+          },
+          {
+            "block_id": "b_2",
+            "content_hash": "8e1b431b05e7509afdf3481743a50b3884ff4d3a02792984a33da35336bf51f3",
+            "ctx": "Numeric Fallback · number.md · Numeric Fallback · heading"
           },
           {
             "block_id": "b_3",
@@ -598,6 +658,10 @@
             "method_if_embedded": "whole",
             "blocks": [
               {
+                "content_hash": "702d32149123871fb2c798a3013885bf958a2bb338102a5198cca0556a5de5c5",
+                "tokens": 3
+              },
+              {
                 "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
                 "tokens": 32
               }
@@ -609,6 +673,10 @@
             "input_hash": "77becbdf5cb90b6f9f77704e65bc60238ad36b117063fb56e51bdb7d1e72e8ec",
             "method_if_embedded": "whole",
             "blocks": [
+              {
+                "content_hash": "8e1b431b05e7509afdf3481743a50b3884ff4d3a02792984a33da35336bf51f3",
+                "tokens": 3
+              },
               {
                 "content_hash": "247145e94ab571a6cd2e43aa166ab03bf764013225107683dce74325295cf61b",
                 "tokens": 32
@@ -631,6 +699,38 @@
               0.12321832031011581,
               -0.4891892075538635,
               -0.11860524117946625
+            ]
+          },
+          {
+            "content_hash": "702d32149123871fb2c798a3013885bf958a2bb338102a5198cca0556a5de5c5",
+            "ctx_hash": "102846a86da4ebc1b5ffc8d4720669fc491cda6206d9c5d3cdacd70d84675f17",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.20228438079357147,
+              0.17093944549560547,
+              0.3116573989391327,
+              0.3903540074825287,
+              0.4973315894603729,
+              -0.19270263612270355,
+              0.46992334723472595,
+              -0.418393611907959
+            ]
+          },
+          {
+            "content_hash": "8e1b431b05e7509afdf3481743a50b3884ff4d3a02792984a33da35336bf51f3",
+            "ctx_hash": "399bd1ef169589444d587fe94f4bb6dcad4e1e7dc0a218b163cc1c407c00d542",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.42493736743927,
+              -0.1586098074913025,
+              0.3274104595184326,
+              -0.518402099609375,
+              0.04518911987543106,
+              -0.4024448096752167,
+              -0.4929649531841278,
+              0.10636959969997406
             ]
           },
           {
@@ -724,7 +824,7 @@
             }
           ],
           {
-            "embedded": 2,
+            "embedded": 6,
             "cached": 0,
             "doc_embedded": 0,
             "doc_cached": 0,
@@ -733,9 +833,29 @@
         ],
         "embed_tasks": [
           {
+            "block_id": "b_0",
+            "content_hash": "f2c8aae0f6a73852c45c96873550931fd84f1ef51857c290d33a40f28fd0b32e",
+            "ctx": "Top · a.md · Top · heading"
+          },
+          {
+            "block_id": "b_1",
+            "content_hash": "f57a1081fd0c5fb3f0ec634a8b8cec0ec8ce650499af0a6dadd635bac3d4b028",
+            "ctx": "Top · a.md · Top › Middle · heading"
+          },
+          {
+            "block_id": "b_2",
+            "content_hash": "75f33903703dcfe3367cef330418bfc6e3c292fb7ad8af6a913fc82f71cdc636",
+            "ctx": "Top · a.md · Top › Middle › Deep · heading"
+          },
+          {
             "block_id": "b_3",
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
             "ctx": "Top · a.md · Top › Middle › Deep · paragraph"
+          },
+          {
+            "block_id": "b_4",
+            "content_hash": "eab2781685ddc89805cb158dfec33ea8cff4e064715bdc57e3659647bfcae967",
+            "ctx": "Top · a.md · Top › Other · heading"
           },
           {
             "block_id": "b_5",
@@ -751,8 +871,24 @@
             "method_if_embedded": "pooled",
             "blocks": [
               {
+                "content_hash": "f2c8aae0f6a73852c45c96873550931fd84f1ef51857c290d33a40f28fd0b32e",
+                "tokens": 2
+              },
+              {
+                "content_hash": "f57a1081fd0c5fb3f0ec634a8b8cec0ec8ce650499af0a6dadd635bac3d4b028",
+                "tokens": 2
+              },
+              {
+                "content_hash": "75f33903703dcfe3367cef330418bfc6e3c292fb7ad8af6a913fc82f71cdc636",
+                "tokens": 2
+              },
+              {
                 "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
                 "tokens": 32
+              },
+              {
+                "content_hash": "eab2781685ddc89805cb158dfec33ea8cff4e064715bdc57e3659647bfcae967",
+                "tokens": 2
               },
               {
                 "content_hash": "ccd2aa2e276c727eff371c536f593c5dde3a2271a066a7043162122558204e81",
@@ -762,6 +898,22 @@
           }
         ],
         "embeddings": [
+          {
+            "content_hash": "75f33903703dcfe3367cef330418bfc6e3c292fb7ad8af6a913fc82f71cdc636",
+            "ctx_hash": "5c61bac1275583bb99fb89efb695b4d6bdfd622f22039b162a8b0c375b77c071",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.30666622519493103,
+              0.40796905755996704,
+              -0.23801420629024506,
+              0.5140288472175598,
+              -0.2476387619972229,
+              0.5134599208831787,
+              -0.21443483233451843,
+              -0.21838580071926117
+            ]
+          },
           {
             "content_hash": "ccd2aa2e276c727eff371c536f593c5dde3a2271a066a7043162122558204e81",
             "ctx_hash": "9fbb2fc3c474f0d69534724d7ee2f6e8f07600227fb4776d4bbb1e56dc9bb55f",
@@ -776,6 +928,54 @@
               0.10269884765148163,
               -0.38151752948760986,
               -0.34253400564193726
+            ]
+          },
+          {
+            "content_hash": "eab2781685ddc89805cb158dfec33ea8cff4e064715bdc57e3659647bfcae967",
+            "ctx_hash": "ce36f617ea9f516fa30c077eaae1f5d196b07ca4d6dea6c0dcb5ebf13ddc87f4",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.12761661410331726,
+              -0.24794632196426392,
+              -0.37379470467567444,
+              0.3288794159889221,
+              0.360707551240921,
+              -0.2798420190811157,
+              0.20931556820869446,
+              -0.6497060656547546
+            ]
+          },
+          {
+            "content_hash": "f2c8aae0f6a73852c45c96873550931fd84f1ef51857c290d33a40f28fd0b32e",
+            "ctx_hash": "464af6bb3cbd4f8515c787524189ffc204d9e4991236c7b932e289de86b4a3f7",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.13384093344211578,
+              -0.2828218340873718,
+              0.3072745203971863,
+              0.15185058116912842,
+              0.49088937044143677,
+              0.00286966934800148,
+              0.35609185695648193,
+              0.6456316113471985
+            ]
+          },
+          {
+            "content_hash": "f57a1081fd0c5fb3f0ec634a8b8cec0ec8ce650499af0a6dadd635bac3d4b028",
+            "ctx_hash": "6fca6d2d0801246760e541d6559c81b53b4b3d4aa557303ddd69e47bd6baba06",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.14320924878120422,
+              -0.2645944654941559,
+              0.6043137311935425,
+              0.339965283870697,
+              -0.4528926610946655,
+              0.3044704794883728,
+              0.16031235456466675,
+              0.3243381977081299
             ]
           },
           {
@@ -803,14 +1003,14 @@
             "method": "pooled",
             "dim": 8,
             "vec": [
-              0.173785001039505,
-              -0.04418140649795532,
-              -0.6072940826416016,
-              -0.45824259519577026,
-              0.2531956434249878,
-              -0.11611959338188171,
-              -0.5439303517341614,
-              -0.1249096617102623
+              0.18799792230129242,
+              -0.06092899665236473,
+              -0.6198902726173401,
+              -0.4248608648777008,
+              0.26912710070610046,
+              -0.09981714934110641,
+              -0.5458194613456726,
+              -0.12594451010227203
             ]
           }
         ]
@@ -852,7 +1052,7 @@
             }
           ],
           {
-            "embedded": 2,
+            "embedded": 4,
             "cached": 0,
             "doc_embedded": 0,
             "doc_cached": 0,
@@ -860,6 +1060,11 @@
           }
         ],
         "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "4396674f8992f2c5d2a2fcbb6fd120fb48711dc06ebee7e14bd6fc54445ff00f",
+            "ctx": "Intro · a.md · Intro · heading"
+          },
           {
             "block_id": "b_4",
             "content_hash": "dbc13d0b177d06f80fba7b9b6d54b2c29035103afd050d9be73acc740ede91a7",
@@ -869,6 +1074,11 @@
             "block_id": "b_1",
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
             "ctx": "Intro · a.md · Intro · paragraph"
+          },
+          {
+            "block_id": "b_2",
+            "content_hash": "ffb69b8f31edc061bfba25d27ca976a3c10beaf38c439f65a8d50e578703fcfe",
+            "ctx": "Intro · a.md · Intro › Second · heading"
           }
         ],
         "doc_tasks": [
@@ -879,17 +1089,41 @@
             "method_if_embedded": "pooled",
             "blocks": [
               {
+                "content_hash": "4396674f8992f2c5d2a2fcbb6fd120fb48711dc06ebee7e14bd6fc54445ff00f",
+                "tokens": 2
+              },
+              {
                 "content_hash": "dbc13d0b177d06f80fba7b9b6d54b2c29035103afd050d9be73acc740ede91a7",
                 "tokens": 32
               },
               {
                 "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
                 "tokens": 32
+              },
+              {
+                "content_hash": "ffb69b8f31edc061bfba25d27ca976a3c10beaf38c439f65a8d50e578703fcfe",
+                "tokens": 2
               }
             ]
           }
         ],
         "embeddings": [
+          {
+            "content_hash": "4396674f8992f2c5d2a2fcbb6fd120fb48711dc06ebee7e14bd6fc54445ff00f",
+            "ctx_hash": "b5ebe66c883341731f463e01bb7e99e1cf97c9640ce46362e69877d363bbbeec",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.18463225662708282,
+              0.08926156908273697,
+              0.5755698680877686,
+              0.6493359804153442,
+              -0.0016557411290705204,
+              0.4262334406375885,
+              -0.08855360001325607,
+              -0.12452314794063568
+            ]
+          },
           {
             "content_hash": "dbc13d0b177d06f80fba7b9b6d54b2c29035103afd050d9be73acc740ede91a7",
             "ctx_hash": "88eb20a424321147d50c5e1449a536b3c780733789fe1ce409e046ae23e531bd",
@@ -921,6 +1155,22 @@
               -0.3336396813392639,
               0.1893257349729538
             ]
+          },
+          {
+            "content_hash": "ffb69b8f31edc061bfba25d27ca976a3c10beaf38c439f65a8d50e578703fcfe",
+            "ctx_hash": "6652422db150d5e081a7ae6f3db28800c3e6bba4c41af3ca596bac9a8345ff06",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.6097267270088196,
+              0.33468300104141235,
+              0.13930436968803406,
+              -0.01765577681362629,
+              0.5216569900512695,
+              -0.37837931513786316,
+              0.27589017152786255,
+              -0.07135004550218582
+            ]
           }
         ],
         "doc_embeddings": [
@@ -931,14 +1181,14 @@
             "method": "pooled",
             "dim": 8,
             "vec": [
-              -0.22955042123794556,
-              0.3062419593334198,
-              0.06947645545005798,
-              0.39059633016586304,
-              0.08323512971401215,
-              -0.7450829744338989,
-              -0.21754775941371918,
-              0.294493168592453
+              -0.18302935361862183,
+              0.3261079788208008,
+              0.10814771801233292,
+              0.4209572672843933,
+              0.11098628491163254,
+              -0.7338175773620605,
+              -0.20468534529209137,
+              0.2802688479423523
             ]
           }
         ]
@@ -980,7 +1230,7 @@
             }
           ],
           {
-            "embedded": 2,
+            "embedded": 3,
             "cached": 0,
             "doc_embedded": 0,
             "doc_cached": 0,
@@ -988,6 +1238,11 @@
           }
         ],
         "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "ba04306dbc2783df43f4ac9b1abea4d334518f741efdadb435460965427db798",
+            "ctx": "Same · a.md · Same · heading"
+          },
           {
             "block_id": "b_1",
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
@@ -1007,6 +1262,10 @@
             "method_if_embedded": "pooled",
             "blocks": [
               {
+                "content_hash": "ba04306dbc2783df43f4ac9b1abea4d334518f741efdadb435460965427db798",
+                "tokens": 2
+              },
+              {
                 "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
                 "tokens": 32
               },
@@ -1018,6 +1277,22 @@
           }
         ],
         "embeddings": [
+          {
+            "content_hash": "ba04306dbc2783df43f4ac9b1abea4d334518f741efdadb435460965427db798",
+            "ctx_hash": "10c19dff4776f2620ebfebedf1a44e1ff342b6a1828d6601265781c3caded1b7",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.5712109208106995,
+              0.045059122145175934,
+              -0.39536190032958984,
+              0.3216738700866699,
+              0.28787723183631897,
+              -0.44854435324668884,
+              -0.16640391945838928,
+              0.3164602518081665
+            ]
+          },
           {
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
             "ctx_hash": "8f444f51c0f932de5d7d3a46407fa06d6de59960fae0c5311ba406618a417969",
@@ -1043,14 +1318,14 @@
             "method": "pooled",
             "dim": 8,
             "vec": [
-              -0.30232781171798706,
-              -0.20626673102378845,
-              -0.45683589577674866,
-              -0.12040012329816818,
-              0.3453628718852997,
-              0.4627934694290161,
-              -0.0196211040019989,
-              -0.5558942556381226
+              -0.3197777271270752,
+              -0.2046024352312088,
+              -0.468604177236557,
+              -0.11020980775356293,
+              0.35391587018966675,
+              0.44821521639823914,
+              -0.024790184572339058,
+              -0.5453220009803772
             ]
           }
         ]
@@ -1108,7 +1383,7 @@
             }
           ],
           {
-            "embedded": 2,
+            "embedded": 4,
             "cached": 0,
             "doc_embedded": 2,
             "doc_cached": 0,
@@ -1117,9 +1392,19 @@
         ],
         "embed_tasks": [
           {
+            "block_id": "b_0",
+            "content_hash": "ba04306dbc2783df43f4ac9b1abea4d334518f741efdadb435460965427db798",
+            "ctx": "Same · a.md · Same · heading"
+          },
+          {
             "block_id": "b_1",
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
             "ctx": "Same · a.md · Same · paragraph"
+          },
+          {
+            "block_id": "b_2",
+            "content_hash": "ba04306dbc2783df43f4ac9b1abea4d334518f741efdadb435460965427db798",
+            "ctx": "Same · b.md · Same · heading"
           },
           {
             "block_id": "b_3",
@@ -1135,6 +1420,10 @@
             "method_if_embedded": "whole",
             "blocks": [
               {
+                "content_hash": "ba04306dbc2783df43f4ac9b1abea4d334518f741efdadb435460965427db798",
+                "tokens": 2
+              },
+              {
                 "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
                 "tokens": 32
               }
@@ -1147,6 +1436,10 @@
             "method_if_embedded": "whole",
             "blocks": [
               {
+                "content_hash": "ba04306dbc2783df43f4ac9b1abea4d334518f741efdadb435460965427db798",
+                "tokens": 2
+              },
+              {
                 "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
                 "tokens": 32
               }
@@ -1154,6 +1447,38 @@
           }
         ],
         "embeddings": [
+          {
+            "content_hash": "ba04306dbc2783df43f4ac9b1abea4d334518f741efdadb435460965427db798",
+            "ctx_hash": "10c19dff4776f2620ebfebedf1a44e1ff342b6a1828d6601265781c3caded1b7",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.5712109208106995,
+              0.045059122145175934,
+              -0.39536190032958984,
+              0.3216738700866699,
+              0.28787723183631897,
+              -0.44854435324668884,
+              -0.16640391945838928,
+              0.3164602518081665
+            ]
+          },
+          {
+            "content_hash": "ba04306dbc2783df43f4ac9b1abea4d334518f741efdadb435460965427db798",
+            "ctx_hash": "2cecafebf879b7f1f65c72b6a225f7bd1004e2065d56fb2cf748cef7cc949c65",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.43136802315711975,
+              -0.5364326238632202,
+              -0.3237590491771698,
+              -0.09364786744117737,
+              0.187153160572052,
+              -0.30360156297683716,
+              -0.03725515678524971,
+              0.5329012274742126
+            ]
+          },
           {
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
             "ctx_hash": "8f444f51c0f932de5d7d3a46407fa06d6de59960fae0c5311ba406618a417969",
@@ -1275,7 +1600,7 @@
             }
           ],
           {
-            "embedded": 1,
+            "embedded": 2,
             "cached": 0,
             "doc_embedded": 1,
             "doc_cached": 0,
@@ -1298,7 +1623,7 @@
             }
           ],
           {
-            "embedded": 1,
+            "embedded": 2,
             "cached": 0,
             "doc_embedded": 1,
             "doc_cached": 0,
@@ -1306,6 +1631,11 @@
           }
         ],
         "embed_tasks": [
+          {
+            "block_id": "b_2",
+            "content_hash": "705693b420771b793fd200546d0e15744b3eaa61f6e39ed9a4f14b0859948185",
+            "ctx": "New · a.md · New · heading"
+          },
           {
             "block_id": "b_1",
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
@@ -1320,6 +1650,10 @@
             "method_if_embedded": "whole",
             "blocks": [
               {
+                "content_hash": "705693b420771b793fd200546d0e15744b3eaa61f6e39ed9a4f14b0859948185",
+                "tokens": 2
+              },
+              {
                 "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
                 "tokens": 32
               }
@@ -1327,6 +1661,38 @@
           }
         ],
         "embeddings": [
+          {
+            "content_hash": "5d01f929f4754bd9553a5131e3b364c2267a02661cbd32990bba4f283a43bd96",
+            "ctx_hash": "00b656229aaa80e3b3255e5bc0aaf4d5987ce109b3510f2266687f6d85386b37",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.2532528042793274,
+              0.011673021130263805,
+              0.32724711298942566,
+              -0.6202341914176941,
+              -0.5270570516586304,
+              0.24826158583164215,
+              0.05358089134097099,
+              0.3188287317752838
+            ]
+          },
+          {
+            "content_hash": "705693b420771b793fd200546d0e15744b3eaa61f6e39ed9a4f14b0859948185",
+            "ctx_hash": "69a89a8432a6a893c81aa297ca32f0db781c21fec827c34fbb17095b34a165c1",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.044586312025785446,
+              -0.06782083958387375,
+              -0.47432371973991394,
+              0.24201224744319916,
+              -0.5454456806182861,
+              -0.47690722346305847,
+              -0.2635919749736786,
+              -0.3397458493709564
+            ]
+          },
           {
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
             "ctx_hash": "47ad5197b3cdc3d369add1f055cf9a01bf661a7db0db28a48a84ec5a4a5dd47c",
@@ -1623,7 +1989,7 @@
             }
           ],
           {
-            "embedded": 2,
+            "embedded": 3,
             "cached": 0,
             "doc_embedded": 0,
             "doc_cached": 0,
@@ -1631,6 +1997,11 @@
           }
         ],
         "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "29f6789910e33ab361aeb99f996e904f8489c43903d127f8694023c3f63af794",
+            "ctx": "Pool · a.md · Pool · heading"
+          },
           {
             "block_id": "b_1",
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
@@ -1649,6 +2020,10 @@
             "input_hash": "b3af59e5db4ccff8d541f0ba3c03ca52dd4005e479e1ba673f1e1a2dde1f21f8",
             "method_if_embedded": "pooled",
             "blocks": [
+              {
+                "content_hash": "29f6789910e33ab361aeb99f996e904f8489c43903d127f8694023c3f63af794",
+                "tokens": 2
+              },
               {
                 "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
                 "tokens": 32
@@ -1678,6 +2053,22 @@
             ]
           },
           {
+            "content_hash": "29f6789910e33ab361aeb99f996e904f8489c43903d127f8694023c3f63af794",
+            "ctx_hash": "9df74085bca13e0351224960c3861b5ef1847032f18ad1a024c364d768f75591",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.15298759937286377,
+              0.0830642506480217,
+              -0.2232678383588791,
+              0.5282743573188782,
+              -0.5491264462471008,
+              0.10004163533449173,
+              -0.5461439490318298,
+              0.17593000829219818
+            ]
+          },
+          {
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
             "ctx_hash": "6852f9c8f308a7e7e67108d7d6699e98a5d6e67bba04613173e0ea0dc2757b10",
             "model": "fixture-hash-8",
@@ -1702,14 +2093,14 @@
             "method": "pooled",
             "dim": 8,
             "vec": [
-              0.050933126360177994,
-              -0.6271768808364868,
-              0.28479108214378357,
-              0.08955173939466476,
-              0.4744439125061035,
-              -0.3136329650878906,
-              0.4298153817653656,
-              0.08200982958078384
+              0.05750551447272301,
+              -0.6368992924690247,
+              0.2824884057044983,
+              0.11049447953701019,
+              0.4641934931278229,
+              -0.31637683510780334,
+              0.41876712441444397,
+              0.0900435596704483
             ]
           }
         ]
@@ -1811,7 +2202,7 @@
             }
           ],
           {
-            "embedded": 1,
+            "embedded": 2,
             "cached": 0,
             "doc_embedded": 1,
             "doc_cached": 0,
@@ -1819,13 +2210,18 @@
           },
           {
             "embedded": 0,
-            "cached": 1,
+            "cached": 2,
             "doc_embedded": 0,
             "doc_cached": 1,
             "doc_pooled": 0
           }
         ],
         "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "4321893dc18b145ad336300ff5929711a5a3836075522f016a319d8b3793304e",
+            "ctx": "T · a.md · T · heading"
+          },
           {
             "block_id": "b_1",
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
@@ -1840,6 +2236,10 @@
             "method_if_embedded": "whole",
             "blocks": [
               {
+                "content_hash": "4321893dc18b145ad336300ff5929711a5a3836075522f016a319d8b3793304e",
+                "tokens": 2
+              },
+              {
                 "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
                 "tokens": 32
               }
@@ -1847,6 +2247,22 @@
           }
         ],
         "embeddings": [
+          {
+            "content_hash": "4321893dc18b145ad336300ff5929711a5a3836075522f016a319d8b3793304e",
+            "ctx_hash": "51ab4f0bbda237bd478333374d64a56dbca62337af8ff2b8815362e192eaacef",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.4923553466796875,
+              0.06996992975473404,
+              0.3893185555934906,
+              0.03960727900266647,
+              -0.6287482976913452,
+              0.12616723775863647,
+              -0.27370405197143555,
+              -0.33674362301826477
+            ]
+          },
           {
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
             "ctx_hash": "b6001cef30a1f488db1034d011ecd4008d8686b5ec24bff4c02822460f5b47e5",
@@ -1935,7 +2351,7 @@
             }
           ],
           {
-            "embedded": 1,
+            "embedded": 2,
             "cached": 0,
             "doc_embedded": 1,
             "doc_cached": 0,
@@ -1959,13 +2375,18 @@
           ],
           {
             "embedded": 0,
-            "cached": 1,
+            "cached": 2,
             "doc_embedded": 1,
             "doc_cached": 0,
             "doc_pooled": 0
           }
         ],
         "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "4321893dc18b145ad336300ff5929711a5a3836075522f016a319d8b3793304e",
+            "ctx": "T · a.md · T · heading"
+          },
           {
             "block_id": "b_1",
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
@@ -1980,6 +2401,10 @@
             "method_if_embedded": "whole",
             "blocks": [
               {
+                "content_hash": "4321893dc18b145ad336300ff5929711a5a3836075522f016a319d8b3793304e",
+                "tokens": 2
+              },
+              {
                 "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
                 "tokens": 32
               }
@@ -1987,6 +2412,22 @@
           }
         ],
         "embeddings": [
+          {
+            "content_hash": "4321893dc18b145ad336300ff5929711a5a3836075522f016a319d8b3793304e",
+            "ctx_hash": "51ab4f0bbda237bd478333374d64a56dbca62337af8ff2b8815362e192eaacef",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.4923553466796875,
+              0.06996992975473404,
+              0.3893185555934906,
+              0.03960727900266647,
+              -0.6287482976913452,
+              0.12616723775863647,
+              -0.27370405197143555,
+              -0.33674362301826477
+            ]
+          },
           {
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
             "ctx_hash": "b6001cef30a1f488db1034d011ecd4008d8686b5ec24bff4c02822460f5b47e5",
@@ -2061,7 +2502,7 @@
             }
           ],
           {
-            "embedded": 1,
+            "embedded": 2,
             "cached": 0,
             "doc_embedded": 1,
             "doc_cached": 0,
@@ -2069,6 +2510,11 @@
           }
         ],
         "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "9177d76a7b3263db70336007126b5bb82a17cc6506b0ed5508ed9d80fd4c641f",
+            "ctx": "FM · a.md · H1 · heading"
+          },
           {
             "block_id": "b_1",
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
@@ -2083,6 +2529,10 @@
             "method_if_embedded": "whole",
             "blocks": [
               {
+                "content_hash": "9177d76a7b3263db70336007126b5bb82a17cc6506b0ed5508ed9d80fd4c641f",
+                "tokens": 2
+              },
+              {
                 "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
                 "tokens": 32
               }
@@ -2090,6 +2540,22 @@
           }
         ],
         "embeddings": [
+          {
+            "content_hash": "9177d76a7b3263db70336007126b5bb82a17cc6506b0ed5508ed9d80fd4c641f",
+            "ctx_hash": "705813d7b8ef4fc4f953e0edf87c2520ccf09101d54b1d6bda1179d1bd6b259c",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.2574710547924042,
+              -0.5222039222717285,
+              0.4526832103729248,
+              -0.1924818456172943,
+              0.3207487463951111,
+              -0.3806033730506897,
+              -0.3898293375968933,
+              -0.13904953002929688
+            ]
+          },
           {
             "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
             "ctx_hash": "a9d6ff0e1f1d18aba534af29f237d1f8cd57f96a78b3552ac6bf968ffb4cf13d",
@@ -2267,24 +2733,52 @@
             }
           ],
           {
-            "embedded": 0,
+            "embedded": 1,
             "cached": 0,
             "doc_embedded": 1,
             "doc_cached": 0,
             "doc_pooled": 0
           }
         ],
-        "embed_tasks": [],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "cd6eb7d1fa7bffee0d6c0881301abd0ba728a45edcfcf616ecc2a7030c83a4fa",
+            "ctx": "Meta · a.md · Body · heading"
+          }
+        ],
         "doc_tasks": [
           {
             "doc_id": "d_0",
             "header": "Body · a.md",
             "input_hash": "1adbfd600db5b3622be093ee91ec61327819abf13e4b90a2808a25f82aa1e475",
             "method_if_embedded": "whole",
-            "blocks": []
+            "blocks": [
+              {
+                "content_hash": "cd6eb7d1fa7bffee0d6c0881301abd0ba728a45edcfcf616ecc2a7030c83a4fa",
+                "tokens": 2
+              }
+            ]
           }
         ],
-        "embeddings": [],
+        "embeddings": [
+          {
+            "content_hash": "cd6eb7d1fa7bffee0d6c0881301abd0ba728a45edcfcf616ecc2a7030c83a4fa",
+            "ctx_hash": "1dc4e2433c1355d372c252c1b890e708463fcee7704101a7856a7e13ebc99a34",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.09476939588785172,
+              0.5256363153457642,
+              0.06795269250869751,
+              0.39908459782600403,
+              0.6183061599731445,
+              0.17217570543289185,
+              -0.269955575466156,
+              -0.25693604350090027
+            ]
+          }
+        ],
         "doc_embeddings": [
           {
             "doc_id": "d_0",
@@ -2516,6 +3010,390 @@
               0.00002524844057916198,
               0.1444295048713684,
               0.5195708274841309
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "heading-embeds-regardless-of-length",
+      "notes": "§2.1 (3.1): a heading embeds whenever its text has a token — the 1-word `Intentions` and the 3-word `Release an intention` each embed with their §2.2 context (the chain includes the heading itself) — while the 9-word paragraph under them stays below the 24-token floor. The document is within budget and embeds whole from its reconstructed bytes (§2.4: unchanged by the rule); its `blocks` list the two headings with weights 2 and 4.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-12-16T10:00:00.000Z",
+            "items": [
+              {
+                "path": "intentions.md",
+                "source": "# Intentions\n\n## Release an intention\n\nLet go of an intention you no longer hold.\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "intentions.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 3
+              }
+            }
+          ],
+          {
+            "embedded": 2,
+            "cached": 0,
+            "doc_embedded": 1,
+            "doc_cached": 0,
+            "doc_pooled": 0
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "3c72e2b7a581b8c90c7cc3062a376d8ec3fec50ba1d15ebc395815f25ef8c1f1",
+            "ctx": "Intentions · intentions.md · Intentions · heading"
+          },
+          {
+            "block_id": "b_1",
+            "content_hash": "09f32014c790032740319f3b0df0d5f82a64036aeaa4ca03d649e47a6de5fa8c",
+            "ctx": "Intentions · intentions.md · Intentions › Release an intention · heading"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_0",
+            "header": "Intentions · intentions.md",
+            "input_hash": "d7dcd38e1b9f4cf33f567690b2ee607417d5a950f775b290e2e130d40fc9effb",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "3c72e2b7a581b8c90c7cc3062a376d8ec3fec50ba1d15ebc395815f25ef8c1f1",
+                "tokens": 2
+              },
+              {
+                "content_hash": "09f32014c790032740319f3b0df0d5f82a64036aeaa4ca03d649e47a6de5fa8c",
+                "tokens": 4
+              }
+            ]
+          }
+        ],
+        "embeddings": [
+          {
+            "content_hash": "09f32014c790032740319f3b0df0d5f82a64036aeaa4ca03d649e47a6de5fa8c",
+            "ctx_hash": "75644da596228b8b6731e1bdd938c35d2419a715a7524cb51d91f2f9ed958c2b",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.04638644680380821,
+              0.2847679555416107,
+              -0.6164655089378357,
+              -0.31566640734672546,
+              0.15236827731132507,
+              -0.5341860055923462,
+              0.25858286023139954,
+              -0.24828337132930756
+            ]
+          },
+          {
+            "content_hash": "3c72e2b7a581b8c90c7cc3062a376d8ec3fec50ba1d15ebc395815f25ef8c1f1",
+            "ctx_hash": "44e41b59ed6d1fe47078bd14061c26f56e43dfa15ca1b8981f5a67be9d311109",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.07380121201276779,
+              -0.30679312348365784,
+              -0.3642072081565857,
+              0.45198535919189453,
+              -0.23610147833824158,
+              0.14001679420471191,
+              0.53401780128479,
+              0.4505220353603363
+            ]
+          }
+        ],
+        "doc_embeddings": [
+          {
+            "doc_id": "d_0",
+            "model": "fixture-hash-8",
+            "input_hash": "d7dcd38e1b9f4cf33f567690b2ee607417d5a950f775b290e2e130d40fc9effb",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              0.4680221676826477,
+              0.4450918436050415,
+              -0.5346907377243042,
+              -0.2719283103942871,
+              -0.3444439172744751,
+              -0.05026153475046158,
+              0.27130407094955444,
+              -0.1680343747138977
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty-heading-does-not-embed",
+      "notes": "§2.1 (3.1): a heading with no token in its text (`#` alone, `##` followed by spaces) does not embed; the short heading after them does, and the short paragraph does not.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-12-16T10:00:00.000Z",
+            "items": [
+              {
+                "path": "empty.md",
+                "source": "#\n\n##   \n\n### Kept\n\nA short paragraph.\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "empty.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 4
+              }
+            }
+          ],
+          {
+            "embedded": 1,
+            "cached": 0,
+            "doc_embedded": 1,
+            "doc_cached": 0,
+            "doc_pooled": 0
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_2",
+            "content_hash": "4d8087a741590c38d37550330ee5c0b935cf462cbb9b6d619226f8cdaa22cd4b",
+            "ctx": " · empty.md ·  ›  › Kept · heading"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_0",
+            "header": "empty.md · empty.md",
+            "input_hash": "b37b5d2e59b0cfb3282cb4e13951bd3f3c41d36c7420bc6c64e383a33c7f050e",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "4d8087a741590c38d37550330ee5c0b935cf462cbb9b6d619226f8cdaa22cd4b",
+                "tokens": 2
+              }
+            ]
+          }
+        ],
+        "embeddings": [
+          {
+            "content_hash": "4d8087a741590c38d37550330ee5c0b935cf462cbb9b6d619226f8cdaa22cd4b",
+            "ctx_hash": "b4bb40a03594c0a75da488d538176e823ac1390e5072d5924cd4fb5befbf9eb4",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.32952335476875305,
+              -0.176936075091362,
+              -0.6170558333396912,
+              0.40792107582092285,
+              -0.21300914883613586,
+              0.11870933324098587,
+              -0.08567101508378983,
+              -0.49613115191459656
+            ]
+          }
+        ],
+        "doc_embeddings": [
+          {
+            "doc_id": "d_0",
+            "model": "fixture-hash-8",
+            "input_hash": "b37b5d2e59b0cfb3282cb4e13951bd3f3c41d36c7420bc6c64e383a33c7f050e",
+            "method": "whole",
+            "dim": 8,
+            "vec": [
+              0.29268497228622437,
+              -0.19794738292694092,
+              -0.21780095994472504,
+              0.4531126022338867,
+              -0.4993044137954712,
+              0.30063527822494507,
+              -0.40183529257774353,
+              0.34820395708084106
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "pooled-doc-includes-heading-at-its-weight",
+      "notes": "§2.5 (3.1): a pooled document vector includes its headings' cached vectors at weight `max(1, estimate_tokens(text))` — 3 for the 2-word `Pool heading`, against 32 for each 24-word paragraph — in `(path, ordinal)` order with the paragraphs. Over the 48-token budget, so pooled.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-12-16T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "# Pool heading\n\nalpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray\n\nhotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu one two three four five\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 3
+              }
+            }
+          ],
+          {
+            "embedded": 3,
+            "cached": 0,
+            "doc_embedded": 0,
+            "doc_cached": 0,
+            "doc_pooled": 1
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "0191887e48b2b54533c43f509d9fbdf53236bbf2a5fa32590ba55eacbddb89b5",
+            "ctx": "Pool heading · a.md · Pool heading · heading"
+          },
+          {
+            "block_id": "b_1",
+            "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
+            "ctx": "Pool heading · a.md · Pool heading · paragraph"
+          },
+          {
+            "block_id": "b_2",
+            "content_hash": "ccd2aa2e276c727eff371c536f593c5dde3a2271a066a7043162122558204e81",
+            "ctx": "Pool heading · a.md · Pool heading · paragraph"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_0",
+            "header": "Pool heading · a.md",
+            "input_hash": "f3f778b1fcb6eafecc5b78d8e8761177f7f9e29e62c7957c53ca12ceb7271304",
+            "method_if_embedded": "pooled",
+            "blocks": [
+              {
+                "content_hash": "0191887e48b2b54533c43f509d9fbdf53236bbf2a5fa32590ba55eacbddb89b5",
+                "tokens": 3
+              },
+              {
+                "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
+                "tokens": 32
+              },
+              {
+                "content_hash": "ccd2aa2e276c727eff371c536f593c5dde3a2271a066a7043162122558204e81",
+                "tokens": 32
+              }
+            ]
+          }
+        ],
+        "embeddings": [
+          {
+            "content_hash": "0191887e48b2b54533c43f509d9fbdf53236bbf2a5fa32590ba55eacbddb89b5",
+            "ctx_hash": "2c7059e1f43ae2e29dfdd67f54099e0a2f8a61f3b680a29dd22056474b7e68db",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.3886120319366455,
+              0.2187509536743164,
+              0.3382851779460907,
+              0.07047650963068008,
+              0.3886120319366455,
+              0.6204848885536194,
+              0.3678645193576813,
+              -0.1018809899687767
+            ]
+          },
+          {
+            "content_hash": "ccd2aa2e276c727eff371c536f593c5dde3a2271a066a7043162122558204e81",
+            "ctx_hash": "ffd82cb20ca6ec0d8ba8dc39e73081f4bddd10489589e9a57e27e03e0b364bac",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.08510079234838486,
+              -0.2477581799030304,
+              0.07118120044469833,
+              0.39709100127220154,
+              -0.329703152179718,
+              0.10994355380535126,
+              0.5172670483589172,
+              0.6166593432426453
+            ]
+          },
+          {
+            "content_hash": "f59eb81179db17daecf97f1c2538bab3054c208e3ee56d81390b47a54bfbb8a9",
+            "ctx_hash": "ffd82cb20ca6ec0d8ba8dc39e73081f4bddd10489589e9a57e27e03e0b364bac",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.3569891154766083,
+              0.44921624660491943,
+              0.4112662374973297,
+              0.17905265092849731,
+              0.13064153492450714,
+              -0.5044059157371521,
+              -0.20302192866802216,
+              0.3960471451282501
+            ]
+          }
+        ],
+        "doc_embeddings": [
+          {
+            "doc_id": "d_0",
+            "model": "fixture-hash-8",
+            "input_hash": "f3f778b1fcb6eafecc5b78d8e8761177f7f9e29e62c7957c53ca12ceb7271304",
+            "method": "pooled",
+            "dim": 8,
+            "vec": [
+              -0.3263731598854065,
+              0.15139050781726837,
+              0.35068076848983765,
+              0.39746159315109253,
+              -0.1109202653169632,
+              -0.22936579585075378,
+              0.23785078525543213,
+              0.6841957569122314
             ]
           }
         ]
