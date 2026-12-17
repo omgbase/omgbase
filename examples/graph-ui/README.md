@@ -345,7 +345,7 @@ node's row) and, for the writes ([editing edges](#editing-edges), [Find, create,
 connect](#find-create-connect)), `docs_read` and `apply` (plus `tools/list` to
 see whether `apply` is offered). Those are all in omgbase's **minimal tool profile**
 (`omg mcp --tools minimal`: `query`, `query_syntax`, `docs_read`, `docs_tree`,
-`blocks_resolve`, `changes_since`, `plan`, `execute`, `apply`, `version`), which
+`blocks_resolve`, `docs_resolve`, `changes_since`, `plan`, `execute`, `apply`, `version`), which
 is what `pnpm dev` serves the sample under, so the demo stays honest about
 needing nothing else. Nothing imports `@omgbase/core`.
 

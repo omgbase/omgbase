@@ -401,7 +401,7 @@ pub enum Profile {
     /// Every tool of the table (the default).
     #[default]
     Full,
-    /// The ten tools an agent works a knowledge base with: the reads not
+    /// The eleven tools an agent works a knowledge base with: the reads not
     /// covered by `query`, the one writer and its preview, `version`.
     Minimal,
 }
@@ -414,6 +414,7 @@ pub const MINIMAL_TOOLS: &[&str] = &[
     "docs_read",
     "docs_tree",
     "blocks_resolve",
+    "docs_resolve",
     "changes_since",
     "plan",
     "execute",
@@ -645,6 +646,11 @@ fn build_catalog() -> Vec<ToolSpec> {
         ToolSpec {
             name: "blocks_resolve",
             description: d::BLOCKS_RESOLVE,
+            input_schema: schema(&[("query", s()), ("limit", i())], &["query"], true),
+        },
+        ToolSpec {
+            name: "docs_resolve",
+            description: d::DOCS_RESOLVE,
             input_schema: schema(&[("query", s()), ("limit", i())], &["query"], true),
         },
         ToolSpec {
@@ -1492,6 +1498,37 @@ impl Surface {
         ))
     }
 
+    /// The query vector `blocks_resolve` and `docs_resolve` fuse (§4): the
+    /// hybrid leg runs through the store's semantic capability (Phase 2) — a
+    /// host with a provider but a store without the capability is
+    /// `capability_unavailable`; without a provider there is no vector and
+    /// the FTS-only ranking is the core's (`find --no-semantic`, open point
+    /// 13: it degrades, never errors).
+    fn resolve_vector(&self, repo: &str, q: &str) -> Result<Option<QueryVector>> {
+        match &self.provider {
+            None if self.store.semantic_state() == CapabilityState::Unavailable => {
+                // The gate as the reference runs it when the host reports a
+                // fault: the switched-off row first (§5.10).
+                self.require_semantic_capability(repo)?;
+                Err(semantic_capability_unavailable(
+                    CapabilityState::Unavailable,
+                    self.provider_name.as_deref(),
+                    self.store.semantic_fault(),
+                ))
+            }
+            Some(p) => {
+                self.require_semantic_capability(repo)?;
+                Ok(Some(QueryVector {
+                    model: p.model().to_owned(),
+                    vec: p
+                        .embed_query(q)
+                        .map_err(|e| SurfaceError::new(e.code(), e.to_string()))?,
+                }))
+            }
+            None => Ok(None),
+        }
+    }
+
     /// Phase 2 (`spec/surface` 6.0 §2.1 draft, D3): a tool that needs the
     /// semantic capability on a store that has none — `disabled` when the
     /// store runs without the module (`OMGBASE_CAPABILITIES=core`),
@@ -2188,49 +2225,50 @@ impl Surface {
                 let (repo, _) = self.scope(args)?;
                 let q = arg_string(args, "query")?;
                 let limit = arg_usize(args, "limit")?;
-                // The hybrid leg runs through the store's semantic capability
-                // (Phase 2): a host with a provider but a store without the
-                // capability is `capability_unavailable`; without a provider
-                // the FTS-only `resolve` is the core's (`find --no-semantic`,
-                // open point 13: it degrades, never errors).
-                let hits = match &self.provider {
-                    None if self.store.semantic_state() == CapabilityState::Unavailable => {
-                        // The gate as the reference runs it when the host
-                        // reports a fault: the switched-off row first (§5.10).
-                        self.require_semantic_capability(&repo)?;
-                        return Err(semantic_capability_unavailable(
-                            CapabilityState::Unavailable,
-                            self.provider_name.as_deref(),
-                            self.store.semantic_fault(),
-                        ));
-                    }
-                    Some(p) => {
-                        self.require_semantic_capability(&repo)?;
-                        let vector = QueryVector {
-                            model: p.model().to_owned(),
-                            vec: p
-                                .embed_query(&q)
-                                .map_err(|e| SurfaceError::new(e.code(), e.to_string()))?,
-                        };
-                        self.store.require_semantic()?.resolve(
-                            self.store.conn(),
-                            &repo,
-                            &q,
-                            Some(vector),
-                            limit,
-                        )?
-                    }
+                let hits = match self.resolve_vector(&repo, &q)? {
+                    Some(vector) => self.store.require_semantic()?.resolve(
+                        self.store.conn(),
+                        &repo,
+                        &q,
+                        Some(vector),
+                        limit,
+                    )?,
                     None => self.store.resolve(&repo, &q, limit)?,
                 };
-                // The locator is `<path>#<type>[<ordinal>]`: its path half is rooted
-                // (one without `#` names no path and is left alone).
-                let locator = |l: &str| match l.find('#') {
-                    Some(i) => format!("{}{}", reference_path(&l[..i]), &l[i..]),
-                    None => l.to_owned(),
+                Ok(Json::Array(hits.iter().map(resolve_hit_json).collect()))
+            }
+            "docs_resolve" => {
+                // 6.19: `spec/search` §4 `resolve_docs` — blocks_resolve's
+                // ranking over the whole candidate set, one hit per document.
+                let (repo, _) = self.scope(args)?;
+                let q = arg_string(args, "query")?;
+                let limit = arg_usize(args, "limit")?;
+                let hits = match self.resolve_vector(&repo, &q)? {
+                    Some(vector) => self.store.require_semantic()?.resolve_docs(
+                        self.store.conn(),
+                        &repo,
+                        &q,
+                        Some(vector),
+                        limit,
+                    )?,
+                    None => self.store.resolve_docs(&repo, &q, limit)?,
                 };
-                Ok(Json::Array(hits.iter().map(|h| json!({
-                    "_id": h.id, "locator": locator(&h.locator), "preview": h.preview, "evidence": evidence_json(&h.evidence),
-                })).collect()))
+                Ok(Json::Array(
+                    hits.iter()
+                        .map(|h| {
+                            let mut m = Map::new();
+                            m.insert("_id".to_owned(), json!(h.id));
+                            m.insert("_path".to_owned(), json!(reference_path(&h.path)));
+                            m.insert("_title".to_owned(), json!(h.title));
+                            if let Some(layer) = &h.layer {
+                                m.insert("layer".to_owned(), layer.clone());
+                            }
+                            m.insert("best".to_owned(), resolve_hit_json(&h.best));
+                            m.insert("more".to_owned(), json!(h.more));
+                            Json::Object(m)
+                        })
+                        .collect(),
+                ))
             }
             "apply" => {
                 let (repo, root) = self.scope(args)?;
@@ -3324,6 +3362,19 @@ fn root_changes_page(mut page: omgbase_store::ChangesPage) -> Json {
 /// `spec/search` §4's evidence on the wire: `{ rrf, boosts, ftsRank?,
 /// vectorRank?, cosine?, vectorFrom? }` (`vectorFrom: "document"` when the
 /// rank and cosine are the block's document's, search 3.1).
+/// A `blocks_resolve` hit (and a `docs_resolve` hit's `best`): `{ _id,
+/// locator, preview, evidence }`. The locator is `<path>#<type>[<ordinal>]`:
+/// its path half is rooted (one without `#` names no path and is left alone).
+fn resolve_hit_json(h: &omgbase_store::ResolveHit) -> Json {
+    let locator = match h.locator.find('#') {
+        Some(i) => format!("{}{}", reference_path(&h.locator[..i]), &h.locator[i..]),
+        None => h.locator.clone(),
+    };
+    json!({
+        "_id": h.id, "locator": locator, "preview": h.preview, "evidence": evidence_json(&h.evidence),
+    })
+}
+
 fn evidence_json(e: &omgbase_store::Evidence) -> Json {
     let mut m = Map::new();
     m.insert("rrf".to_owned(), json!(e.rrf));
@@ -3398,6 +3449,7 @@ mod tests {
             "graph",
             "blocks_search",
             "blocks_resolve",
+            "docs_resolve",
             "apply",
             "plan",
             "execute",
@@ -3435,13 +3487,13 @@ mod tests {
         ] {
             assert!(names.contains(&want), "missing {want}");
         }
-        assert_eq!(names.len(), 47);
+        assert_eq!(names.len(), 48);
         for t in tools() {
             assert_eq!(t.input_schema["type"], "object");
         }
     }
 
-    /// §4 "Profiles" (4.3): `minimal` lists exactly the ten in catalog
+    /// §4 "Profiles" (4.3): `minimal` lists exactly the eleven in catalog
     /// order; `full` the whole table; a profile filters listing and calling
     /// only — the schemas, the write set and the dispatch stay the table's.
     #[test]
@@ -3452,7 +3504,7 @@ mod tests {
         let minimal = surface().with_profile(Profile::Minimal);
         assert_eq!(minimal.profile(), Profile::Minimal);
         let names: Vec<&str> = minimal.tools().iter().map(|t| t.name).collect();
-        // The ten, in the table's registration order (not the list's).
+        // The eleven, in the table's registration order (not the list's).
         let mut sorted_names = names.clone();
         sorted_names.sort_unstable();
         let mut sorted_set = MINIMAL_TOOLS.to_vec();
@@ -3466,6 +3518,7 @@ mod tests {
                 "query_syntax",
                 "query",
                 "blocks_resolve",
+                "docs_resolve",
                 "apply",
                 "plan",
                 "execute",

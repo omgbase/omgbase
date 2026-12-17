@@ -128,7 +128,7 @@ describe("session", () => {
 });
 
 describe("capabilities", () => {
-  it("minimal: the ten tools, canWrite and canPlan; cached per session", async () => {
+  it("minimal: the eleven tools, canWrite and canPlan; cached per session", async () => {
     const h = harness();
     const c = await h.client.capabilities();
     expect(c).toEqual({ engine: "fake", version: "0.0.0", surface: "5.1", profile: "minimal", tools: [...MINIMAL_TOOLS], minimal: true, canWrite: true, canPlan: true });
@@ -259,6 +259,13 @@ describe("typed methods send exactly the wire arguments", () => {
     expect(h.last().args).toEqual({ query: "client", limit: 3 });
     expect(Array.isArray(hits)).toBe(true);
     expect(hits[0]).toEqual({ _id: "b_1", locator: "/plans/today.md#task[0]", preview: "write the client", evidence: { fts: 1 } });
+  });
+
+  it("docs_resolve returns the bare array, one hit per document", async () => {
+    const h = harness();
+    const hits = await h.client.docsResolve("client", { limit: 2 });
+    expect(h.last().args).toEqual({ query: "client", limit: 2 });
+    expect(hits).toEqual([{ _id: "d_1", _path: "/plans/today.md", _title: "Today", best: { _id: "b_1", locator: "/plans/today.md#task[0]", preview: "write the client", evidence: { fts: 1 } }, more: 0 }]);
   });
 
   it("changes_since", async () => {

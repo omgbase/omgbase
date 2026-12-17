@@ -17,11 +17,11 @@ export const SPEC_VERSIONS = {
   store: "18.0",
   properties: "2.2",
   graph: "3.5",
-  search: "3.1",
+  search: "3.2",
   mutate: "4.11",
   sync: "4.6",
-  surface: "6.18",
-  cli: "5.7",
+  surface: "6.19",
+  cli: "5.8",
 } as const;
 
 export type SpecName = keyof typeof SPEC_VERSIONS;

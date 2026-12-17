@@ -1,4 +1,4 @@
-// A fake omgbase MCP server for the tests: the ten minimal tools (plus `echo`
+// A fake omgbase MCP server for the tests: the eleven minimal tools (plus `echo`
 // under `full`) with the real envelope — `{ content: [{ type: "text", text:
 // <JSON> }], isError? }`, errors `{ error, message, data?, retriable }` with a
 // `fix` where the engine gives one — over the SDK's in-memory transport pair.
@@ -230,6 +230,9 @@ export class FakeServer {
       case "blocks_resolve":
         this.repoScope(args);
         return [{ _id: "b_1", locator: "/plans/today.md#task[0]", preview: "write the client", evidence: { fts: 1 } }].slice(0, (args.limit as number | undefined) ?? 10);
+      case "docs_resolve":
+        this.repoScope(args);
+        return [{ _id: "d_1", _path: "/plans/today.md", _title: "Today", best: { _id: "b_1", locator: "/plans/today.md#task[0]", preview: "write the client", evidence: { fts: 1 } }, more: 0 }].slice(0, (args.limit as number | undefined) ?? 10);
       case "changes_since": {
         this.repoScope(args);
         const cursor = (args.cursor as number | undefined) ?? 0;

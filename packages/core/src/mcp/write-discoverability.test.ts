@@ -1,5 +1,5 @@
 // The write surface is discoverable from the tools alone (spec/surface 6.8,
-// spec/mutate 4.5). An agent on the MINIMAL profile sees ten tool descriptions
+// spec/mutate 4.5). An agent on the MINIMAL profile sees eleven tool descriptions
 // and `query_syntax`; in one recorded session that was not enough, and five
 // routine writes failed in a row. Two halves here, both over a real MCP client:
 //
@@ -68,7 +68,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** What an agent can read: the ten descriptions, the card, the write chapter. */
+/** What an agent can read: the eleven descriptions, the card, the write chapter. */
 async function published(): Promise<{ descriptions: Record<string, string>; card: string; sections: string[]; chapter: string }> {
   const { tools } = await client.listTools();
   const descriptions = Object.fromEntries(tools.map((t) => [t.name, t.description ?? ""]));
@@ -89,7 +89,7 @@ function publishedShapes(...texts: string[]): string[] {
 }
 
 describe("the write surface is discoverable from the tools alone", () => {
-  it("the minimal profile lists the ten tools; the card says where write help lives; the chapter is one call away", async () => {
+  it("the minimal profile lists the eleven tools; the card says where write help lives; the chapter is one call away", async () => {
     const { descriptions, card, sections, chapter } = await published();
     expect(Object.keys(descriptions).sort()).toEqual([...MINIMAL_TOOLS].sort());
     expect(sections).toContain("effects");

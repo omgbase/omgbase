@@ -237,7 +237,8 @@ ties by `doc_id`.
 ## 4. Fusion and boosts
 
 The MCP tool rendering `resolve` (below) is `blocks_resolve` (surface 3.0; the
-tool was named `resolve` before) — `resolve` stays this layer's name.
+tool was named `resolve` before) — `resolve` stays this layer's name; the
+tool rendering `resolve_docs` is `docs_resolve` (surface 6.19).
 
 `hybrid(repo, text?, vector?, terms?, limit = 50)`:
 
@@ -303,6 +304,27 @@ the layer's names, which do not move with the surface's.
 `ordinal` is the sibling ordinal, so a nested block's locator is ambiguous
 (§8).
 
+`resolve_docs(repo, query, vector?, limit = 10)` (3.2) is `hybrid` grouped by
+document — `resolve` ranks passages, so one document with several
+moderately matching blocks takes most of the result slots; this ranks
+documents. Run `hybrid` exactly as `resolve` does (`text = query`, the same
+`vector`, every rule above) over the **whole candidate set**: no `limit` on
+the hybrid pass, so every candidate of step 2 is scored and sorted. Walk the
+sorted hits and group them by `doc_id`: a document's **best** block is its
+first hit — so a document's score is its best passage's score, and the
+documents come out ordered by that score descending, ties by the best
+block's `block_id` bytewise (the hybrid tie rule) — and its **more** is the
+number of its other hits in the candidate set. Take the first `limit`
+documents (`limit` counts documents). A hit is `{ _id (the document), _path
+(the document's path), _title, layer?, best, more }`: `_title` the document's
+computed `_title` (`spec/properties` §3.3; `null` when it has none — the
+frontmatter `title` is not substituted), `layer` the merged `layer`
+property's value as typed, **absent** when the document has none (or it is
+`null`), `best` the best block as a `resolve` hit `{ _id, locator, preview,
+evidence }` (above). `_id`, `_path` and `_title` are the document row's
+engine names (`spec/surface` §1.2); `layer` is an authored key and keeps its
+bare name; `best` and `more` name roles.
+
 ## 5. The provider protocol
 
 The provider is named by the repo setting `embedding.provider`: a **command**
@@ -358,7 +380,10 @@ ordering, fusion) and is exactly reproducible.
     the vector and hybrid hits under the layer's internal names
     (`block_id`, `doc_id`, `path`, `cosine`), which no tool returns;
     for `{ "resolve": { query, semantic?, limit? } }` → `{ hits: [{ _id,
-    locator, preview, evidence }] }` (3.0).
+    locator, preview, evidence }] }` (3.0); for `{ "resolve_docs": { query,
+    semantic?, limit? } }` → `{ hits: [{ _id, _path, _title, layer?, best: {
+    _id, locator, preview, evidence }, more }] }` (3.2), `_path` and the
+    locator in the storage form like every layer path.
   - `embed_tasks`: every embeddable block's `{ block_id, content_hash, ctx }`
     in `(path, ordinal, block_id bytewise)` order (nested blocks share
     ordinals with top-level ones; leaves only since 1.2); `doc_tasks`: every document's `{ doc_id,
@@ -379,15 +404,18 @@ fallbacks and heading chains, cache hits across identical blocks and across
 revisions, ctx invalidation on heading rename, whole vs pooled by budget,
 pooling math, foreign-model isolation), `rank.json` (vector ordering and
 ties, hybrid fusion, the document-vector fallback and where it does not
-apply, each boost incl. the computed title and `exact`, resolve locators).
+apply, each boost incl. the computed title and `exact`, resolve locators,
+and `resolve_docs`: best-passage scoring, grouping, `more`, `limit` counting
+documents, the vector leg's candidates).
 
 **The four compositions** (`spec/store` §9.6; modular-core Phase 5a). The
 history module plays no part in this suite (no step reaches a history table;
 `history` compares as `full`). WITHOUT the semantic module
 (`OMGBASE_CAPABILITIES=core|history`): the pure cases (`sanitize`, `cosine`)
-run unchanged; an observation script with a `drain`, a `resolve` or a `search`
-carrying `semantic` needs the provider and is skipped (42 of the reference's
-57 scripts); the text-only scripts run and are compared with the four
+run unchanged; an observation script with a `drain`, a `resolve`, a
+`resolve_docs` or a `search`
+carrying `semantic` needs the provider and is skipped (49 of the reference's
+64 scripts); the text-only scripts run and are compared with the four
 semantic projections — `embed_tasks`, `doc_tasks`, `embeddings`,
 `doc_embeddings` — EMPTIED on both sides (no vector table exists; the runner
 computes none of them). The runner prints `[search spec] composition=<name>:
@@ -501,6 +529,22 @@ provider. **Allowlist (Rust).** `crates/omgbase-search/tests/spec-passing.txt`
 
 ## Decisions
 
+- 2026-12-16, search 3.2: a new layer operation, `resolve_docs` (§4) —
+  `hybrid` over the whole candidate set, grouped by document, a document
+  scored by its best passage, `limit` counting documents, each hit `{ _id,
+  _path, _title, layer?, best, more }`. Motivated by `blocks_resolve` on a
+  real repository returning the same note three times in six hits: a
+  document with several moderately matching paragraphs crowds out the
+  others, and "which notes are about X" (or "does a note for X exist
+  already") wants one hit per document. Best passage rather than a sum or a
+  mean so that a long document is not favored for its length and the
+  score stays the `hybrid` score of a real block (its evidence explains it);
+  the grouping runs over every candidate, not the top `limit` blocks, so a
+  document whose best block ranks 40th is still found when `limit` is 10.
+  `_title` is the computed title only (the document row's engine name; a
+  frontmatter `title` is not substituted). Nothing `hybrid` or `resolve`
+  computes changed (a minor). Fixtures: four new `rank.json` cases with the
+  new `resolve_docs` step.
 - 2026-12-16, search 3.1: a live heading leaf embeds whenever its text has a
   token, regardless of length; every other leaf keeps the 24-token floor
   (§2.1). A heading's embedding input is its §2.2 context prefix plus its

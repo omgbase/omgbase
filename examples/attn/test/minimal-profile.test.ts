@@ -1,6 +1,6 @@
 // The claim the README makes — everything works on `omg mcp --tools minimal`
 // — as a test: run each feature's data path against a scripted server that
-// lists exactly the ten minimal tools and refuses every other name, and assert
+// lists exactly the eleven minimal tools and refuses every other name, and assert
 // the tools it was asked for. The server answers in surface 5.0's shapes
 // ("underscore = engine"): hits `{ _id, _path, … }`, `docs_read` → `{ _id,
 // _path, rev, properties, _raw }`, revision rows `_rev / _seq / _ts`.
@@ -45,7 +45,7 @@ function minimalServer(): ScriptedCaller {
   });
 }
 
-describe("every feature over exactly the minimal ten", () => {
+describe("every feature over exactly the minimal eleven", () => {
   it("pointer, feed (virtual #focus + cues), the four cue variants, the stream from revisions, live, every write", async () => {
     const s = minimalServer();
     const pointer = await fetchPointer(s, null);                                            // 1. the focus bar: the pointer

@@ -1,6 +1,6 @@
 # @omgbase/client
 
-A typed, browser-safe client, session and command layer over omgbase's **minimal MCP surface** — the ten tools an app and its elements share: `query`, `query_syntax`, `docs_read`, `docs_tree`, `blocks_resolve`, `changes_since`, `plan`, `execute`, `apply`, `version`. It depends on `@modelcontextprotocol/sdk` (and its required peer `zod`) alone; nothing from `@omgbase/core` enters a bundle built on it.
+A typed, browser-safe client, session and command layer over omgbase's **minimal MCP surface** — the eleven tools an app and its elements share: `query`, `query_syntax`, `docs_read`, `docs_tree`, `blocks_resolve`, `docs_resolve`, `changes_since`, `plan`, `execute`, `apply`, `version`. It depends on `@modelcontextprotocol/sdk` (and its required peer `zod`) alone; nothing from `@omgbase/core` enters a bundle built on it.
 
 Still `private: true` — it is consumed from the workspace while the Explorer demos (`examples/graph-ui`, `examples/repo-explorer`, `examples/live-tail`, `examples/attn`) move onto it; each of those carries its own copy of this client today.
 
@@ -50,6 +50,7 @@ Typed methods (each sends exactly the tool's arguments, no `undefined` keys):
 | `docsReadAt(locator, rev, { repo })` → `DocsReadAtResult` | `docs_read { at }` | bytes as of a revision; no `include_ids` |
 | `docsTree({ path, depth, files, updated, limit, cursor, budgetTokens, repo })` | `docs_tree` | directory rollup `{ prefix, depth, total, files_here, entries, truncated, cursor }` |
 | `blocksResolve(term, { limit, repo })` → `ResolveHit[]` | `blocks_resolve` | **the body is a bare array** `[{ _id, locator, preview, evidence }]` |
+| `docsResolve(term, { limit, repo })` → `ResolveDocHit[]` | `docs_resolve` | a bare array, one hit per document: `[{ _id, _path, _title, layer?, best, more }]` (`limit` counts documents) |
 | `changesSince({ cursor, limit, origin, repo })` | `changes_since` | `{ digests, cursor, truncated, head }`; `cursor`/`head` are numeric seqs; `origin` ∈ `api \| observed \| import` |
 | `apply({ effects, select, expect, reason, repo })` → `Receipt` | `apply` | `{ plan_id, commit, revisions: [{ _id, _path, _hash }], new_ids, committed, summary }` |
 | `plan({ effects, select, expect, diffs, repo })` → `Plan` | `plan` | `preview.summary`; `preview.diffs` only with `diffs: true` |
@@ -133,7 +134,7 @@ The commands the Explorers share on top of the log — one guarded `apply` each,
 
 ## Scripts
 
-`pnpm --filter @omgbase/client build | test | lint | typecheck`. The tests run the client against a fake omgbase MCP server over the SDK's `InMemoryTransport` (`src/fake-server.test-support.ts`): the ten tools, the real envelope, stale guards, and a session-loss switch.
+`pnpm --filter @omgbase/client build | test | lint | typecheck`. The tests run the client against a fake omgbase MCP server over the SDK's `InMemoryTransport` (`src/fake-server.test-support.ts`): the eleven tools, the real envelope, stale guards, and a session-loss switch.
 
 ## License
 

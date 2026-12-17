@@ -68,6 +68,7 @@ Legend: `--server` = is this CLI command remote-capable? ✅ wired · ▫️ pla
 | Hydrate many blocks | `nodesGetMany` | — | `blocks_read_many` | — |
 | Metadata card | `nodesGet`(full)+`docLinks`+`docProps` | `show` | `blocks_read` (block) / `docs_read` (document; `{ kind: "document", … }` composed client-side) | ▫️ |
 | Find / rank | `resolveThing`/`textSearch` | `find` | `blocks_resolve` (+`blocks_search`) | ✅ |
+| Find documents (one hit per document, best passage) | `resolveDocs` | `find --docs` | `docs_resolve` | ✅ |
 | List documents (paged) | `docsList` | `ls` (walks every page) | **`docs_list`** | ✅ |
 | Repo shape (dir tree + totals) | `docsTree` | — | **`docs_tree`** | — |
 | Graph neighborhood | `graphNeighborhood` | (`query … follow`) | `graph` | — |
@@ -179,7 +180,7 @@ gap tools are in place too: `cat` picks **`docs_read`** / **`blocks_read`** /
 **`nodes_block_read`** by the ref's shape (ids carry their kind; the polymorphic
 `read_ref` was removed in 3.0),
 **`docs_list`** (backs `ls`), **`docs_diff_unified`** (backs `diff`), and
-`find`→`blocks_resolve`.
+`find`→`blocks_resolve` (`find --docs`→`docs_resolve`).
 
 **Deferred (`▫️`)** — a few remaining reads: `show` (the metadata card's links and
 merged properties), `run` (OQX-fence fetch+run), `links` (→`links_stale`), `repos`

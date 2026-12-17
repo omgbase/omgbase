@@ -6,10 +6,11 @@ questions about an agent working a Markdown knowledge base:
 1. **omgbase or bare files?** Does an agent do the same tasks better through
    omgbase's MCP tools than through generic filesystem tools over the same
    vault — the way an agent manages a plain Obsidian-style vault today?
-2. **Full catalog or minimal profile?** Within omgbase, is the full 47-tool MCP
-   catalog or the minimal ~10-tool profile (`omg mcp --tools minimal`:
+2. **Full catalog or minimal profile?** Within omgbase, is the full 48-tool MCP
+   catalog or the minimal ~11-tool profile (`omg mcp --tools minimal`:
    `docs_read`, `docs_tree`, `query_syntax`, `query`, `blocks_resolve`,
-   `apply`, `plan`, `execute`, `changes_since`, `version`) the better surface?
+   `docs_resolve`, `apply`, `plan`, `execute`, `changes_since`, `version`) the
+   better surface?
 
 Two kinds of task ask them. The thirteen **editing** tasks hand the agent a
 document and ask for a change — the first three-way run showed bare files at

@@ -11,14 +11,15 @@ use crate::Store;
 use crate::core::capabilities::{DocEmbedStats, EmbedStats, ForeignVectors, SemanticProvider};
 use crate::core::semantic_shapes::{
     DocVectorHit, DrainMode, DrainOutcome, DrainStats, HybridHit, HybridQuery, IndexIdentity,
-    PrunedVectors, QueryVector, ResolveHit, SemanticFreshness, SemanticQueue, VectorHit,
+    PrunedVectors, QueryVector, ResolveDocHit, ResolveHit, SemanticFreshness, SemanticQueue,
+    VectorHit,
 };
 use crate::error::Result;
 use crate::semantic::search::{
     block_vector, build_doc_embed_tasks, build_doc_embed_tasks_for_docs, build_embed_tasks,
     build_embed_tasks_for_doc, doc_heads, doc_vector_search, embed_process, embed_process_docs,
     embed_process_docs_at, foreign_vector_count, hybrid_search, live_docs, prune_foreign_vectors,
-    prune_gone, prune_gone_docs, resolve, stale_blocks, stale_docs, vector_search,
+    prune_gone, prune_gone_docs, resolve, resolve_docs, stale_blocks, stale_docs, vector_search,
 };
 use crate::semantic::watermark::{self, Watermark};
 
@@ -266,6 +267,17 @@ impl SemanticProvider for Provider {
         limit: Option<usize>,
     ) -> Result<Vec<ResolveHit>> {
         resolve(conn, repo_id, query, vector, limit)
+    }
+
+    fn resolve_docs(
+        &self,
+        conn: &Connection,
+        repo_id: &str,
+        query: &str,
+        vector: Option<QueryVector>,
+        limit: Option<usize>,
+    ) -> Result<Vec<ResolveDocHit>> {
+        resolve_docs(conn, repo_id, query, vector, limit)
     }
 
     fn embed(

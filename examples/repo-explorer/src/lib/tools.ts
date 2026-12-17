@@ -1,26 +1,26 @@
 // Feature detection over `tools/list` (spec/surface §4 "Profiles"). The demo
-// is built against the MINIMAL profile — the ten tools below are everything it
+// is built against the MINIMAL profile — the eleven tools below are everything it
 // needs — and only ever treats anything else as a convenience: `repos` (a
 // repository picker; without it the server's default repo is the one browsed),
 // `docs_history` / `docs_diff_unified` are NOT used even when present, so the
 // same code path runs under both profiles. `apply` is used for exactly one
 // thing: a task checkbox toggle (and its undo), one CAS-pinned effect.
 
-/** The ten tools of `omg mcp --tools minimal`, in the catalog's registration order. */
+/** The eleven tools of `omg mcp --tools minimal` (surface 6.19; ten before `docs_resolve`), in the catalog's registration order. */
 export const MINIMAL_TOOLS: readonly string[] = [
-  "docs_read", "docs_tree", "query_syntax", "query", "blocks_resolve", "apply", "plan", "execute", "changes_since", "version",
+  "docs_read", "docs_tree", "query_syntax", "query", "blocks_resolve", "docs_resolve", "apply", "plan", "execute", "changes_since", "version",
 ];
 
 export interface Capabilities {
   /** The tool names as listed; null until listed (then every feature is assumed available). */
   tools: string[] | null;
-  /** Every one of the ten minimal tools is listed. */
+  /** Every one of the eleven minimal tools is listed. */
   minimal: boolean;
   /** Minimal tools the server does NOT list (a gateway hiding some; an older server). */
   missing: string[];
   /** `repos` is listed: a repository picker can be offered. */
   repos: boolean;
-  /** More than the ten: the full catalog (or part of it). */
+  /** More than the eleven: the full catalog (or part of it). */
   beyondMinimal: string[];
 }
 
@@ -44,6 +44,7 @@ export const TOOL_FEATURES: Readonly<Record<string, string>> = {
   query_syntax: "the syntax drawer",
   query: "backlinks, the console, history and the deleted-documents list",
   blocks_resolve: "the search box",
+  docs_resolve: "nothing here (the search box ranks blocks)",
   plan: "frontmatter edits (the preview)",
   execute: "frontmatter edits (the commit)",
   apply: "task checkboxes (toggle, undo); frontmatter edits preview with plan and commit with execute",

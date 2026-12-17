@@ -339,7 +339,7 @@ function readFileSyncUtf8(path: string): string {
 }
 
 describe("omg mcp --tools (spec/surface §4 \"Profiles\", spec/cli `mcp` 4.2)", () => {
-  it("--tools minimal lists the ten tools, refuses a hidden one with `unknown tool <name>` (-32602), and version says minimal", async () => {
+  it("--tools minimal lists the eleven tools, refuses a hidden one with `unknown tool <name>` (-32602), and version says minimal", async () => {
     const child = spawn("node", [BIN, "-C", vault, "mcp", "--no-watch", "--tools", "minimal"], {
       stdio: ["pipe", "pipe", "pipe"],
       env: { ...process.env, NO_COLOR: "1" },
@@ -349,7 +349,7 @@ describe("omg mcp --tools (spec/surface §4 \"Profiles\", spec/cli `mcp` 4.2)", 
     rpc.notify("notifications/initialized", {});
     const tools = await rpc.send("tools/list", {});
     const names = ((tools.result as { tools?: { name: string }[] })?.tools ?? []).map((t) => t.name);
-    expect(names).toEqual(["docs_read", "docs_tree", "query_syntax", "query", "blocks_resolve", "apply", "plan", "execute", "changes_since", "version"]);
+    expect(names).toEqual(["docs_read", "docs_tree", "query_syntax", "query", "blocks_resolve", "docs_resolve", "apply", "plan", "execute", "changes_since", "version"]);
     const hidden = await rpc.send("tools/call", { name: "blocks_insert", arguments: { to: "hub.md", markdown: "x" } });
     expect(hidden.error).toEqual({ code: -32602, message: "unknown tool blocks_insert" });
     const v = await rpc.send("tools/call", { name: "version", arguments: {} });
@@ -384,8 +384,8 @@ describe("omg mcp --tools (spec/surface §4 \"Profiles\", spec/cli `mcp` 4.2)", 
         await new Promise<void>((res) => { child.on("exit", () => res()); child.stdin.end(); setTimeout(() => { child.kill("SIGKILL"); res(); }, 4000); });
         return n;
       };
-      expect(await count([])).toBe(10);
-      expect(await count(["--tools", "full"])).toBeGreaterThan(10);
+      expect(await count([])).toBe(11);
+      expect(await count(["--tools", "full"])).toBeGreaterThan(11);
     } finally {
       execFileSync("node", [BIN, "-C", vault, "config", "set", "mcp.tools", "full"], { encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } });
     }

@@ -17,7 +17,7 @@ than its own database, to test the hypothesis that the whole thing is
 documents: intents are Markdown files with frontmatter that own their cue
 definitions, the current focus is one pointer document, the history is the
 pointer's own revisions, and "what should resurface" is a computed view. It is
-a Lit page over `omg mcp --tools minimal` (ten tools), after
+a Lit page over `omg mcp --tools minimal` (eleven tools since surface 6.19), after
 [`repo-explorer`](../repo-explorer/README.md)'s conventions; everything under
 `/attn/` of an ordinary workspace, so it could later sit inside a notes
 repository without a second store. The model follows the design note's revised

@@ -1,8 +1,8 @@
 // `OmgClient`: omgbase's MCP server over the Streamable HTTP transport, typed
-// for the minimal profile (spec/surface §4 "Profiles"): the ten tools an
+// for the minimal profile (spec/surface §4 "Profiles"): the eleven tools an
 // Explorer app and its elements share — `query`, `query_syntax`, `docs_read`,
-// `docs_tree`, `blocks_resolve`, `changes_since`, `plan`, `execute`, `apply`,
-// `version`. Nothing here imports an omgbase engine package; the registrations
+// `docs_tree`, `blocks_resolve`, `docs_resolve`, `changes_since`, `plan`,
+// `execute`, `apply`, `version`. Nothing here imports an omgbase engine package; the registrations
 // in packages/core/src/mcp/server.ts are the wire truth this file types.
 //
 // Session recovery: a Streamable HTTP server forgets a session (a proxy after
@@ -28,11 +28,11 @@ import type { Effect } from "./effects.js";
 export type ToolsProfile = "full" | "minimal";
 
 /** The `minimal` profile, in the server's registration order (`MINIMAL_TOOLS` in server.ts). */
-export const MINIMAL_TOOLS = ["query", "query_syntax", "docs_read", "docs_tree", "blocks_resolve", "changes_since", "plan", "execute", "apply", "version"] as const;
+export const MINIMAL_TOOLS = ["query", "query_syntax", "docs_read", "docs_tree", "blocks_resolve", "docs_resolve", "changes_since", "plan", "execute", "apply", "version"] as const;
 export type MinimalTool = (typeof MINIMAL_TOOLS)[number];
 
 /** The minimal tools that take a `repo` slug (every one but `query_syntax` and `version`). */
-export const REPO_SCOPED_TOOLS: ReadonlySet<string> = new Set(["query", "docs_read", "docs_tree", "blocks_resolve", "changes_since", "plan", "execute", "apply"]);
+export const REPO_SCOPED_TOOLS: ReadonlySet<string> = new Set(["query", "docs_read", "docs_tree", "blocks_resolve", "docs_resolve", "changes_since", "plan", "execute", "apply"]);
 
 /** The tools that commit (or, as `plan`, read under the writer lock). */
 export const WRITE_TOOLS: ReadonlySet<string> = new Set(["apply", "plan", "execute"]);
@@ -157,6 +157,16 @@ export interface ResolveHit {
   locator: string;
   preview: string;
   evidence: unknown;
+}
+
+/** A `docs_resolve` hit (surface 6.19): one document, its best block as a `blocks_resolve` hit, and how many other blocks of it matched. `layer` is absent when the document has none. */
+export interface ResolveDocHit {
+  _id: string;
+  _path: string;
+  _title: string | null;
+  layer?: unknown;
+  best: ResolveHit;
+  more: number;
 }
 
 export interface Revision {
@@ -639,6 +649,11 @@ export class OmgClient {
   /** "The id of the thing I mean": a title or term ranked to blocks. The body is the bare array of hits. */
   blocksResolve(query: string, opts: { limit?: number; repo?: RepoArg } = {}): Promise<ResolveHit[]> {
     return this.call<ResolveHit[]>("blocks_resolve", { query, limit: opts.limit, repo: opts.repo });
+  }
+
+  /** "Which notes are about X": the same ranking, one hit per document (its best passage first). `limit` counts documents. The body is the bare array of hits. */
+  docsResolve(query: string, opts: { limit?: number; repo?: RepoArg } = {}): Promise<ResolveDocHit[]> {
+    return this.call<ResolveDocHit[]>("docs_resolve", { query, limit: opts.limit, repo: opts.repo });
   }
 
   changesSince(opts: ChangesSinceOptions = {}): Promise<ChangesSinceResult> {

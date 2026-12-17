@@ -1,5 +1,6 @@
 //! `find` (§6): `blocks_resolve` — ranked `{ _id, locator, preview, evidence }`
-//! (`spec/surface` §4, 5.0).
+//! (`spec/surface` §4, 5.0); `--docs` (5.8) is `docs_resolve` — one hit per
+//! document `{ _id, _path, _title, layer?, best, more }` (`spec/surface` 6.19).
 
 use serde_json::{Value as Json, json};
 
@@ -21,6 +22,7 @@ pub fn find(cli: &mut Cli, args: &[String]) -> Result<i32> {
             Opt::flag_short("one", '1'),
             Opt::flag_short("verbose", 'v'),
             Opt::flag("no-semantic"),
+            Opt::flag("docs"),
         ],
     )?;
     let text = a.positionals.join(" ").trim().to_owned();
@@ -36,8 +38,13 @@ pub fn find(cli: &mut Cli, args: &[String]) -> Result<i32> {
     // the ranking; `--no-semantic` keeps it FTS-only. Remotely (§2.3) the
     // server ranks with its own provider, if any — the flag has no effect.
     let semantic = !a.flag("no-semantic");
+    let docs = a.flag("docs");
     let hits = cli.call_with(
-        "blocks_resolve",
+        if docs {
+            "docs_resolve"
+        } else {
+            "blocks_resolve"
+        },
         json!({ "query": text, "limit": limit }),
         semantic,
     )?;
@@ -56,6 +63,32 @@ pub fn find(cli: &mut Cli, args: &[String]) -> Result<i32> {
     let style = cli.style;
     if items.is_empty() {
         cli.io.err(&style.dim("  no matches"));
+        return Ok(EXIT_OK);
+    }
+    if docs {
+        for h in &items {
+            let best = h.get("best").unwrap_or(&Json::Null);
+            let more = h.get("more").and_then(Json::as_u64).unwrap_or(0);
+            let more = if more > 0 {
+                style.dim(&format!("  (+{more} more)"))
+            } else {
+                String::new()
+            };
+            cli.io.out(&format!(
+                "{}  {}  {}{more}",
+                style.id(&str_of(h, "_id")),
+                style.accent(&str_of(h, "_path")),
+                str_of(best, "preview")
+            ));
+            if a.flag("verbose") {
+                cli.io.err(&style.dim(&format!(
+                    "    {}  {}  {}",
+                    str_of(best, "_id"),
+                    str_of(best, "locator"),
+                    js_json(best.get("evidence").unwrap_or(&Json::Null))
+                )));
+            }
+        }
         return Ok(EXIT_OK);
     }
     for h in &items {

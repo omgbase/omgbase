@@ -22,7 +22,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value as Json;
 
 use crate::core::codec::from_hex;
-use crate::core::text_search::{fuse_and_boost, resolve as core_resolve};
+use crate::core::text_search::{
+    fuse_and_boost, resolve as core_resolve, resolve_docs as core_resolve_docs,
+};
 use crate::derived::LIVE_LEAF_SQL;
 use crate::error::Result;
 use crate::properties;
@@ -30,7 +32,8 @@ use crate::read::reconstruct;
 
 pub use crate::core::capabilities::{DocEmbedStats, EmbedStats, ForeignVectors};
 pub use crate::core::semantic_shapes::{
-    DocVectorHit, DrainStats, HybridHit, HybridQuery, QueryVector, ResolveHit, VectorHit,
+    DocVectorHit, DrainStats, HybridHit, HybridQuery, QueryVector, ResolveDocHit, ResolveHit,
+    VectorHit,
 };
 pub use crate::core::text_search::{DEFAULT_LIMIT, TextHit, TextSearchResult, text_search};
 
@@ -875,4 +878,17 @@ pub fn resolve(
 ) -> Result<Vec<ResolveHit>> {
     let vectors = vector_ranking(conn, repo_id, vector.as_ref())?;
     core_resolve(conn, repo_id, query, &vectors, limit)
+}
+
+/// §4 `resolve_docs` (3.2) with an optional query vector: the vector ranking
+/// read here, the grouping the core's ([`core_resolve_docs`]).
+pub fn resolve_docs(
+    conn: &Connection,
+    repo_id: &str,
+    query: &str,
+    vector: Option<QueryVector>,
+    limit: Option<usize>,
+) -> Result<Vec<ResolveDocHit>> {
+    let vectors = vector_ranking(conn, repo_id, vector.as_ref())?;
+    core_resolve_docs(conn, repo_id, query, &vectors, limit)
 }

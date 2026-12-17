@@ -214,7 +214,7 @@
       ],
       "expect": {
         "exit": 0,
-        "stdout": "  find — Resolve a name/title/concept to ranked hits — full-text, fused with the embedding index when a provider is configured\n  usage: omg find <text> [-n <N>] [-1] [-v] [--no-semantic]\n  options:\n    -n <N>         max hits (default 10)\n    -1             print only the top hit's id (`omg cat $(omg find \"risks\" -1)`)\n    -v, --verbose  print per-hit evidence\n    --no-semantic  full-text only; skip the embedding provider even if one is configured\n    -h, --help     show this help\n"
+        "stdout": "  find — Resolve a name/title/concept to ranked hits — full-text, fused with the embedding index when a provider is configured\n  usage: omg find <text> [-n <N>] [-1] [-v] [--docs] [--no-semantic]\n  options:\n    -n <N>         max hits (default 10)\n    --docs         one hit per document, its best passage (which notes are about <text>; a duplicate check before creating one)\n    -1             print only the top hit's id (`omg cat $(omg find \"risks\" -1)`)\n    -v, --verbose  print per-hit evidence\n    --no-semantic  full-text only; skip the embedding provider even if one is configured\n    -h, --help     show this help\n"
       }
     },
     {
@@ -575,7 +575,7 @@
       ],
       "expect": {
         "exit": 0,
-        "stdout": "  mcp — Serve the MCP tool surface on stdio for an MCP host (Claude Code, Cursor, …); the host owns the process lifetime\n  usage: omg mcp [-C <workspace-dir>] [--repo <slug>] [--no-watch] [--tools full|minimal]\n  options:\n    -C <dir>           the workspace to serve — a directory at or below one containing .omgbase/ (the host rarely starts you inside it)\n    --repo <slug>      which repo, when the workspace has several\n    --no-watch         don't run the in-process file watcher (it is auto-off when another live watcher holds the lease)\n    --tools <profile>  the catalog profile to serve: full (default — every tool) or minimal (ten tools: query, query_syntax, docs_read, docs_tree, blocks_resolve, changes_since, plan, execute, apply, version); overrides the mcp.tools setting\n    -h, --help         show this help\n\n  host config: {\"command\": \"omg\", \"args\": [\"mcp\", \"-C\", \"/path/to/notes\"]}\n"
+        "stdout": "  mcp — Serve the MCP tool surface on stdio for an MCP host (Claude Code, Cursor, …); the host owns the process lifetime\n  usage: omg mcp [-C <workspace-dir>] [--repo <slug>] [--no-watch] [--tools full|minimal]\n  options:\n    -C <dir>           the workspace to serve — a directory at or below one containing .omgbase/ (the host rarely starts you inside it)\n    --repo <slug>      which repo, when the workspace has several\n    --no-watch         don't run the in-process file watcher (it is auto-off when another live watcher holds the lease)\n    --tools <profile>  the catalog profile to serve: full (default — every tool) or minimal (eleven tools: query, query_syntax, docs_read, docs_tree, blocks_resolve, docs_resolve, changes_since, plan, execute, apply, version); overrides the mcp.tools setting\n    -h, --help         show this help\n\n  host config: {\"command\": \"omg\", \"args\": [\"mcp\", \"-C\", \"/path/to/notes\"]}\n"
       }
     },
     {

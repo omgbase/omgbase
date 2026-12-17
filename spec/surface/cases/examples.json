@@ -183,6 +183,23 @@
         },
         {
           "read": {
+            "tool": "docs_resolve",
+            "args": {
+              "query": "calcination"
+            }
+          }
+        },
+        {
+          "read": {
+            "tool": "docs_resolve",
+            "args": {
+              "query": "Emerald Tablet",
+              "limit": 3
+            }
+          }
+        },
+        {
+          "read": {
             "tool": "apply",
             "args": {
               "effects": [
@@ -1170,6 +1187,226 @@
                 },
                 "ftsRank": 3
               }
+            }
+          ],
+          [
+            {
+              "_id": "d_7",
+              "_path": "/processes/calcination.md",
+              "_title": "Calcination",
+              "layer": "canon",
+              "best": {
+                "_id": "b_138",
+                "locator": "/processes/calcination.md#heading[0]",
+                "preview": "Calcination",
+                "evidence": {
+                  "rrf": 0.015873015873015872,
+                  "boosts": {
+                    "title": 1.25,
+                    "heading": 1.15,
+                    "path": 1.1,
+                    "layer": 1.3,
+                    "exact": 2
+                  },
+                  "ftsRank": 3
+                }
+              },
+              "more": 3
+            },
+            {
+              "_id": "d_0",
+              "_path": "/index.md",
+              "_title": "Alchemy",
+              "layer": "canon",
+              "best": {
+                "_id": "b_15",
+                "locator": "/index.md#list_item[0]",
+                "preview": "[calcination](/processes/calcination.md)",
+                "evidence": {
+                  "rrf": 0.01639344262295082,
+                  "boosts": {
+                    "layer": 1.3
+                  },
+                  "ftsRank": 1
+                }
+              },
+              "more": 0
+            },
+            {
+              "_id": "d_10",
+              "_path": "/processes/magnum-opus.md",
+              "_title": "The magnum opus",
+              "layer": "canon",
+              "best": {
+                "_id": "b_202",
+                "locator": "/processes/magnum-opus.md#list_item[0]",
+                "preview": "[calcination](/processes/calcination.md) — nigredo",
+                "evidence": {
+                  "rrf": 0.016129032258064516,
+                  "boosts": {
+                    "layer": 1.3
+                  },
+                  "ftsRank": 2
+                }
+              },
+              "more": 0
+            },
+            {
+              "_id": "d_14",
+              "_path": "/substances/salt.md",
+              "_title": "Salt",
+              "layer": "canon",
+              "best": {
+                "_id": "b_270",
+                "locator": "/substances/salt.md#list_item[0]",
+                "preview": "Incinerate the material completely — see [calcination](/processes/calcination.md).",
+                "evidence": {
+                  "rrf": 0.015625,
+                  "boosts": {
+                    "layer": 1.3
+                  },
+                  "ftsRank": 4
+                }
+              },
+              "more": 0
+            },
+            {
+              "_id": "d_13",
+              "_path": "/substances/prima-materia.md",
+              "_title": "Prima materia",
+              "layer": "canon",
+              "best": {
+                "_id": "b_256",
+                "locator": "/substances/prima-materia.md#paragraph[8]",
+                "preview": "Reduction to the *prima materia* is the purpose of [[nigredo]], the blackening…",
+                "evidence": {
+                  "rrf": 0.014705882352941176,
+                  "boosts": {
+                    "layer": 1.3
+                  },
+                  "ftsRank": 8
+                }
+              },
+              "more": 0
+            },
+            {
+              "_id": "d_1",
+              "_path": "/lab/2026-01-notes.md",
+              "_title": "Laboratory notes — January",
+              "layer": "working",
+              "best": {
+                "_id": "b_32",
+                "locator": "/lab/2026-01-notes.md#paragraph[1]",
+                "preview": "Bench work on [calcination](/processes/calcination.md), chasing the weight gain.",
+                "evidence": {
+                  "rrf": 0.015384615384615385,
+                  "boosts": {
+                    "layer": 1.15
+                  },
+                  "ftsRank": 5
+                }
+              },
+              "more": 0
+            },
+            {
+              "_id": "d_19",
+              "_path": "/timeline/review.md",
+              "_title": "Review of the season",
+              "layer": "working",
+              "best": {
+                "_id": "b_322",
+                "locator": "/timeline/review.md#paragraph[1]",
+                "preview": "Two months in: the calcination series is tabulated, the dissolution trials are…",
+                "evidence": {
+                  "rrf": 0.014285714285714285,
+                  "boosts": {
+                    "layer": 1.15
+                  },
+                  "ftsRank": 10
+                }
+              },
+              "more": 0
+            },
+            {
+              "_id": "d_18",
+              "_path": "/timeline/kickoff.md",
+              "_title": "Kickoff of the Great Work",
+              "layer": "working",
+              "best": {
+                "_id": "b_315",
+                "locator": "/timeline/kickoff.md#paragraph[1]",
+                "preview": "The laboratory year opened with the furnace lit for the first calcination…",
+                "evidence": {
+                  "rrf": 0.014084507042253521,
+                  "boosts": {
+                    "layer": 1.15
+                  },
+                  "ftsRank": 11
+                }
+              },
+              "more": 0
+            }
+          ],
+          [
+            {
+              "_id": "d_16",
+              "_path": "/texts/emerald-tablet.md",
+              "_title": "The Emerald Tablet",
+              "layer": "canon",
+              "best": {
+                "_id": "b_289",
+                "locator": "/texts/emerald-tablet.md#heading[0]",
+                "preview": "The Emerald Tablet",
+                "evidence": {
+                  "rrf": 0.016129032258064516,
+                  "boosts": {
+                    "title": 1.25,
+                    "heading": 1.15,
+                    "path": 1.1,
+                    "layer": 1.3
+                  },
+                  "ftsRank": 2
+                }
+              },
+              "more": 0
+            },
+            {
+              "_id": "d_0",
+              "_path": "/index.md",
+              "_title": "Alchemy",
+              "layer": "canon",
+              "best": {
+                "_id": "b_27",
+                "locator": "/index.md#list_item[0]",
+                "preview": "[The Emerald Tablet](/texts/emerald-tablet.md)",
+                "evidence": {
+                  "rrf": 0.01639344262295082,
+                  "boosts": {
+                    "layer": 1.3
+                  },
+                  "ftsRank": 1
+                }
+              },
+              "more": 0
+            },
+            {
+              "_id": "d_13",
+              "_path": "/substances/prima-materia.md",
+              "_title": "Prima materia",
+              "layer": "canon",
+              "best": {
+                "_id": "b_254",
+                "locator": "/substances/prima-materia.md#paragraph[6]",
+                "preview": "The [Emerald Tablet](/texts/emerald-tablet.md) is usually read as describing this reduction and return.",
+                "evidence": {
+                  "rrf": 0.015873015873015872,
+                  "boosts": {
+                    "layer": 1.3
+                  },
+                  "ftsRank": 3
+                }
+              },
+              "more": 0
             }
           ],
           {

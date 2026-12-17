@@ -57,10 +57,10 @@ describe("the workspace", () => {
     expect(bare.result).toMatchObject({ data: { hint: "arguments", fix: expect.stringContaining("_path") } });
   });
 
-  it("tools/list under full is the 47-tool catalog, handed over verbatim", async () => {
+  it("tools/list under full is the 48-tool catalog, handed over verbatim", async () => {
     const { server } = await fresh();
     const tools = await server.tools();
-    expect(tools).toHaveLength(47);
+    expect(tools).toHaveLength(48);
     expect(tools.map((t) => t.name)).toContain("docs_set_meta");
     const plan = tools.find((t) => t.name === "plan")!;
     expect(plan.description).toMatch(/^plan — /);
@@ -77,13 +77,13 @@ describe("the workspace", () => {
     expect(unknown.error_code).toBe("unknown_tool");
   });
 
-  it("the minimal profile lists ten tools and refuses the rest (skipped when the omg build predates --tools)", async () => {
+  it("the minimal profile lists eleven tools and refuses the rest (skipped when the omg build predates --tools)", async () => {
     const probe = await fresh();
     const v = await probe.server.call("version", {});
     if (!("profile" in (v.result as object))) return; // the flag is not in this build
     const { server } = await fresh("minimal");
     const tools = await server.tools();
-    expect(tools.map((t) => t.name)).toEqual(["docs_read", "docs_tree", "query_syntax", "query", "blocks_resolve", "apply", "plan", "execute", "changes_since", "version"]);
+    expect(tools.map((t) => t.name)).toEqual(["docs_read", "docs_tree", "query_syntax", "query", "blocks_resolve", "docs_resolve", "apply", "plan", "execute", "changes_since", "version"]);
     const hidden = await server.call("docs_set_meta", { _path: "/index.md", set: { x: 1 } });
     expect(hidden.ok).toBe(false);
     expect(hidden.error_code).toBe("unknown_tool");

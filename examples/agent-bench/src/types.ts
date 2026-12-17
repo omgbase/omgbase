@@ -24,7 +24,7 @@ export function isFsProfile(profile: Profile): boolean {
  */
 export const READ_TOOLS: ReadonlySet<string> = new Set([
   "docs_outline", "docs_read", "docs_read_many", "blocks_read", "nodes_block_read", "blocks_read_many",
-  "docs_tree", "docs_list", "query_syntax", "query", "graph", "blocks_search", "blocks_resolve",
+  "docs_tree", "docs_list", "query_syntax", "query", "graph", "blocks_search", "blocks_resolve", "docs_resolve",
   "plan", "links_stale", "blocks_history", "docs_diff", "docs_diff_unified", "docs_read_at", "docs_history",
   "changes_since", "repos_status", "sync_status", "repos", "version",
   "list_files", "read_file", "grep",

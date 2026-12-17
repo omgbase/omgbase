@@ -1,6 +1,6 @@
 // A scripted MCP server for the tests: answers tool calls from a table, records
 // every call, and — like `omg mcp --tools minimal` — refuses any tool outside
-// the ten with the profile's `unknown tool` error (so a feature that strayed
+// the eleven with the profile's `unknown tool` error (so a feature that strayed
 // off the minimal profile fails loudly in the suite, not at a user's gateway).
 // No network, no @omgbase/core.
 

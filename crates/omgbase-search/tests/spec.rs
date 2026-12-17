@@ -68,7 +68,7 @@ const CONFIG_KEYS: [&str; 13] = [
 ];
 /// §7: the projections an observation case may carry besides `steps`.
 const PROJECTED_KEYS: [&str; 4] = ["embed_tasks", "doc_tasks", "embeddings", "doc_embeddings"];
-const STEP_KINDS: [&str; 13] = [
+const STEP_KINDS: [&str; 14] = [
     "observe",
     "sweep",
     "gc",
@@ -76,6 +76,7 @@ const STEP_KINDS: [&str; 13] = [
     "drain",
     "search",
     "resolve",
+    "resolve_docs",
     "rebuild",
     // `spec/store` §9.4 (15.0): the retention steps the store runner shares —
     // accepted by shape, never run here (the search fixtures carry none).
@@ -296,7 +297,7 @@ fn validate_steps(at: &str, steps: Option<&Json>, problems: &mut Vec<String>) ->
                     problems.push(format!("{here}: rebuild is `\"fts\"`"));
                 }
             }
-            "search" | "resolve" => {
+            "search" | "resolve" | "resolve_docs" => {
                 let Some(b) = body.as_object() else {
                     problems.push(format!("{here}: {} must be an object", keys[0]));
                     continue;
@@ -321,8 +322,8 @@ fn validate_steps(at: &str, steps: Option<&Json>, problems: &mut Vec<String>) ->
                 if keys[0] == "search" && !b.contains_key("text") && !b.contains_key("semantic") {
                     problems.push(format!("{here}: search needs `text` and/or `semantic`"));
                 }
-                if keys[0] == "resolve" && !b.get("query").is_some_and(Json::is_string) {
-                    problems.push(format!("{here}: resolve needs `query`"));
+                if keys[0] != "search" && !b.get("query").is_some_and(Json::is_string) {
+                    problems.push(format!("{here}: {} needs `query`", keys[0]));
                 }
             }
             "history_plan" | "history_export" | "history_attach" | "history_detach" | "read_at" => {
@@ -736,6 +737,47 @@ fn search_step(store: &Store, repo_id: &str, body: &Json) -> Result<Json, String
     }
 }
 
+/// The fixture-embedded `semantic` phrase of a `resolve`/`resolve_docs` step.
+fn step_vector(body: &Json) -> Result<Option<QueryVector>, String> {
+    let embedder = FixtureEmbedder;
+    match body.get("semantic").and_then(Json::as_str) {
+        Some(s) => Ok(Some(QueryVector {
+            model: embedder.model().to_owned(),
+            vec: embedder.embed_query(s).map_err(|e| e.to_string())?,
+        })),
+        None => Ok(None),
+    }
+}
+
+/// §4 `resolve_docs` (3.2): `query` (+ the fixture-embedded `semantic`),
+/// limit default 10 documents; a hit is `{ _id, _path, _title, layer?, best,
+/// more }`, `best` a resolve hit.
+fn resolve_docs_step(store: &Store, repo_id: &str, body: &Json) -> Result<Json, String> {
+    let query = body["query"].as_str().ok_or("resolve_docs.query")?;
+    let vector = step_vector(body)?;
+    let limit = body.get("limit").and_then(Json::as_u64).map(|n| n as usize);
+    let hits = capability(store)?
+        .resolve_docs(store.conn(), repo_id, query, vector, limit)
+        .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "hits": hits.iter().map(|h| {
+            let mut m = serde_json::Map::new();
+            m.insert("_id".to_owned(), json!(h.id));
+            m.insert("_path".to_owned(), json!(h.path));
+            m.insert("_title".to_owned(), json!(h.title));
+            if let Some(layer) = &h.layer {
+                m.insert("layer".to_owned(), layer.clone());
+            }
+            m.insert("best".to_owned(), json!({
+                "_id": h.best.id, "locator": h.best.locator, "preview": h.best.preview,
+                "evidence": h.best.evidence.to_json(),
+            }));
+            m.insert("more".to_owned(), json!(h.more));
+            Json::Object(m)
+        }).collect::<Vec<_>>()
+    }))
+}
+
 /// §4 `resolve`: `query` (+ the fixture-embedded `semantic`), limit default 10;
 /// a hit is `{ _id, locator, preview, evidence }` (5.0).
 fn resolve_step(store: &Store, repo_id: &str, body: &Json) -> Result<Json, String> {
@@ -840,6 +882,10 @@ fn run_case_script(c: &Json) -> Result<Evaluation, String> {
         } else if let Some(resolve) = step.get("resolve") {
             steps.push(
                 resolve_step(&store, &repo_id, resolve).map_err(|e| format!("step {i}: {e}"))?,
+            );
+        } else if let Some(body) = step.get("resolve_docs") {
+            steps.push(
+                resolve_docs_step(&store, &repo_id, body).map_err(|e| format!("step {i}: {e}"))?,
             );
         } else if step.get("rebuild").is_some() {
             // README §1.1 / §7: 'delete-all' then every live leaf of every live doc.
@@ -1180,12 +1226,14 @@ impl Ledger {
 }
 
 /// README §7 "The four compositions": does the observation script need the
-/// semantic provider — a `drain`, a `resolve` or a `search` carrying `semantic`?
+/// semantic provider — a `drain`, a `resolve`, a `resolve_docs` or a `search`
+/// carrying `semantic`?
 fn needs_semantic(c: &SpecCase) -> bool {
     c.case["steps"].as_array().is_some_and(|steps| {
         steps.iter().any(|s| {
             s.get("drain").is_some()
                 || s.get("resolve").is_some()
+                || s.get("resolve_docs").is_some()
                 || s.get("search").is_some_and(|b| b.get("semantic").is_some())
         })
     })

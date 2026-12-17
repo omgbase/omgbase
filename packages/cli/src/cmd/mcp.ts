@@ -54,7 +54,7 @@ async function runMcp(cli: Cli, args: string[]): Promise<number> {
         ["-C <dir>", "the workspace to serve — a directory at or below one containing .omgbase/ (the host rarely starts you inside it)"],
         ["--repo <slug>", "which repo, when the workspace has several"],
         ["--no-watch", "don't run the in-process file watcher (it is auto-off when another live watcher holds the lease)"],
-        ["--tools <profile>", "the catalog profile to serve: full (default — every tool) or minimal (ten tools: query, query_syntax, docs_read, docs_tree, blocks_resolve, changes_since, plan, execute, apply, version); overrides the mcp.tools setting"],
+        ["--tools <profile>", "the catalog profile to serve: full (default — every tool) or minimal (eleven tools: query, query_syntax, docs_read, docs_tree, blocks_resolve, docs_resolve, changes_since, plan, execute, apply, version); overrides the mcp.tools setting"],
       ],
       notes: [`host config: {"command": "${cli.prog}", "args": ["mcp", "-C", "/path/to/notes"]}`],
     });

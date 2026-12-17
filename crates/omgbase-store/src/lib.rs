@@ -225,8 +225,8 @@ pub use schema::{ALL_SQL_FILES, HISTORY_SQL, SCHEMA_SQL, SCHEMA_VERSION, SEMANTI
 pub use search::{BlockContexts, ContextScope, DocVectorRow, block_vector};
 pub use semantic_shapes::{
     CHUNKING_VERSION, DocVectorHit, DrainMode, DrainOutcome, DrainStats, HybridHit, HybridQuery,
-    IndexIdentity, PrunedVectors, QueryVector, ResolveHit, SemanticFreshness, SemanticQueue,
-    VectorHit,
+    IndexIdentity, PrunedVectors, QueryVector, ResolveDocHit, ResolveHit, SemanticFreshness,
+    SemanticQueue, VectorHit,
 };
 pub use size::{
     FeedCapAdvice, SIZE_CATEGORIES, SizeArchived, SizeCapability, SizeCategory, SizeFeed, SizeFile,

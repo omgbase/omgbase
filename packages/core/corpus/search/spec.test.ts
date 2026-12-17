@@ -140,7 +140,7 @@ function sortKeys(v: unknown): unknown {
  * plays no part in this suite (no step reaches a history table; `history`
  * compares as `full`). WITHOUT the semantic module (`core`, `history`): the
  * pure cases (`sanitize`, `cosine`) run unchanged; an observation script with a
- * `drain`, a `resolve` or a `search` carrying `semantic` needs the provider and
+ * `drain`, a `resolve`, a `resolve_docs` or a `search` carrying `semantic` needs the provider and
  * is skipped; the text-only scripts run and are compared with the four semantic
  * projections (`embed_tasks`, `doc_tasks`, `embeddings`, `doc_embeddings`)
  * emptied — the runner computes none of them without the module. The fixtures
@@ -150,7 +150,7 @@ refuseUpdate(UPDATE, "SEARCH_SPEC_UPDATE");
 const ledger = new Ledger("search");
 
 function needsSemantic(c: ObserveCase): boolean {
-  return c.steps.some((s) => "drain" in s || "resolve" in s || ("search" in s && s.search.semantic !== undefined));
+  return c.steps.some((s) => "drain" in s || "resolve" in s || "resolve_docs" in s || ("search" in s && s.search.semantic !== undefined));
 }
 
 async function runCase(suite: string, c: FixtureCase): Promise<void> {

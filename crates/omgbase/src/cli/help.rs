@@ -347,9 +347,15 @@ pub fn card(name: &'static str, prog: &str) -> Option<HelpSpec> {
             s(
                 "Resolve a name/title/concept to ranked hits — full-text, fused with the embedding index when a provider is configured",
             ),
-            vec![s("find <text> [-n <N>] [-1] [-v] [--no-semantic]")],
+            vec![s("find <text> [-n <N>] [-1] [-v] [--docs] [--no-semantic]")],
             vec![
                 (s("-n <N>"), s("max hits (default 10)")),
+                (
+                    s("--docs"),
+                    s(
+                        "one hit per document, its best passage (which notes are about <text>; a duplicate check before creating one)",
+                    ),
+                ),
                 (
                     s("-1"),
                     format!(
@@ -965,7 +971,7 @@ pub fn card(name: &'static str, prog: &str) -> Option<HelpSpec> {
                 ),
                 (
                     "--tools <profile>",
-                    "the catalog profile to serve: full (default — every tool) or minimal (ten tools: query, query_syntax, docs_read, docs_tree, blocks_resolve, changes_since, plan, execute, apply, version); overrides the mcp.tools setting",
+                    "the catalog profile to serve: full (default — every tool) or minimal (eleven tools: query, query_syntax, docs_read, docs_tree, blocks_resolve, docs_resolve, changes_since, plan, execute, apply, version); overrides the mcp.tools setting",
                 ),
             ]),
             vec![format!(

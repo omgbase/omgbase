@@ -46,8 +46,8 @@ use crate::core::history_shapes::{
 };
 use crate::core::mint::Mint;
 use crate::core::semantic_shapes::{
-    DocVectorHit, DrainOutcome, HybridHit, HybridQuery, IndexIdentity, QueryVector, ResolveHit,
-    SemanticFreshness, SemanticQueue, VectorHit,
+    DocVectorHit, DrainOutcome, HybridHit, HybridQuery, IndexIdentity, QueryVector, ResolveDocHit,
+    ResolveHit, SemanticFreshness, SemanticQueue, VectorHit,
 };
 use crate::core::size::{SizeArchived, SizeRetention};
 use crate::core::writers::{CommitRecord, TreeInputBlock};
@@ -1066,6 +1066,17 @@ pub trait SemanticProvider {
         vector: Option<QueryVector>,
         limit: Option<usize>,
     ) -> Result<Vec<ResolveHit>>;
+
+    /// §4 `resolve_docs` (3.2) with a query vector (the FTS-only form is the
+    /// core's, [`Store::resolve_docs`](crate::Store::resolve_docs)).
+    fn resolve_docs(
+        &self,
+        conn: &Connection,
+        repo_id: &str,
+        query: &str,
+        vector: Option<QueryVector>,
+        limit: Option<usize>,
+    ) -> Result<Vec<ResolveDocHit>>;
 
     // ---- the drain and the indexer (§2) ---------------------------------------------
 

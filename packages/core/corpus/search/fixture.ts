@@ -35,7 +35,7 @@ import { buildEmbedTasks, buildDocEmbedTasks } from "../../src/semantic/tasks.js
 import { textSearch } from "../../src/search/text.js";
 import { vectorSearch } from "../../src/semantic/vector.js";
 import { hybridSearch, type HybridHit } from "../../src/search/rrf.js";
-import { resolve as resolveSearch } from "../../src/search/resolve.js";
+import { resolve as resolveSearch, resolveDocs as resolveDocsSearch } from "../../src/search/resolve.js";
 import { toReconcileConfig, deepEqualTol, type FixtureConfig } from "../reconcile/fixture.js";
 import {
   FIXTURE_REPO_SLUG, isHistoryStep, isLifecycleStep, runExecStep, runGcStep, toOutcome, validateSteps,
@@ -98,7 +98,7 @@ export interface CosineCase {
 
 export type SearchQuery = { text?: string; semantic?: string; limit?: number };
 export type ResolveQuery = { query: string; semantic?: string; limit?: number };
-export type Step = StoreStep | { drain: true } | { search: SearchQuery } | { resolve: ResolveQuery } | { rebuild: "fts" };
+export type Step = StoreStep | { drain: true } | { search: SearchQuery } | { resolve: ResolveQuery } | { resolve_docs: ResolveQuery } | { rebuild: "fts" };
 
 export interface DrainOutcome {
   embedded: number;
@@ -147,8 +147,18 @@ export type SearchOutcome =
   | { hits: VectorHitRow[] }
   | { hits: HybridHitRow[] };
 export type ResolveOutcome = { hits: ResolveHitRow[] };
+/** A `resolve_docs` hit (§4, 3.2): `layer` present only when the document has one. */
+export interface ResolveDocHitRow {
+  _id: string;
+  _path: string;
+  _title: string | null;
+  layer?: unknown;
+  best: ResolveHitRow;
+  more: number;
+}
+export type ResolveDocsOutcome = { hits: ResolveDocHitRow[] };
 export type RebuildOutcome = { rebuilt: "fts" };
-export type StepOutcome = StoreStepOutcome | DrainOutcome | SearchOutcome | ResolveOutcome | RebuildOutcome;
+export type StepOutcome = StoreStepOutcome | DrainOutcome | SearchOutcome | ResolveOutcome | ResolveDocsOutcome | RebuildOutcome;
 
 export interface EmbedTaskRow {
   block_id: string;
@@ -318,6 +328,8 @@ export async function runObserveCase(c: ObserveCaseInput): Promise<Evaluation> {
         steps.push({ rebuilt: step.rebuild });
       } else if ("remint_epoch" in step || isLifecycleStep(step)) {
         throw new Error("remint_epoch and the lifecycle steps (spec/store §9.4) are run by the store runner only");
+      } else if ("resolve_docs" in step) {
+        steps.push(await runResolveDocs(store, repoId, provider, step.resolve_docs));
       } else {
         steps.push(await runResolve(store, repoId, provider, step.resolve));
       }
@@ -362,6 +374,25 @@ async function runResolve(store: Store, repoId: string, provider: EmbeddingProvi
     ...(q.limit !== undefined ? { limit: q.limit } : {}),
   });
   return { hits: hits.map((h) => ({ _id: h._id, locator: h.locator, preview: h.preview, evidence: evidenceOf(h.evidence as HybridHit["evidence"]) })) };
+}
+
+async function runResolveDocs(store: Store, repoId: string, provider: EmbeddingProvider, q: ResolveQuery): Promise<ResolveDocsOutcome> {
+  const hits = resolveDocsSearch(store, {
+    repoId,
+    query: q.query,
+    ...(q.semantic !== undefined ? { vector: { model: provider.model, vec: await queryVector(provider, q.semantic) } } : {}),
+    ...(q.limit !== undefined ? { limit: q.limit } : {}),
+  });
+  return {
+    hits: hits.map((h) => ({
+      _id: h._id,
+      _path: h._path,
+      _title: h._title,
+      ...("layer" in h ? { layer: h.layer } : {}),
+      best: { _id: h.best._id, locator: h.best.locator, preview: h.best.preview, evidence: evidenceOf(h.best.evidence as HybridHit["evidence"]) },
+      more: h.more,
+    })),
+  };
 }
 
 // ---- projection (README §7) -----------------------------------------------------------
@@ -513,7 +544,7 @@ export interface ValidateOptions {
 
 const optPosInt = (v: unknown): boolean => v === undefined || (typeof v === "number" && Number.isInteger(v) && v >= 1);
 
-/** The search-spec steps (README §7): `drain`, `search`, `resolve` (§4), `rebuild` (§1.1). */
+/** The search-spec steps (README §7): `drain`, `search`, `resolve` and `resolve_docs` (§4), `rebuild` (§1.1). */
 export const EXTRA_STEPS = {
   drain: (body: unknown, here: string, problems: string[]): void => {
     if (body !== true) problems.push(`${here}: \`drain\` is exactly \`true\``);
@@ -538,6 +569,16 @@ export const EXTRA_STEPS = {
       return;
     }
     if (Object.keys(body).some((k) => !["query", "semantic", "limit"].includes(k))) problems.push(`${here}: resolve takes \`query\`, \`semantic\`, \`limit\``);
+    if (typeof body.query !== "string") problems.push(`${here}: \`query\` must be a string`);
+    if (body.semantic !== undefined && typeof body.semantic !== "string") problems.push(`${here}: \`semantic\` must be a string`);
+    if (!optPosInt(body.limit)) problems.push(`${here}: \`limit\` must be a positive integer`);
+  },
+  resolve_docs: (body: unknown, here: string, problems: string[]): void => {
+    if (!isRecord(body)) {
+      problems.push(`${here}: \`resolve\` is an object`);
+      return;
+    }
+    if (Object.keys(body).some((k) => !["query", "semantic", "limit"].includes(k))) problems.push(`${here}: resolve_docs takes \`query\`, \`semantic\`, \`limit\``);
     if (typeof body.query !== "string") problems.push(`${here}: \`query\` must be a string`);
     if (body.semantic !== undefined && typeof body.semantic !== "string") problems.push(`${here}: \`semantic\` must be a string`);
     if (!optPosInt(body.limit)) problems.push(`${here}: \`limit\` must be a positive integer`);

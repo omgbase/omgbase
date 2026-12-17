@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // `--server` against a MINIMAL server (spec/cli §2.3 "Profiles", 4.2; spec/surface
-// §4 "Profiles"): `omg mcp --tools minimal` lists ten tools, none of them a
+// §4 "Profiles"): `omg mcp --tools minimal` lists eleven tools, none of them a
 // sugar tool, so every sugar verb must fall back to `apply { effects }` built
 // by the local builders — and a `#` locator, which only a server with the sugar
 // tools resolves, must be refused loudly. Drives the built binary both ways:

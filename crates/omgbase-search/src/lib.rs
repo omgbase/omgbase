@@ -69,13 +69,13 @@ pub use provider::{
 pub use rank::{
     BoostFacts, Boosts, Candidate, EXACT_BOOST, Evidence, HYBRID_PASS_LIMIT, PREVIEW_WORDS,
     RESOLVE_DEFAULT_LIMIT, RRF_K, VectorFrom, VectorRanking, apply_boosts, compute_boosts,
-    default_terms, fuse, layer_boost, locator, lower_terms, normalize_exact, preview,
-    property_to_string, rrf_score, sort_by_score,
+    default_terms, fuse, group_by_document, layer_boost, locator, lower_terms, normalize_exact,
+    preview, property_to_string, rrf_score, sort_by_score,
 };
 pub use vec::{blob_to_f32, cosine_bytes, cosine_f32, f32_to_blob, to_f32};
 
 /// The `spec/search/VERSION` this crate implements (`major.minor`).
-pub const SPEC_VERSION: &str = "3.1";
+pub const SPEC_VERSION: &str = "3.2";
 
 /// This crate's own version (`Cargo.toml`), for the surface's `version` tool.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

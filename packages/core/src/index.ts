@@ -86,7 +86,7 @@ export { CursorInvalid, encodeCursor, decodeCursor, decodePathCursor } from "./c
 export { referencePath, storagePath, referencePathOrNull, referenceKeyed } from "./core/paths.js";
 export * from "./surface-paths.js";
 export { resolveRef, type ResolvedRef } from "./core/read/refs.js";
-export { resolve, type ResolveHit, type ResolveInput } from "./search/resolve.js";
+export { resolve, resolveDocs, type ResolveHit, type ResolveDocHit, type ResolveInput } from "./search/resolve.js";
 
 // OQX — omgbase Query eXpressions (unified composable query language, slice 1:
 // structural navigation over docs/blocks/nodes). Coexists with query().

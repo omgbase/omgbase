@@ -69,6 +69,12 @@ pub const BLOCKS_RESOLVE: &str = r#"blocks_resolve — "the id of the thing I me
 {"query":"Emerald Tablet","limit":3}   use the returned _id in the next call (docs_read, a plan target)
 Open questions or passages: query with text("...") or order by semantic("...") desc. Grammar: query_syntax."#;
 
+/// `docs_resolve`
+pub const DOCS_RESOLVE: &str = r#"docs_resolve — "which notes are about X": one hit per document, its best passage first { _id, _path, _title, layer?, best: { _id, locator, preview, evidence }, more }.
+{"query":"calcination"}   more = how many other blocks of that document matched
+{"query":"Emerald Tablet","limit":3}   check for an existing note before creating one; limit counts documents
+For a block id use blocks_resolve. Grammar: query_syntax."#;
+
 /// `apply`
 pub const APPLY: &str = r#"apply — plan and commit in one call: the Receipt { plan_id, commit, revisions, new_ids, committed, summary }.
 {"effects":[{"op":"create","path":"/lab/april.md","markdown":"---\ntype: plan\n---\n\n# April\n"}],"reason":"open April"}   a NEW doc: path + markdown
@@ -188,4 +194,4 @@ pub const REPOS: &str = r#"List the repos in this workspace: `{ repos: [{ slug, 
 /// `version`
 pub const VERSION: &str = r#"version — Which engine and which versions you are talking to, and which tools profile it serves.
 {}   engine, version, components, specs, schema, mcp, runtime, commit, built and profile ("full" or "minimal")
-Under the minimal profile ten tools are listed; calling an unlisted one is the JSON-RPC error unknown tool. Reads go through query (grammar: query_syntax)."#;
+Under the minimal profile eleven tools are listed; calling an unlisted one is the JSON-RPC error unknown tool. Reads go through query (grammar: query_syntax)."#;

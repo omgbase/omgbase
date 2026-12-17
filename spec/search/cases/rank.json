@@ -5653,6 +5653,1335 @@
           }
         ]
       }
+    },
+    {
+      "name": "resolve-docs-one-hit-per-document",
+      "notes": "§4 `resolve_docs` (3.2): the same query as `resolve` and `resolve_docs`, limit 3. `a.md` has three matching paragraphs under an H1 that names the term (title ×1.25 and heading ×1.15 on each), so `resolve` gives it every slot; `resolve_docs` gives one hit per document — `a.md` with its best block (the H1) and `more: 3` (the three paragraphs), then the other two documents in their best blocks' order. `b.md` has no H1 (`_title` null) and `layer: canon` (present, as typed); `c.md` has neither a layer (absent) nor a match beyond one block (`more: 0`); `d.md` does not match.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-12-16T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "# Harbor log\n\nThe harbor was quiet at dawn.\n\nBoats left the harbor before noon.\n\nBy evening the harbor filled again.\n"
+              },
+              {
+                "path": "b.md",
+                "source": "---\nlayer: canon\n---\n\nTides set the harbor schedule.\n"
+              },
+              {
+                "path": "c.md",
+                "source": "# Ships\n\nA ship needs a harbor to winter in.\n\nSails are mended in spring.\n"
+              },
+              {
+                "path": "d.md",
+                "source": "# Mountains\n\nNo water here at all.\n"
+              }
+            ]
+          }
+        },
+        {
+          "resolve": {
+            "query": "harbor",
+            "limit": 3
+          }
+        },
+        {
+          "resolve_docs": {
+            "query": "harbor",
+            "limit": 3
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 4
+              }
+            },
+            {
+              "path": "b.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 1
+              }
+            },
+            {
+              "path": "c.md",
+              "echo": false,
+              "doc": "d_2",
+              "commit": "c_2",
+              "rev": "r_2",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 3
+              }
+            },
+            {
+              "path": "d.md",
+              "echo": false,
+              "doc": "d_3",
+              "commit": "c_3",
+              "rev": "r_3",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            }
+          ],
+          {
+            "hits": [
+              {
+                "_id": "b_0",
+                "locator": "a.md#heading[0]",
+                "preview": "Harbor log",
+                "evidence": {
+                  "rrf": 0.01639344262295082,
+                  "boosts": {
+                    "title": 1.25,
+                    "heading": 1.15
+                  },
+                  "fts_rank": 1
+                }
+              },
+              {
+                "_id": "b_1",
+                "locator": "a.md#paragraph[1]",
+                "preview": "The harbor was quiet at dawn.",
+                "evidence": {
+                  "rrf": 0.015873015873015872,
+                  "boosts": {
+                    "title": 1.25,
+                    "heading": 1.15
+                  },
+                  "fts_rank": 3
+                }
+              },
+              {
+                "_id": "b_2",
+                "locator": "a.md#paragraph[2]",
+                "preview": "Boats left the harbor before noon.",
+                "evidence": {
+                  "rrf": 0.015625,
+                  "boosts": {
+                    "title": 1.25,
+                    "heading": 1.15
+                  },
+                  "fts_rank": 4
+                }
+              }
+            ]
+          },
+          {
+            "hits": [
+              {
+                "_id": "d_0",
+                "_path": "a.md",
+                "_title": "Harbor log",
+                "best": {
+                  "_id": "b_0",
+                  "locator": "a.md#heading[0]",
+                  "preview": "Harbor log",
+                  "evidence": {
+                    "rrf": 0.01639344262295082,
+                    "boosts": {
+                      "title": 1.25,
+                      "heading": 1.15
+                    },
+                    "fts_rank": 1
+                  }
+                },
+                "more": 3
+              },
+              {
+                "_id": "d_1",
+                "_path": "b.md",
+                "_title": null,
+                "layer": "canon",
+                "best": {
+                  "_id": "b_4",
+                  "locator": "b.md#paragraph[0]",
+                  "preview": "Tides set the harbor schedule.",
+                  "evidence": {
+                    "rrf": 0.016129032258064516,
+                    "boosts": {
+                      "layer": 1.3
+                    },
+                    "fts_rank": 2
+                  }
+                },
+                "more": 0
+              },
+              {
+                "_id": "d_2",
+                "_path": "c.md",
+                "_title": "Ships",
+                "best": {
+                  "_id": "b_6",
+                  "locator": "c.md#paragraph[1]",
+                  "preview": "A ship needs a harbor to winter in.",
+                  "evidence": {
+                    "rrf": 0.015151515151515152,
+                    "boosts": {},
+                    "fts_rank": 6
+                  }
+                },
+                "more": 0
+              }
+            ]
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "6748847814eaa77d92027de89f17ac9c7e09152ca9c8c02d4b1df16610cf46ca",
+            "ctx": "Harbor log · a.md · Harbor log · heading"
+          },
+          {
+            "block_id": "b_5",
+            "content_hash": "2c8cbe5bc910d281101c8d0e730d5b09e8c8e54c24764929a2a6aed42e42989f",
+            "ctx": "Ships · c.md · Ships · heading"
+          },
+          {
+            "block_id": "b_8",
+            "content_hash": "586415f713f75d859b9175d8d3f96e23340fe60f112dba2affad20736944ab84",
+            "ctx": "Mountains · d.md · Mountains · heading"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_0",
+            "header": "Harbor log · a.md",
+            "input_hash": "79fa3371a977e531fd3c7285a0af76d503dfda4cb4c53f3e4991eb99af9ec14b",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "6748847814eaa77d92027de89f17ac9c7e09152ca9c8c02d4b1df16610cf46ca",
+                "tokens": 3
+              }
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "header": "b.md · b.md · layer: canon",
+            "input_hash": "3b5355205e2917fec594aa8829d353c6bd334129ced751c9ad58ee5d4589cbab",
+            "method_if_embedded": "whole",
+            "blocks": []
+          },
+          {
+            "doc_id": "d_2",
+            "header": "Ships · c.md",
+            "input_hash": "ce58478073fbba6e24626d36743dab3b751001bfcfa8ccaf310af0d60f3979fd",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "2c8cbe5bc910d281101c8d0e730d5b09e8c8e54c24764929a2a6aed42e42989f",
+                "tokens": 2
+              }
+            ]
+          },
+          {
+            "doc_id": "d_3",
+            "header": "Mountains · d.md",
+            "input_hash": "549ae12522f26ef884b308d0737abdb17c128cbd40d5359392187ee0bd2c62e8",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "586415f713f75d859b9175d8d3f96e23340fe60f112dba2affad20736944ab84",
+                "tokens": 2
+              }
+            ]
+          }
+        ],
+        "embeddings": [],
+        "doc_embeddings": []
+      }
+    },
+    {
+      "name": "resolve-docs-best-passage-not-sum",
+      "notes": "§4 `resolve_docs`: a document's score is its best passage's score, not a sum — `one.md`'s heading equals the query (`exact` ×2.0) and outranks `many.md`, whose four matching paragraphs each score lower; `many.md` reports `more: 3`.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-12-16T10:00:00.000Z",
+            "items": [
+              {
+                "path": "many.md",
+                "source": "# Notes\n\nTide tables are printed weekly.\n\nThe tide table hangs by the door.\n\nAsk the keeper for the tide table.\n\nOld tide tables are kept in the loft.\n"
+              },
+              {
+                "path": "one.md",
+                "source": "# Tide table\n\nSee the keeper.\n"
+              }
+            ]
+          }
+        },
+        {
+          "resolve_docs": {
+            "query": "tide table"
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "many.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 5
+              }
+            },
+            {
+              "path": "one.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            }
+          ],
+          {
+            "hits": [
+              {
+                "_id": "d_1",
+                "_path": "one.md",
+                "_title": "Tide table",
+                "best": {
+                  "_id": "b_5",
+                  "locator": "one.md#heading[0]",
+                  "preview": "Tide table",
+                  "evidence": {
+                    "rrf": 0.01639344262295082,
+                    "boosts": {
+                      "title": 1.25,
+                      "heading": 1.15,
+                      "exact": 2
+                    },
+                    "fts_rank": 1
+                  }
+                },
+                "more": 0
+              },
+              {
+                "_id": "d_0",
+                "_path": "many.md",
+                "_title": "Notes",
+                "best": {
+                  "_id": "b_1",
+                  "locator": "many.md#paragraph[1]",
+                  "preview": "Tide tables are printed weekly.",
+                  "evidence": {
+                    "rrf": 0.016129032258064516,
+                    "boosts": {},
+                    "fts_rank": 2
+                  }
+                },
+                "more": 3
+              }
+            ]
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "360aa5ebfa18efd19f60eb2432c11d53e21586ff3a392ca246980970de15f0c4",
+            "ctx": "Notes · many.md · Notes · heading"
+          },
+          {
+            "block_id": "b_5",
+            "content_hash": "9f9560378cf1bd5e0770d423834cbd619b50e631a62575c15099725f8632966f",
+            "ctx": "Tide table · one.md · Tide table · heading"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_0",
+            "header": "Notes · many.md",
+            "input_hash": "fe1c9badef552b99dce99825817db4b2b79b2e75ae488509aeafc43c8db2d783",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "360aa5ebfa18efd19f60eb2432c11d53e21586ff3a392ca246980970de15f0c4",
+                "tokens": 2
+              }
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "header": "Tide table · one.md",
+            "input_hash": "4b44b018f8a49a104f9de590f6aae19a24f122f136bdbb1b0c9aa5afd28e5f2b",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "9f9560378cf1bd5e0770d423834cbd619b50e631a62575c15099725f8632966f",
+                "tokens": 3
+              }
+            ]
+          }
+        ],
+        "embeddings": [],
+        "doc_embeddings": []
+      }
+    },
+    {
+      "name": "resolve-docs-limit-counts-documents",
+      "notes": "§4 `resolve_docs`: `limit` counts documents — eleven matching documents give ten hits by default and two with `limit: 2` — and a query nothing matches gives no hits.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-12-16T10:00:00.000Z",
+            "items": [
+              {
+                "path": "n01.md",
+                "source": "# Note 1\n\nThe lantern is lit at dusk.\n"
+              },
+              {
+                "path": "n02.md",
+                "source": "# Note 2\n\nThe lantern is lit at dusk.\n"
+              },
+              {
+                "path": "n03.md",
+                "source": "# Note 3\n\nThe lantern is lit at dusk.\n\nThe lantern needs oil.\n"
+              },
+              {
+                "path": "n04.md",
+                "source": "# Note 4\n\nThe lantern is lit at dusk.\n"
+              },
+              {
+                "path": "n05.md",
+                "source": "# Note 5\n\nThe lantern is lit at dusk.\n"
+              },
+              {
+                "path": "n06.md",
+                "source": "# Note 6\n\nThe lantern is lit at dusk.\n\nThe lantern needs oil.\n"
+              },
+              {
+                "path": "n07.md",
+                "source": "# Note 7\n\nThe lantern is lit at dusk.\n"
+              },
+              {
+                "path": "n08.md",
+                "source": "# Note 8\n\nThe lantern is lit at dusk.\n"
+              },
+              {
+                "path": "n09.md",
+                "source": "# Note 9\n\nThe lantern is lit at dusk.\n\nThe lantern needs oil.\n"
+              },
+              {
+                "path": "n10.md",
+                "source": "# Note 10\n\nThe lantern is lit at dusk.\n"
+              },
+              {
+                "path": "n11.md",
+                "source": "# Note 11\n\nThe lantern is lit at dusk.\n"
+              }
+            ]
+          }
+        },
+        {
+          "resolve_docs": {
+            "query": "lantern"
+          }
+        },
+        {
+          "resolve_docs": {
+            "query": "lantern",
+            "limit": 2
+          }
+        },
+        {
+          "resolve_docs": {
+            "query": "submarine"
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "n01.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "n02.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "n03.md",
+              "echo": false,
+              "doc": "d_2",
+              "commit": "c_2",
+              "rev": "r_2",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 3
+              }
+            },
+            {
+              "path": "n04.md",
+              "echo": false,
+              "doc": "d_3",
+              "commit": "c_3",
+              "rev": "r_3",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "n05.md",
+              "echo": false,
+              "doc": "d_4",
+              "commit": "c_4",
+              "rev": "r_4",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "n06.md",
+              "echo": false,
+              "doc": "d_5",
+              "commit": "c_5",
+              "rev": "r_5",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 3
+              }
+            },
+            {
+              "path": "n07.md",
+              "echo": false,
+              "doc": "d_6",
+              "commit": "c_6",
+              "rev": "r_6",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "n08.md",
+              "echo": false,
+              "doc": "d_7",
+              "commit": "c_7",
+              "rev": "r_7",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "n09.md",
+              "echo": false,
+              "doc": "d_8",
+              "commit": "c_8",
+              "rev": "r_8",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 3
+              }
+            },
+            {
+              "path": "n10.md",
+              "echo": false,
+              "doc": "d_9",
+              "commit": "c_9",
+              "rev": "r_9",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            },
+            {
+              "path": "n11.md",
+              "echo": false,
+              "doc": "d_10",
+              "commit": "c_10",
+              "rev": "r_10",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            }
+          ],
+          {
+            "hits": [
+              {
+                "_id": "d_2",
+                "_path": "n03.md",
+                "_title": "Note 3",
+                "best": {
+                  "_id": "b_6",
+                  "locator": "n03.md#paragraph[2]",
+                  "preview": "The lantern needs oil.",
+                  "evidence": {
+                    "rrf": 0.01639344262295082,
+                    "boosts": {},
+                    "fts_rank": 1
+                  }
+                },
+                "more": 1
+              },
+              {
+                "_id": "d_5",
+                "_path": "n06.md",
+                "_title": "Note 6",
+                "best": {
+                  "_id": "b_13",
+                  "locator": "n06.md#paragraph[2]",
+                  "preview": "The lantern needs oil.",
+                  "evidence": {
+                    "rrf": 0.016129032258064516,
+                    "boosts": {},
+                    "fts_rank": 2
+                  }
+                },
+                "more": 1
+              },
+              {
+                "_id": "d_8",
+                "_path": "n09.md",
+                "_title": "Note 9",
+                "best": {
+                  "_id": "b_20",
+                  "locator": "n09.md#paragraph[2]",
+                  "preview": "The lantern needs oil.",
+                  "evidence": {
+                    "rrf": 0.015873015873015872,
+                    "boosts": {},
+                    "fts_rank": 3
+                  }
+                },
+                "more": 1
+              },
+              {
+                "_id": "d_0",
+                "_path": "n01.md",
+                "_title": "Note 1",
+                "best": {
+                  "_id": "b_1",
+                  "locator": "n01.md#paragraph[1]",
+                  "preview": "The lantern is lit at dusk.",
+                  "evidence": {
+                    "rrf": 0.015625,
+                    "boosts": {},
+                    "fts_rank": 4
+                  }
+                },
+                "more": 0
+              },
+              {
+                "_id": "d_1",
+                "_path": "n02.md",
+                "_title": "Note 2",
+                "best": {
+                  "_id": "b_3",
+                  "locator": "n02.md#paragraph[1]",
+                  "preview": "The lantern is lit at dusk.",
+                  "evidence": {
+                    "rrf": 0.015384615384615385,
+                    "boosts": {},
+                    "fts_rank": 5
+                  }
+                },
+                "more": 0
+              },
+              {
+                "_id": "d_3",
+                "_path": "n04.md",
+                "_title": "Note 4",
+                "best": {
+                  "_id": "b_8",
+                  "locator": "n04.md#paragraph[1]",
+                  "preview": "The lantern is lit at dusk.",
+                  "evidence": {
+                    "rrf": 0.014925373134328358,
+                    "boosts": {},
+                    "fts_rank": 7
+                  }
+                },
+                "more": 0
+              },
+              {
+                "_id": "d_4",
+                "_path": "n05.md",
+                "_title": "Note 5",
+                "best": {
+                  "_id": "b_10",
+                  "locator": "n05.md#paragraph[1]",
+                  "preview": "The lantern is lit at dusk.",
+                  "evidence": {
+                    "rrf": 0.014705882352941176,
+                    "boosts": {},
+                    "fts_rank": 8
+                  }
+                },
+                "more": 0
+              },
+              {
+                "_id": "d_6",
+                "_path": "n07.md",
+                "_title": "Note 7",
+                "best": {
+                  "_id": "b_15",
+                  "locator": "n07.md#paragraph[1]",
+                  "preview": "The lantern is lit at dusk.",
+                  "evidence": {
+                    "rrf": 0.014285714285714285,
+                    "boosts": {},
+                    "fts_rank": 10
+                  }
+                },
+                "more": 0
+              },
+              {
+                "_id": "d_7",
+                "_path": "n08.md",
+                "_title": "Note 8",
+                "best": {
+                  "_id": "b_17",
+                  "locator": "n08.md#paragraph[1]",
+                  "preview": "The lantern is lit at dusk.",
+                  "evidence": {
+                    "rrf": 0.014084507042253521,
+                    "boosts": {},
+                    "fts_rank": 11
+                  }
+                },
+                "more": 0
+              },
+              {
+                "_id": "d_9",
+                "_path": "n10.md",
+                "_title": "Note 10",
+                "best": {
+                  "_id": "b_22",
+                  "locator": "n10.md#paragraph[1]",
+                  "preview": "The lantern is lit at dusk.",
+                  "evidence": {
+                    "rrf": 0.0136986301369863,
+                    "boosts": {},
+                    "fts_rank": 13
+                  }
+                },
+                "more": 0
+              }
+            ]
+          },
+          {
+            "hits": [
+              {
+                "_id": "d_2",
+                "_path": "n03.md",
+                "_title": "Note 3",
+                "best": {
+                  "_id": "b_6",
+                  "locator": "n03.md#paragraph[2]",
+                  "preview": "The lantern needs oil.",
+                  "evidence": {
+                    "rrf": 0.01639344262295082,
+                    "boosts": {},
+                    "fts_rank": 1
+                  }
+                },
+                "more": 1
+              },
+              {
+                "_id": "d_5",
+                "_path": "n06.md",
+                "_title": "Note 6",
+                "best": {
+                  "_id": "b_13",
+                  "locator": "n06.md#paragraph[2]",
+                  "preview": "The lantern needs oil.",
+                  "evidence": {
+                    "rrf": 0.016129032258064516,
+                    "boosts": {},
+                    "fts_rank": 2
+                  }
+                },
+                "more": 1
+              }
+            ]
+          },
+          {
+            "hits": []
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "e6991ceb5b34f45804620706b3d53637e886719b5cc278270f6cffc3a5551fef",
+            "ctx": "Note 1 · n01.md · Note 1 · heading"
+          },
+          {
+            "block_id": "b_2",
+            "content_hash": "72de39840ac244c303df8d08e2fe5167db9124ccfc0dc7b10cc167b614b8eb6c",
+            "ctx": "Note 2 · n02.md · Note 2 · heading"
+          },
+          {
+            "block_id": "b_4",
+            "content_hash": "747cd05abe6471eaaab541c5a8c5b2a7ed51e50b70b64174b3fb49e8a1ea9872",
+            "ctx": "Note 3 · n03.md · Note 3 · heading"
+          },
+          {
+            "block_id": "b_7",
+            "content_hash": "71282fc1321a4a6a52391f6ca12667f4851a5c8c4a31db7897ea794b49dc63b5",
+            "ctx": "Note 4 · n04.md · Note 4 · heading"
+          },
+          {
+            "block_id": "b_9",
+            "content_hash": "4a8d7320a16ef718feb55c564629c1b330c021368e423e682f1445f718dacdb3",
+            "ctx": "Note 5 · n05.md · Note 5 · heading"
+          },
+          {
+            "block_id": "b_11",
+            "content_hash": "7c9e88eaa61f913db599a2dab643a445c702f83ac800f1fc4ab43c6b957531bf",
+            "ctx": "Note 6 · n06.md · Note 6 · heading"
+          },
+          {
+            "block_id": "b_14",
+            "content_hash": "1553be1a89fd66171f32e5cd5cbbfc8e7cda5e352e6a29354594ab9fccbdf0f0",
+            "ctx": "Note 7 · n07.md · Note 7 · heading"
+          },
+          {
+            "block_id": "b_16",
+            "content_hash": "921d040683ae355c295eeeb21964fe8dd4fc15d25a6ec5cb5633954e52bdd665",
+            "ctx": "Note 8 · n08.md · Note 8 · heading"
+          },
+          {
+            "block_id": "b_18",
+            "content_hash": "509f924dfd788d5bbb4e9736ee6ea1eb930efd2474743dfe75ad325defea8562",
+            "ctx": "Note 9 · n09.md · Note 9 · heading"
+          },
+          {
+            "block_id": "b_21",
+            "content_hash": "3c6d8c54ef152ed26f6c2dd1fa16e2b9dccc79192f8efb780b3a77f5a44dd77a",
+            "ctx": "Note 10 · n10.md · Note 10 · heading"
+          },
+          {
+            "block_id": "b_23",
+            "content_hash": "bf0b31d71b2884086970743c8a424c730aabade06ffe72e08d962863022cb64a",
+            "ctx": "Note 11 · n11.md · Note 11 · heading"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_0",
+            "header": "Note 1 · n01.md",
+            "input_hash": "5deeda631f7c60f3a9298f5ee7aeb2dc3e6b3ceebb5cec25c6eb18bb031acec5",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "e6991ceb5b34f45804620706b3d53637e886719b5cc278270f6cffc3a5551fef",
+                "tokens": 3
+              }
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "header": "Note 2 · n02.md",
+            "input_hash": "f71d65f90fe0defe868cd3493e48bcd3877a2d6b6bd137f87560ee5b57145f4a",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "72de39840ac244c303df8d08e2fe5167db9124ccfc0dc7b10cc167b614b8eb6c",
+                "tokens": 3
+              }
+            ]
+          },
+          {
+            "doc_id": "d_2",
+            "header": "Note 3 · n03.md",
+            "input_hash": "b7485db92f1943b1a2dd8d94c10c90094e8db0d51d0c8f7cfc62e22745e6712a",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "747cd05abe6471eaaab541c5a8c5b2a7ed51e50b70b64174b3fb49e8a1ea9872",
+                "tokens": 3
+              }
+            ]
+          },
+          {
+            "doc_id": "d_3",
+            "header": "Note 4 · n04.md",
+            "input_hash": "71bbac5160daa3c1482952a21f743f1a0c0c9e39d7e2366d8b04b6a134cf84d8",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "71282fc1321a4a6a52391f6ca12667f4851a5c8c4a31db7897ea794b49dc63b5",
+                "tokens": 3
+              }
+            ]
+          },
+          {
+            "doc_id": "d_4",
+            "header": "Note 5 · n05.md",
+            "input_hash": "6b9f42c9a829bff17f129c7eaa753b9b71ba0e74485c721566e5ddf4b4f24eb2",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "4a8d7320a16ef718feb55c564629c1b330c021368e423e682f1445f718dacdb3",
+                "tokens": 3
+              }
+            ]
+          },
+          {
+            "doc_id": "d_5",
+            "header": "Note 6 · n06.md",
+            "input_hash": "f559d48cebd20424149a5f26eb64098fbdd0009b988b4468b78f6c219bc91f69",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "7c9e88eaa61f913db599a2dab643a445c702f83ac800f1fc4ab43c6b957531bf",
+                "tokens": 3
+              }
+            ]
+          },
+          {
+            "doc_id": "d_6",
+            "header": "Note 7 · n07.md",
+            "input_hash": "fb016875b7d1ded015916742f94a1205b8b7017c207805c8b70785b1597f2073",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "1553be1a89fd66171f32e5cd5cbbfc8e7cda5e352e6a29354594ab9fccbdf0f0",
+                "tokens": 3
+              }
+            ]
+          },
+          {
+            "doc_id": "d_7",
+            "header": "Note 8 · n08.md",
+            "input_hash": "941148a341b249685863bc473b5be394c5f0b4d0afca1fc56147e45c26b04aa3",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "921d040683ae355c295eeeb21964fe8dd4fc15d25a6ec5cb5633954e52bdd665",
+                "tokens": 3
+              }
+            ]
+          },
+          {
+            "doc_id": "d_8",
+            "header": "Note 9 · n09.md",
+            "input_hash": "93f058aede9c375561add858f1fbc0a840e04d425e923b1504501096784bafb1",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "509f924dfd788d5bbb4e9736ee6ea1eb930efd2474743dfe75ad325defea8562",
+                "tokens": 3
+              }
+            ]
+          },
+          {
+            "doc_id": "d_9",
+            "header": "Note 10 · n10.md",
+            "input_hash": "ecb68cd2b930abe5290e4eb5b105344b8199b683fe06deb9eccd60770c486dfe",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "3c6d8c54ef152ed26f6c2dd1fa16e2b9dccc79192f8efb780b3a77f5a44dd77a",
+                "tokens": 3
+              }
+            ]
+          },
+          {
+            "doc_id": "d_10",
+            "header": "Note 11 · n11.md",
+            "input_hash": "5d6849035e420bea8da2d682094ab07d42821dad758807bb5e406281f0ed46b0",
+            "method_if_embedded": "whole",
+            "blocks": [
+              {
+                "content_hash": "bf0b31d71b2884086970743c8a424c730aabade06ffe72e08d962863022cb64a",
+                "tokens": 3
+              }
+            ]
+          }
+        ],
+        "embeddings": [],
+        "doc_embeddings": []
+      }
+    },
+    {
+      "name": "resolve-docs-with-vector",
+      "notes": "§4 `resolve_docs` with a query vector: the grouping runs over the whole hybrid candidate set — every block with a vector of its own is a vector candidate, so `more` counts the document's blocks the vector leg found as well as the FTS matches, and a document no word of the query matches (`b.md`) is still a hit through the vector leg.",
+      "steps": [
+        {
+          "observe": {
+            "ts": "2026-12-16T10:00:00.000Z",
+            "items": [
+              {
+                "path": "a.md",
+                "source": "# Harbor\n\nalpha bravo charlie harbor echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray\n\nlorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua ut enim ad minim veniam\n"
+              },
+              {
+                "path": "b.md",
+                "source": "kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu one two three four five six seven eight\n\nlorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua ut enim ad minim veniam again\n"
+              }
+            ]
+          }
+        },
+        {
+          "drain": true
+        },
+        {
+          "resolve_docs": {
+            "query": "harbor",
+            "semantic": "harbor"
+          }
+        },
+        {
+          "resolve_docs": {
+            "query": "harbor",
+            "semantic": "harbor",
+            "limit": 1
+          }
+        }
+      ],
+      "expect": {
+        "steps": [
+          [
+            {
+              "path": "a.md",
+              "echo": false,
+              "doc": "d_0",
+              "commit": "c_0",
+              "rev": "r_0",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 3
+              }
+            },
+            {
+              "path": "b.md",
+              "echo": false,
+              "doc": "d_1",
+              "commit": "c_1",
+              "rev": "r_1",
+              "converged": true,
+              "conflicted": false,
+              "dispositions": {
+                "inserted": 2
+              }
+            }
+          ],
+          {
+            "embedded": 5,
+            "cached": 0,
+            "doc_embedded": 0,
+            "doc_cached": 0,
+            "doc_pooled": 2
+          },
+          {
+            "hits": [
+              {
+                "_id": "d_0",
+                "_path": "a.md",
+                "_title": "Harbor",
+                "best": {
+                  "_id": "b_0",
+                  "locator": "a.md#heading[0]",
+                  "preview": "Harbor",
+                  "evidence": {
+                    "rrf": 0.03252247488101534,
+                    "boosts": {
+                      "title": 1.25,
+                      "heading": 1.15,
+                      "exact": 2
+                    },
+                    "fts_rank": 1,
+                    "vector_rank": 2,
+                    "cosine": 0.440810845868332
+                  }
+                },
+                "more": 2
+              },
+              {
+                "_id": "d_1",
+                "_path": "b.md",
+                "_title": null,
+                "best": {
+                  "_id": "b_4",
+                  "locator": "b.md#paragraph[1]",
+                  "preview": "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor…",
+                  "evidence": {
+                    "rrf": 0.01639344262295082,
+                    "boosts": {},
+                    "vector_rank": 1,
+                    "cosine": 0.5942368465274984
+                  }
+                },
+                "more": 1
+              }
+            ]
+          },
+          {
+            "hits": [
+              {
+                "_id": "d_0",
+                "_path": "a.md",
+                "_title": "Harbor",
+                "best": {
+                  "_id": "b_0",
+                  "locator": "a.md#heading[0]",
+                  "preview": "Harbor",
+                  "evidence": {
+                    "rrf": 0.03252247488101534,
+                    "boosts": {
+                      "title": 1.25,
+                      "heading": 1.15,
+                      "exact": 2
+                    },
+                    "fts_rank": 1,
+                    "vector_rank": 2,
+                    "cosine": 0.440810845868332
+                  }
+                },
+                "more": 2
+              }
+            ]
+          }
+        ],
+        "embed_tasks": [
+          {
+            "block_id": "b_0",
+            "content_hash": "631c79fdd36c2e799bb174b8272aa8a79dfbb3127d5188ced70ce6b0586a8f37",
+            "ctx": "Harbor · a.md · Harbor · heading"
+          },
+          {
+            "block_id": "b_1",
+            "content_hash": "f927d759606396c25f7483d8c4410434e03f694675c14c47998d21d58ed2c70d",
+            "ctx": "Harbor · a.md · Harbor · paragraph"
+          },
+          {
+            "block_id": "b_2",
+            "content_hash": "01a3724b5f46f66502b3bb07681cbb4494d4087a515c517dfcd170aebcc77f42",
+            "ctx": "Harbor · a.md · Harbor · paragraph"
+          },
+          {
+            "block_id": "b_3",
+            "content_hash": "aaaade2751014d19f7a6972260620574d1ac299afd3983324157096116365dfe",
+            "ctx": "b.md · b.md ·  · paragraph"
+          },
+          {
+            "block_id": "b_4",
+            "content_hash": "40483042cf1a5d970d737f51565cf5758590b6aa6d9c538692ffb91150d74e91",
+            "ctx": "b.md · b.md ·  · paragraph"
+          }
+        ],
+        "doc_tasks": [
+          {
+            "doc_id": "d_0",
+            "header": "Harbor · a.md",
+            "input_hash": "d18560a8b556c5ba9bc2de6aeb0e8a372ebd200c0fc372ba2c12225f5308c667",
+            "method_if_embedded": "pooled",
+            "blocks": [
+              {
+                "content_hash": "631c79fdd36c2e799bb174b8272aa8a79dfbb3127d5188ced70ce6b0586a8f37",
+                "tokens": 2
+              },
+              {
+                "content_hash": "f927d759606396c25f7483d8c4410434e03f694675c14c47998d21d58ed2c70d",
+                "tokens": 32
+              },
+              {
+                "content_hash": "01a3724b5f46f66502b3bb07681cbb4494d4087a515c517dfcd170aebcc77f42",
+                "tokens": 32
+              }
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "header": "b.md · b.md",
+            "input_hash": "4a2b2a1e69a9f55e2f5e1c67ed16ad9b63709315bd1ba42855e4126686e71466",
+            "method_if_embedded": "pooled",
+            "blocks": [
+              {
+                "content_hash": "aaaade2751014d19f7a6972260620574d1ac299afd3983324157096116365dfe",
+                "tokens": 32
+              },
+              {
+                "content_hash": "40483042cf1a5d970d737f51565cf5758590b6aa6d9c538692ffb91150d74e91",
+                "tokens": 33
+              }
+            ]
+          }
+        ],
+        "embeddings": [
+          {
+            "content_hash": "01a3724b5f46f66502b3bb07681cbb4494d4087a515c517dfcd170aebcc77f42",
+            "ctx_hash": "fd3d3f1abbb0a3b920f24c3ae269f7291334a1fb5539d411bf10be7085750247",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.038593437522649765,
+              0.2462228238582611,
+              0.34245091676712036,
+              -0.31397557258605957,
+              0.2258451133966446,
+              0.4502829611301422,
+              0.4864628314971924,
+              0.4812740683555603
+            ]
+          },
+          {
+            "content_hash": "40483042cf1a5d970d737f51565cf5758590b6aa6d9c538692ffb91150d74e91",
+            "ctx_hash": "1a8f4fb2d6ee5694612a3799d2f375b2215c375ddc248a80f6fb8923475cfb8f",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.2989412248134613,
+              -0.1720050573348999,
+              0.5202844142913818,
+              -0.48517993092536926,
+              0.2477622926235199,
+              0.038518138229846954,
+              -0.5566160678863525,
+              0.04755784571170807
+            ]
+          },
+          {
+            "content_hash": "631c79fdd36c2e799bb174b8272aa8a79dfbb3127d5188ced70ce6b0586a8f37",
+            "ctx_hash": "d51b94bad10e5f4b152070060e6c18a2d15c1708c4430ca65eaec233e70519f3",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.17451205849647522,
+              0.39880284667015076,
+              0.007236126810312271,
+              0.16126364469528198,
+              0.5862233638763428,
+              0.5054895877838135,
+              -0.3055199384689331,
+              0.30318886041641235
+            ]
+          },
+          {
+            "content_hash": "aaaade2751014d19f7a6972260620574d1ac299afd3983324157096116365dfe",
+            "ctx_hash": "1a8f4fb2d6ee5694612a3799d2f375b2215c375ddc248a80f6fb8923475cfb8f",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              -0.28735822439193726,
+              -0.06368298083543777,
+              0.3288790285587311,
+              -0.1394391804933548,
+              -0.29515695571899414,
+              0.23825590312480927,
+              -0.5288224816322327,
+              0.6018540263175964
+            ]
+          },
+          {
+            "content_hash": "f927d759606396c25f7483d8c4410434e03f694675c14c47998d21d58ed2c70d",
+            "ctx_hash": "fd3d3f1abbb0a3b920f24c3ae269f7291334a1fb5539d411bf10be7085750247",
+            "model": "fixture-hash-8",
+            "dim": 8,
+            "vec": [
+              0.22104178369045258,
+              -0.4326758086681366,
+              -0.47714748978614807,
+              -0.34986698627471924,
+              -0.1564158797264099,
+              -0.40679895877838135,
+              0.2393571138381958,
+              -0.4081818163394928
+            ]
+          }
+        ],
+        "doc_embeddings": [
+          {
+            "doc_id": "d_0",
+            "model": "fixture-hash-8",
+            "input_hash": "d18560a8b556c5ba9bc2de6aeb0e8a372ebd200c0fc372ba2c12225f5308c667",
+            "method": "pooled",
+            "dim": 8,
+            "vec": [
+              0.24179111421108246,
+              -0.15702274441719055,
+              -0.1305001974105835,
+              -0.6355299353599548,
+              0.1031099185347557,
+              0.07298317551612854,
+              0.6870141625404358,
+              0.08947448432445526
+            ]
+          },
+          {
+            "doc_id": "d_1",
+            "model": "fixture-hash-8",
+            "input_hash": "4a2b2a1e69a9f55e2f5e1c67ed16ad9b63709315bd1ba42855e4126686e71466",
+            "method": "pooled",
+            "dim": 8,
+            "vec": [
+              0.012212847359478474,
+              -0.14069677889347076,
+              0.5051046013832092,
+              -0.37340882420539856,
+              -0.02314298413693905,
+              0.16224198043346405,
+              -0.6436694860458374,
+              0.3798973262310028
+            ]
+          }
+        ]
+      }
     }
   ]
 }

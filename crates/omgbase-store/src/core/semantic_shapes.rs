@@ -68,6 +68,23 @@ pub struct ResolveHit {
     pub evidence: Evidence,
 }
 
+/// One `resolve_docs` hit (§4, 3.2; `docs_resolve` on the wire): a document,
+/// its best block as a [`ResolveHit`], and how many other blocks of it are
+/// candidates.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ResolveDocHit {
+    /// The document id (`_id`).
+    pub id: String,
+    /// The document's path (`_path`, storage form).
+    pub path: String,
+    /// The computed `_title`; `None` when the document has none.
+    pub title: Option<String>,
+    /// The merged `layer` property as typed; `None` when absent (or null).
+    pub layer: Option<Json>,
+    pub best: ResolveHit,
+    pub more: usize,
+}
+
 /// One drain: the block pass, then the document pass (§2.6).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DrainStats {

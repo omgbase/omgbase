@@ -27,7 +27,7 @@ import type { InboundLink } from "./graph/inbound-links.js";
 import type { ObserveResult, ObserveDeleteResult } from "./sync/observe.js";
 import type { SweepResult } from "./sync/freshness.js";
 import type { TextSearchResult } from "./search/text.js";
-import type { ResolveHit } from "./search/resolve.js";
+import type { ResolveDocHit, ResolveHit } from "./search/resolve.js";
 import { referencePath, referenceKeyed } from "./core/paths.js";
 
 /** `spec/mutate` §4's kernel result (the library's `apply`; no tool returns it since 4.0): `revisions[]._path` and the dry-run `diffs` keys. */
@@ -86,6 +86,12 @@ export function surfaceResolveHits(hits: ResolveHit[]): ResolveHit[] {
     const i = h.locator.indexOf("#");
     return i < 0 ? h : { ...h, locator: referencePath(h.locator.slice(0, i)) + h.locator.slice(i) };
   });
+}
+
+/** `docs_resolve` hits (surface 6.19): `_path` rooted, the best block's
+ *  locator rooted as a `blocks_resolve` hit's is. */
+export function surfaceResolveDocHits(hits: ResolveDocHit[]): ResolveDocHit[] {
+  return hits.map((h) => ({ ...h, _path: referencePath(h._path), best: surfaceResolveHits([h.best])[0]! }));
 }
 
 /** `links_retarget` / `links_repair` hits (`_path` is the block's document). */

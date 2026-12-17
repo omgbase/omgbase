@@ -17,7 +17,7 @@ use serde_json::Value as Json;
 
 use crate::Store;
 use crate::core::properties;
-use crate::core::semantic_shapes::{HybridHit, ResolveHit};
+use crate::core::semantic_shapes::{HybridHit, ResolveDocHit, ResolveHit};
 use crate::error::Result;
 
 /// §1.3 / §4: the default `limit`.
@@ -199,29 +199,68 @@ pub fn resolve(
         None,
         limit.unwrap_or(RESOLVE_DEFAULT_LIMIT),
     )?;
+    hits.into_iter().map(|h| resolve_hit(conn, h)).collect()
+}
+
+/// A hybrid hit reshaped to `{ _id, locator, preview, evidence }` (§4).
+fn resolve_hit(conn: &Connection, h: HybridHit) -> Result<ResolveHit> {
     let mut row = conn.prepare_cached(
         "SELECT d.path, b.ordinal, b.type, b.text FROM blocks b JOIN docs d ON d.doc_id = b.doc_id
          WHERE b.block_id = ?1",
     )?;
-    let mut out = Vec::with_capacity(hits.len());
-    for h in hits {
-        let r: Option<(String, i64, String, String)> = row
-            .query_row(params![h.block_id], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
-            })
-            .optional()?;
-        let (loc, prev) = match r {
-            Some((path, ordinal, ty, text)) => (
-                locator(&path, &ty, ordinal),
-                preview(&text, omgbase_search::PREVIEW_WORDS),
-            ),
-            None => (h.block_id.clone(), String::new()),
+    let r: Option<(String, i64, String, String)> = row
+        .query_row(params![h.block_id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })
+        .optional()?;
+    let (loc, prev) = match r {
+        Some((path, ordinal, ty, text)) => (
+            locator(&path, &ty, ordinal),
+            preview(&text, omgbase_search::PREVIEW_WORDS),
+        ),
+        None => (h.block_id.clone(), String::new()),
+    };
+    Ok(ResolveHit {
+        id: h.block_id,
+        locator: loc,
+        preview: prev,
+        evidence: h.evidence,
+    })
+}
+
+/// §4 `resolve_docs` (3.2): [`fuse_and_boost`] over `query` and the vector
+/// ranking handed in, over the whole candidate set (no limit on the hybrid
+/// pass), grouped by document — a document's best block is its first hit,
+/// `more` its other hits — the first `limit` documents (default 10), each
+/// with its computed `_title` and merged `layer`.
+pub fn resolve_docs(
+    conn: &Connection,
+    repo_id: &str,
+    query: &str,
+    vectors: &VectorRanking,
+    limit: Option<usize>,
+) -> Result<Vec<ResolveDocHit>> {
+    let hits = fuse_and_boost(conn, repo_id, Some(query), vectors, None, usize::MAX)?;
+    let limit = limit.unwrap_or(RESOLVE_DEFAULT_LIMIT);
+    let mut out = Vec::new();
+    for (best, more) in omgbase_search::group_by_document(&hits, |h| &h.doc_id)
+        .into_iter()
+        .take(limit)
+    {
+        let h = hits[best].clone();
+        let props = omgbase_properties::merged(&properties::read_doc_properties(conn, &h.doc_id)?);
+        let title = match props.get("_title") {
+            Some(Json::String(t)) => Some(t.clone()),
+            _ => None,
         };
-        out.push(ResolveHit {
-            id: h.block_id,
-            locator: loc,
-            preview: prev,
-            evidence: h.evidence,
+        let layer = props.get("layer").filter(|v| !v.is_null()).cloned();
+        out.push(ResolveDocHit {
+            id: h.doc_id.clone(),
+            path: h.path.clone(),
+            title,
+            layer,
+            best: resolve_hit(conn, h)?,
+            more,
         });
     }
     Ok(out)
@@ -249,5 +288,18 @@ impl Store {
         limit: Option<usize>,
     ) -> Result<Vec<ResolveHit>> {
         resolve(&self.conn, repo_id, query, &VectorRanking::default(), limit)
+    }
+
+    /// `spec/search` §4 `resolve_docs` (3.2), the FTS-only form
+    /// (`docs_resolve` with no provider; `find --docs --no-semantic`). The
+    /// form with a query vector is the semantic capability's
+    /// ([`SemanticProvider::resolve_docs`](crate::core::capabilities::SemanticProvider::resolve_docs)).
+    pub fn resolve_docs(
+        &self,
+        repo_id: &str,
+        query: &str,
+        limit: Option<usize>,
+    ) -> Result<Vec<ResolveDocHit>> {
+        resolve_docs(&self.conn, repo_id, query, &VectorRanking::default(), limit)
     }
 }

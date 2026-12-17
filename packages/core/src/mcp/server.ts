@@ -31,7 +31,7 @@ import {
 } from "../mutate/sugar.js";
 import { canonicalJson, fixTool } from "../mutate/canonical.js";
 import { linksStale, linksStaleSummary } from "../graph/link-health.js";
-import { resolve as resolveThing } from "../search/resolve.js";
+import { resolve as resolveThing, resolveDocs } from "../search/resolve.js";
 import { reposStatus, syncStatus, reposList } from "../sync/admin.js";
 import { changesSince, repoEpoch } from "../core/store/feed.js";
 import { observeFile, observeMany, observeDelete } from "../sync/observe.js";
@@ -42,7 +42,7 @@ import { storagePath, referencePath } from "../core/paths.js";
 import { isContainerBlock } from "../format/index.js";
 import {
   surfaceInboundLink, surfaceObserveResult, surfaceObserveDeleteResult,
-  surfaceTextSearch, surfaceResolveHits, surfaceRetargetHits, surfacePlan, surfaceReceipt,
+  surfaceTextSearch, surfaceResolveHits, surfaceResolveDocHits, surfaceRetargetHits, surfacePlan, surfaceReceipt,
 } from "../surface-paths.js";
 
 // MCP server (mcp-api). The full tool surface wired to the engine: read
@@ -134,7 +134,7 @@ export interface ServerContext {
   host?: HostInfo;
   /**
    * The catalog profile to serve (spec/surface §4 "Profiles", 4.3): `full`
-   * (the default — every tool) or `minimal` (the ten of `MINIMAL_TOOLS`). A
+   * (the default — every tool) or `minimal` (the eleven of `MINIMAL_TOOLS`). A
    * profile filters listing and calling, never semantics: a tool it keeps
    * behaves exactly as under `full`, and a `tools/call` on a tool it hides is
    * the JSON-RPC `-32602` error `unknown tool <name>`. Set by `omg mcp --tools`.
@@ -147,20 +147,21 @@ export type ToolsProfile = "full" | "minimal";
 export const TOOLS_PROFILES: readonly ToolsProfile[] = ["full", "minimal"];
 
 /**
- * The `minimal` profile (spec/surface §4 "Profiles", 4.3): the ten tools an
+ * The `minimal` profile (spec/surface §4 "Profiles", 4.3): the eleven tools an
  * agent works a knowledge base with — `query` for every read it covers,
  * `query_syntax` (the grammar the ladders point at), `docs_read` (whole
  * document, `include_ids` for ids/hashes/parents), `docs_tree` (orientation),
- * `blocks_resolve` (the one ranked hybrid lookup), `changes_since`
+ * `blocks_resolve` and `docs_resolve` (the ranked hybrid lookup, by block and
+ * by document — 6.19), `changes_since`
  * (re-orientation), `plan` / `execute` / `apply` (the one writer and its
  * preview) and `version` (which reports the profile). The same list as the Rust
  * catalog's `MINIMAL_TOOLS` (`crates/omgbase-surface/src/catalog.rs`).
  */
 export const MINIMAL_TOOLS: readonly string[] = [
-  "query", "query_syntax", "docs_read", "docs_tree", "blocks_resolve", "changes_since", "plan", "execute", "apply", "version",
+  "query", "query_syntax", "docs_read", "docs_tree", "blocks_resolve", "docs_resolve", "changes_since", "plan", "execute", "apply", "version",
 ];
 
-/** Each profile's membership test: `full` keeps every tool, `minimal` the ten of `MINIMAL_TOOLS`. */
+/** Each profile's membership test: `full` keeps every tool, `minimal` the eleven of `MINIMAL_TOOLS`. */
 export const PROFILES: Record<ToolsProfile, (tool: string) => boolean> = {
   full: () => true,
   minimal: (tool) => MINIMAL_TOOLS.includes(tool),
@@ -1055,6 +1056,34 @@ export function buildServer(ctx: ServerContext): McpServer {
   );
 
   tool(
+    "docs_resolve",
+    {
+      description: ladder(
+        "docs_resolve — \"which notes are about X\": one hit per document, its best passage first { _id, _path, _title, layer?, best: { _id, locator, preview, evidence }, more }.",
+        "{\"query\":\"calcination\"}   more = how many other blocks of that document matched",
+        "{\"query\":\"Emerald Tablet\",\"limit\":3}   check for an existing note before creating one; limit counts documents",
+        "For a block id use blocks_resolve. Grammar: query_syntax.",
+      ),
+      inputSchema: { query: z.string(), limit: z.number().int().optional(), ...REPO_ARG },
+    },
+    async (args) => {
+      try {
+        const { repoId } = repoScope(args.repo);
+        const input: Parameters<typeof resolveDocs>[1] = { repoId, query: args.query, ...(args.limit !== undefined ? { limit: args.limit } : {}) };
+        // The same hybrid leg as blocks_resolve (spec/search §4 `resolve_docs`).
+        if (ctx.embedQuery || ctx.semanticUnavailable) {
+          const gate = semanticGate(repoId);
+          if (gate) throw gate;
+          input.vector = await ctx.embedQuery!(args.query);
+        }
+        return ok(surfaceResolveDocHits(resolveDocs(store, input)));
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  tool(
     "apply",
     {
       description: ladder(
@@ -1879,7 +1908,7 @@ export function buildServer(ctx: ServerContext): McpServer {
       description: ladder(
         "version — Which engine and which versions you are talking to, and which tools profile it serves.",
         "{}   engine, version, components, specs, schema, mcp, runtime, commit, built and profile (\"full\" or \"minimal\")",
-        "Under the minimal profile ten tools are listed; calling an unlisted one is the JSON-RPC error unknown tool. Reads go through query (grammar: query_syntax).",
+        "Under the minimal profile eleven tools are listed; calling an unlisted one is the JSON-RPC error unknown tool. Reads go through query (grammar: query_syntax).",
       ),
       inputSchema: {},
     },

@@ -1,6 +1,6 @@
 // The claim the README makes — every feature works on `omg mcp --tools minimal`
 // — as a test: run each feature's data path against a scripted server that
-// lists exactly the ten minimal tools and refuses every other name, and assert
+// lists exactly the eleven minimal tools and refuses every other name, and assert
 // the tools it was asked for.
 import { describe, expect, it } from "vitest";
 import { OmgError } from "../src/lib/mcp-client.ts";
@@ -36,7 +36,7 @@ function minimalServer(): ScriptedCaller {
   });
 }
 
-describe("every feature over exactly the minimal ten", () => {
+describe("every feature over exactly the minimal eleven", () => {
   it("tree, document, links, console + syntax, history + time travel, deleted list, feed, writes", async () => {
     const s = minimalServer();
     await fetchLevel(s, "/", null);                                   // 1. the tree
@@ -56,7 +56,7 @@ describe("every feature over exactly the minimal ten", () => {
     const used = new Set(s.names());
     for (const name of used) expect(MINIMAL_TOOLS).toContain(name);
     expect([...used].sort()).toEqual(["changes_since", "docs_read", "docs_tree", "execute", "plan", "query", "query_syntax"]);
-    // `blocks_resolve`, `apply` and `version` are the three minimal tools the data paths do not need (version is the page's gate).
+    // `blocks_resolve`, `docs_resolve`, `apply` and `version` are the four minimal tools the data paths do not need (version is the page's gate).
   });
   it("the scripted server refuses what the real minimal server refuses", async () => {
     const s = minimalServer();

@@ -156,7 +156,8 @@ rendering) is **unpinned** here: it is the catalog of `spec/surface` §4 called
 from a client, and it needs a second process.
 
 **Profiles (cli 4.2).** The server may serve a catalog profile
-(`spec/surface` §4 "Profiles": `omg mcp --tools minimal` lists ten tools).
+(`spec/surface` §4 "Profiles": `omg mcp --tools minimal` lists eleven tools
+— ten through surface 6.18).
 The client lists the tools once per connection (`tools/list`, on connect);
 a sugar verb (`insert`, `update <block>`, `move`, `rm`, `done`, `append`,
 `split`, `merge`, `node set`, `new`, `mv`, `rm --doc`, `meta`, `update
@@ -893,6 +894,21 @@ none). `--ids` the `_id`s; `--json` the hit array (`[{ _id, locator, preview,
 evidence }]`, `spec/search` §4, 3.0 — `_id` the block row's, the rest roles);
 `--jsonl` one hit per line.
 No text → `usage: find requires <text>`.
+
+**`--docs` (5.8)** — `docs_resolve` (`spec/search` §4 `resolve_docs`,
+`spec/surface` 6.19): the same ranking, one hit per document, best passage
+first; `-n` counts documents; `--no-semantic` as above. Human: `<id>  <path>
+<preview>` per document — the document's `_id`, its `_path`, its best
+block's `preview` — then `  (+<more> more)` when other blocks of the
+document matched (`more > 0`); `-v` adds `    <best _id>  <best locator>
+<best evidence as JSON>` on **stderr** under each; none → stderr `  no
+matches`. `-1` prints the top document's `_id`; `--ids` the document
+`_id`s; `--json` the hit array (`[{ _id, _path, _title, layer?, best: { _id,
+locator, preview, evidence }, more }]`); `--jsonl` one hit per line. The
+shell captures the documents (ref = the document `_id`). Remotely the verb
+calls `docs_resolve` on the server. Exact bytes: `read::find-docs`,
+`find-docs-limit`, `find-docs-one`, `find-docs-ids`, `find-docs-json`,
+`find-docs-jsonl`, `find-docs-verbose`, `find-docs-none` (and `find-docs-blocks-contrast`, the same query without the flag).
 
 ### `gc`
 
@@ -2310,6 +2326,17 @@ was `b_314`).
   `nothing to do` for an empty `apply`, where the reference posts the call.
 
 ## 10. Decisions
+
+- 2026-12-16, cli 5.8 (surface 6.19, search 3.2): **`find --docs`** — the
+  `docs_resolve` tool as a verb flag (§6 `find`): one line per document,
+  `<id>  <path>  <best preview>` and `  (+<n> more)` when other blocks of it
+  matched, `-n` counting documents, `-1`/`--ids`/`--json`/`--jsonl` as
+  `find`'s with the document hits. A flag on `find` rather than a new verb:
+  the question is the same ("find the thing I mean") and the flags carry
+  over. `find`'s help gains the flag; `mcp --help`'s `--tools` line names
+  eleven tools. Fixtures: the `read::find-docs*` cases,
+  `invoke::help-card-find`, and the cases that print `mcp`'s help. Flag
+  added: a minor.
 
 - 2026-11-30, cli 5.7 (surface 6.9, graph 3.1): **`run <path>#<view>`** —
   a view a document declares, run by name and printed as `query` prints it

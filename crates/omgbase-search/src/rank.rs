@@ -376,6 +376,26 @@ pub fn sort_by_score<T>(hits: &mut [T], score: impl Fn(&T) -> f64, id: impl Fn(&
     });
 }
 
+/// §4 `resolve_docs` (3.2): group hits already in §4 step 5's order by
+/// document. Each group is `(best, more)` — the index of the document's
+/// first (best) hit and the number of its other hits — in the order the
+/// documents' best hits appear, so a document is scored by its best passage
+/// and ties keep the best block's tie rule.
+pub fn group_by_document<T>(hits: &[T], doc: impl Fn(&T) -> &str) -> Vec<(usize, usize)> {
+    let mut groups: Vec<(usize, usize)> = Vec::new();
+    let mut at: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for (i, h) in hits.iter().enumerate() {
+        match at.get(doc(h)) {
+            Some(&g) => groups[g].1 += 1,
+            None => {
+                at.insert(doc(h), groups.len());
+                groups.push((i, 0));
+            }
+        }
+    }
+    groups
+}
+
 /// §4 `resolve`: `path + "#" + type + "[" + ordinal + "]"`.
 #[must_use]
 pub fn locator(path: &str, block_type: &str, ordinal: i64) -> String {
@@ -398,6 +418,16 @@ pub fn preview(text: &str, words: usize) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn group_by_document_keeps_the_best_hit_and_counts_the_rest() {
+        let hits = ["d_1", "d_2", "d_1", "d_3", "d_1", "d_2"];
+        assert_eq!(
+            group_by_document(&hits, |h| h),
+            vec![(0, 2), (1, 1), (3, 0)]
+        );
+        assert!(group_by_document::<&str>(&[], |h| h).is_empty());
+    }
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| (*x).to_owned()).collect()

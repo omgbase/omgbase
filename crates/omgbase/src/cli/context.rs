@@ -531,7 +531,7 @@ impl Cli {
 
     /// Whether the remote engine lists `tool` (`tools/list`, asked once per
     /// connection and remembered): a server under the minimal profile
-    /// (`spec/surface` §4 "Profiles") lists ten tools, none of the sugar
+    /// (`spec/surface` §4 "Profiles") lists eleven tools, none of the sugar
     /// writers.
     pub fn remote_has_tool(&mut self, tool: &str) -> Result<bool> {
         if self.remote_tools.is_none() {

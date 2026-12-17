@@ -1,25 +1,25 @@
 // Feature detection over `tools/list` (spec/surface §4 "Profiles"). attn is
-// built against the MINIMAL profile — the ten tools below are everything it
+// built against the MINIMAL profile — the eleven tools below are everything it
 // needs — and treats anything else as a convenience only: `repos` offers a
-// repository picker when a full server lists it; nothing else beyond the ten
+// repository picker when a full server lists it; nothing else beyond the eleven
 // is ever called, so the same code path runs under both profiles.
 // (After examples/repo-explorer/src/lib/tools.ts.)
 
-/** The ten tools of `omg mcp --tools minimal`, in the catalog's registration order. */
+/** The eleven tools of `omg mcp --tools minimal` (surface 6.19; ten before `docs_resolve`), in the catalog's registration order. */
 export const MINIMAL_TOOLS: readonly string[] = [
-  "docs_read", "docs_tree", "query_syntax", "query", "blocks_resolve", "apply", "plan", "execute", "changes_since", "version",
+  "docs_read", "docs_tree", "query_syntax", "query", "blocks_resolve", "docs_resolve", "apply", "plan", "execute", "changes_since", "version",
 ];
 
 export interface Capabilities {
   /** The tool names as listed; null until listed (then every feature is assumed available). */
   tools: string[] | null;
-  /** Every one of the ten minimal tools is listed. */
+  /** Every one of the eleven minimal tools is listed. */
   minimal: boolean;
   /** Minimal tools the server does NOT list (a gateway hiding some; an older server). */
   missing: string[];
   /** `repos` is listed: a repository picker can be offered. */
   repos: boolean;
-  /** More than the ten: the full catalog (or part of it). */
+  /** More than the eleven: the full catalog (or part of it). */
   beyondMinimal: string[];
 }
 
@@ -43,6 +43,7 @@ export const TOOL_FEATURES: Readonly<Record<string, string>> = {
   query_syntax: "nothing here (the cue editor links to it)",
   query: "the feed, the virtual #focus, every cue evaluation, the pointer's revisions",
   blocks_resolve: "nothing here",
+  docs_resolve: "nothing here",
   plan: "the cue editor's preview",
   execute: "the cue editor's commit",
   apply: "every focus switch, declaration, edit, release and cue removal",

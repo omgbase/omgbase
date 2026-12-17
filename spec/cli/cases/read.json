@@ -859,6 +859,150 @@
       }
     },
     {
+      "name": "find-docs",
+      "notes": "§6 `find --docs` (5.8): `docs_resolve` — one line per document, `<id>  <path>  <best passage preview>`, `  (+<n> more)` when other blocks of the document matched; contrast `find calcination`, where one document takes several lines",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "calcination",
+        "--docs"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": "d_7  /processes/calcination.md  Calcination  (+3 more)\nd_0  /index.md  [calcination](/processes/calcination.md)\nd_10  /processes/magnum-opus.md  [calcination](/processes/calcination.md) — nigredo\nd_14  /substances/salt.md  Incinerate the material completely — see [calcination](/processes/calcination.md).\nd_13  /substances/prima-materia.md  Reduction to the *prima materia* is the purpose of [[nigredo]], the blackening…\nd_1  /lab/2026-01-notes.md  Bench work on [calcination](/processes/calcination.md), chasing the weight gain.\nd_19  /timeline/review.md  Two months in: the calcination series is tabulated, the dissolution trials are…\nd_18  /timeline/kickoff.md  The laboratory year opened with the furnace lit for the first calcination…\n"
+      }
+    },
+    {
+      "name": "find-docs-blocks-contrast",
+      "notes": "the same query without --docs: block hits",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "calcination",
+        "-n",
+        "4"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": "b_138  /processes/calcination.md#heading[0]  Calcination\nb_151  /processes/calcination.md#list_item[1]  calcined copper → black tenorite\nb_150  /processes/calcination.md#list_item[0]  calcined lead → yellow massicot, then red minium\nb_146  /processes/calcination.md#paragraph[8]  Organic matter burns away; metals take up oxygen. The characteristic *gain* in…\n"
+      }
+    },
+    {
+      "name": "find-docs-limit",
+      "notes": "-n counts documents",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "mercury",
+        "--docs",
+        "-n",
+        "2"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": "d_11  /substances/mercury.md  Mercury  (+4 more)\nd_3  /practitioners/jabir-ibn-hayyan.md  The mercury–sulphur theory  (+2 more)\n"
+      }
+    },
+    {
+      "name": "find-docs-one",
+      "notes": "-1 prints the top document's id",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "emerald",
+        "tablet",
+        "--docs",
+        "-1"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": "d_16\n"
+      }
+    },
+    {
+      "name": "find-docs-ids",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "mercury",
+        "--docs",
+        "--ids",
+        "-n",
+        "3"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": "d_11\nd_3\nd_0\n"
+      }
+    },
+    {
+      "name": "find-docs-json",
+      "notes": "the `docs_resolve` hit array",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "mercury",
+        "--docs",
+        "--json",
+        "-n",
+        "2"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": "[{\"_id\":\"d_11\",\"_path\":\"/substances/mercury.md\",\"_title\":\"Mercury\",\"layer\":\"canon\",\"best\":{\"_id\":\"b_209\",\"locator\":\"/substances/mercury.md#heading[0]\",\"preview\":\"Mercury\",\"evidence\":{\"rrf\":0.01639344262295082,\"boosts\":{\"title\":1.25,\"heading\":1.15,\"path\":1.1,\"layer\":1.3,\"exact\":2},\"ftsRank\":1}},\"more\":4},{\"_id\":\"d_3\",\"_path\":\"/practitioners/jabir-ibn-hayyan.md\",\"_title\":\"Jabir ibn Hayyan\",\"layer\":\"canon\",\"best\":{\"_id\":\"b_85\",\"locator\":\"/practitioners/jabir-ibn-hayyan.md#heading[3]\",\"preview\":\"The mercury–sulphur theory\",\"evidence\":{\"rrf\":0.015625,\"boosts\":{\"heading\":1.15,\"layer\":1.3},\"ftsRank\":4}},\"more\":2}]\n"
+      }
+    },
+    {
+      "name": "find-docs-jsonl",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "mercury",
+        "--docs",
+        "--jsonl",
+        "-n",
+        "2"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": "{\"_id\":\"d_11\",\"_path\":\"/substances/mercury.md\",\"_title\":\"Mercury\",\"layer\":\"canon\",\"best\":{\"_id\":\"b_209\",\"locator\":\"/substances/mercury.md#heading[0]\",\"preview\":\"Mercury\",\"evidence\":{\"rrf\":0.01639344262295082,\"boosts\":{\"title\":1.25,\"heading\":1.15,\"path\":1.1,\"layer\":1.3,\"exact\":2},\"ftsRank\":1}},\"more\":4}\n{\"_id\":\"d_3\",\"_path\":\"/practitioners/jabir-ibn-hayyan.md\",\"_title\":\"Jabir ibn Hayyan\",\"layer\":\"canon\",\"best\":{\"_id\":\"b_85\",\"locator\":\"/practitioners/jabir-ibn-hayyan.md#heading[3]\",\"preview\":\"The mercury–sulphur theory\",\"evidence\":{\"rrf\":0.015625,\"boosts\":{\"heading\":1.15,\"layer\":1.3},\"ftsRank\":4}},\"more\":2}\n"
+      }
+    },
+    {
+      "name": "find-docs-verbose",
+      "notes": "-v: the best block's id, locator and evidence on stderr under each document",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "mercury",
+        "--docs",
+        "-v",
+        "-n",
+        "2"
+      ],
+      "pin_stderr": true,
+      "expect": {
+        "exit": 0,
+        "stdout": "d_11  /substances/mercury.md  Mercury  (+4 more)\nd_3  /practitioners/jabir-ibn-hayyan.md  The mercury–sulphur theory  (+2 more)\n",
+        "stderr": "    b_209  /substances/mercury.md#heading[0]  {\"rrf\":0.01639344262295082,\"boosts\":{\"title\":1.25,\"heading\":1.15,\"path\":1.1,\"layer\":1.3,\"exact\":2},\"ftsRank\":1}\n    b_85  /practitioners/jabir-ibn-hayyan.md#heading[3]  {\"rrf\":0.015625,\"boosts\":{\"heading\":1.15,\"layer\":1.3},\"ftsRank\":4}\n"
+      }
+    },
+    {
+      "name": "find-docs-none",
+      "workspace": "alchemy",
+      "argv": [
+        "find",
+        "zzzzqqq",
+        "--docs"
+      ],
+      "pin_stderr": true,
+      "expect": {
+        "exit": 0,
+        "stdout": "",
+        "stderr": "  no matches\n"
+      }
+    },
+    {
       "name": "version",
       "notes": "§6 version (cli 1.1): aligned key/value lines, the components indented; every value cell is recorded as its type name (the components as one `<object>` line), schema is the workspace database's user_version",
       "workspace": "alchemy",
